@@ -69,7 +69,7 @@ export default function ExportButton({ messages, conversationId }) {
         aria-label="Export conversation"
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex items-center gap-1 text-xs text-[#888] hover:text-[#aaa] px-2 py-1.5 rounded-lg hover:bg-[#1a1a1a] transition-colors"
+        className="flex items-center gap-1 text-xs text-[#888] hover:text-[#aaa] px-2 py-1.5 rounded-lg hover:bg-[#15171c] transition-colors"
       >
         <Download size={13} />
         Export
@@ -80,17 +80,17 @@ export default function ExportButton({ messages, conversationId }) {
         <>
           {/* Invisible click-away backdrop — dismisses the menu; keyboard users close via the menu's own buttons */}
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="absolute right-0 top-full mt-1 z-20 bg-[#1a1a1a] border border-aria-border rounded-xl overflow-hidden shadow-xl w-40">
+          <div className="absolute right-0 top-full mt-1 z-20 bg-[#15171c] border border-aria-border rounded-xl overflow-hidden shadow-xl w-40">
             <button
               onClick={exportMarkdown}
-              className="w-full text-left px-4 py-2.5 text-xs text-[#aaa] hover:bg-[#2a2a2a] hover:text-[#e8e8e8] transition-colors flex items-center gap-2"
+              className="w-full text-left px-4 py-2.5 text-xs text-[#aaa] hover:bg-[#24272e] hover:text-[#e8e8e8] transition-colors flex items-center gap-2"
             >
-              <span className="text-[#7c6af7] font-mono text-xs">.md</span>
+              <span className="text-[#7c5cff] font-mono text-xs">.md</span>
               Markdown
             </button>
             <button
               onClick={exportJSON}
-              className="w-full text-left px-4 py-2.5 text-xs text-[#aaa] hover:bg-[#2a2a2a] hover:text-[#e8e8e8] transition-colors flex items-center gap-2"
+              className="w-full text-left px-4 py-2.5 text-xs text-[#aaa] hover:bg-[#24272e] hover:text-[#e8e8e8] transition-colors flex items-center gap-2"
             >
               <span className="text-yellow-400 font-mono text-xs">{'{}'}</span>
               JSON

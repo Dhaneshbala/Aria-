@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { LogIn, UserPlus, ShieldCheck, AlertTriangle } from 'lucide-react'
+import { LogIn, UserPlus, AlertTriangle } from 'lucide-react'
 import { login, register, setToken } from '../services/auth'
 import { useStore } from '../store'
-
+import { BrandMark, BRAND } from '../components/Brand'
 /**
  * The sign-in / sign-up page (Section 13). Shown only when the backend
  * runs in accounts mode and no valid session exists. Local mode never
@@ -47,10 +47,10 @@ export default function LoginPage() {
         style={{ background: 'radial-gradient(ellipse 65% 45% at 50% -8%, rgba(124, 92, 255, 0.16), transparent 62%)' }} />
       <div className="relative w-full max-w-sm">
         <div className="text-center mb-7">
-          <div className="w-12 h-12 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(124,92,255,0.28)]">
-            <ShieldCheck size={22} className="text-aria-accent-light" />
+          <div className="w-14 h-14 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(124,92,255,0.28)]">
+            <BrandMark size={30} />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-aria-text">Sign in to ARIA</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-aria-text">Sign in to {BRAND.product}</h1>
           <p className="text-[13px] text-aria-muted mt-1.5">
             Your chats, notes and progress stay private to your account.
           </p>

@@ -341,7 +341,9 @@ export const unloadModel = (model) => apiFetch(`${BASE}/admin/models/unload`, {
   body: JSON.stringify({ model }),
 }).then(r => r.json())
 export const getDiagnostics = () => apiFetch(`${BASE}/system/diagnostics`).then(r => r.json())
-export const getHealth = () => apiFetch(`${BASE}/admin/health`).then(r => r.json()).then(d =>
+// Public /health (no auth) — the admin-gated /admin/health 403s for student
+// accounts, which the UI misread as "Ollama offline". Both ping Ollama.
+export const getHealth = () => apiFetch(`${BASE}/health`).then(r => r.json()).then(d =>
   validate(Schemas.healthSchema, d, 'health'))
 // ── Voice ─────────────────────────────────────────────────────────────────────
 

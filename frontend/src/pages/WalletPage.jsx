@@ -35,7 +35,7 @@ export default function WalletPage() {
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
-          <WalletIcon size={20} className="text-[#7c6af7]" />
+          <WalletIcon size={20} className="text-[#7c5cff]" />
           <h1 className="text-lg font-semibold text-[#e8e8e8]">Wallet</h1>
         </div>
         <button
@@ -52,7 +52,7 @@ export default function WalletPage() {
 
       {wallet && (
         <>
-          <div className="bg-[#141414] border border-aria-border rounded-xl p-5 mb-4">
+          <div className="bg-[#12141a] border border-aria-border rounded-xl p-5 mb-4">
             <p className="text-[11px] text-[#888] mb-1">Balance</p>
             <p className="text-3xl font-semibold text-[#e8e8e8]">{fmt(wallet.balance_usd)}</p>
             <p className="text-[10px] text-[#666] mt-2">{wallet.payments_note}</p>
@@ -60,7 +60,7 @@ export default function WalletPage() {
 
           <h2 className="text-xs text-[#888] font-semibold mb-2">Recent ledger entries</h2>
           {wallet.history?.length ? (
-            <div className="bg-[#141414] border border-aria-border rounded-xl divide-y divide-[#222]">
+            <div className="bg-[#12141a] border border-aria-border rounded-xl divide-y divide-[#222]">
               {wallet.history.map((h, i) => (
                 <div key={i} className="flex items-center justify-between px-4 py-3">
                   <div className="min-w-0">
@@ -78,7 +78,7 @@ export default function WalletPage() {
               ))}
             </div>
           ) : (
-            <div className="bg-[#141414] border border-aria-border rounded-xl p-6 text-center">
+            <div className="bg-[#12141a] border border-aria-border rounded-xl p-6 text-center">
               <p className="text-xs text-[#888]">No ledger entries yet — your balance is $0.</p>
               <p className="text-[10px] text-[#555] mt-1">
                 Cloud models consume credit. Local models are always free.

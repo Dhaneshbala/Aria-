@@ -24,7 +24,7 @@ const THEMES = {
   colorful: {
     label: 'Colorful', bg: '#ffffff', card: '#ffffff', text: '#1e1f20', sub: '#5f6368',
     line: '#dadce0', font: 'Inter, system-ui, sans-serif', sketch: false,
-    palette: ['#7c6af7', '#f59e0b', '#10b981', '#ec4899', '#3b82f6', '#ef4444', '#14b8a6', '#f97316'],
+    palette: ['#7c5cff', '#f59e0b', '#10b981', '#ec4899', '#3b82f6', '#ef4444', '#14b8a6', '#f97316'],
   },
   pastel: {
     label: 'Pastel', bg: '#fdf8f3', card: '#ffffff', text: '#3f3d56', sub: '#8a87a0',
@@ -38,8 +38,8 @@ const THEMES = {
   },
   dark: {
     label: 'Dark', bg: '#131314', card: '#1e1f20', text: '#e3e3e3', sub: '#9aa0a6',
-    line: '#3c4043', font: 'Inter, system-ui, sans-serif', sketch: false,
-    palette: ['#a89bf8', '#fbbc04', '#34d399', '#f472b6', '#60a5fa', '#f87171', '#2dd4bf', '#fb923c'],
+    line: '#2f343d', font: 'Inter, system-ui, sans-serif', sketch: false,
+    palette: ['#a496ff', '#fbbc04', '#34d399', '#f472b6', '#60a5fa', '#f87171', '#2dd4bf', '#fb923c'],
   },
   sketch: {
     label: 'Sketch ✏️', bg: '#fdfbf3', card: '#fffef9', text: '#2b2b2b', sub: '#6b6257',
@@ -188,7 +188,7 @@ export default function NapkinDiagram({ spec: initialSpec }) {
           <button onClick={() => setScale(s => Math.max(0.6, s - 0.15))} className="w-6 h-6 rounded-full text-[#777] hover:text-white text-xs">−</button>
           <span className="text-[10px] font-mono text-[#888] min-w-[34px] text-center">{Math.round(scale * 100)}%</span>
           <button onClick={() => setScale(s => Math.min(2, s + 0.15))} className="w-6 h-6 rounded-full text-[#777] hover:text-white text-xs">+</button>
-          <button onClick={() => setCustomize(c => !c)} className={`text-[11px] px-2.5 h-6 rounded-full ml-1 transition-colors ${customize ? 'bg-[#7c6af7] text-white' : 'bg-[#2a2a2a] text-[#aaa] hover:text-white'}`}>
+          <button onClick={() => setCustomize(c => !c)} className={`text-[11px] px-2.5 h-6 rounded-full ml-1 transition-colors ${customize ? 'bg-[#7c5cff] text-white' : 'bg-[#24272e] text-[#aaa] hover:text-white'}`}>
             {customize ? 'Done' : 'Customize'}
           </button>
         </div>
@@ -235,7 +235,7 @@ export default function NapkinDiagram({ spec: initialSpec }) {
               { l: 'PNG', fn: downloadPNG },
               { l: 'PDF', fn: downloadPDF },
             ].map(b => (
-              <button key={b.l} onClick={b.fn} className="text-[11px] px-2.5 py-1 rounded-full bg-[#7c6af7] text-white hover:bg-[#6a59e0] transition-colors">{b.l}</button>
+              <button key={b.l} onClick={b.fn} className="text-[11px] px-2.5 py-1 rounded-full bg-[#7c5cff] text-white hover:bg-[#6946f3] transition-colors">{b.l}</button>
             ))}
           </div>
         </div>
@@ -247,7 +247,7 @@ export default function NapkinDiagram({ spec: initialSpec }) {
               <div className="flex flex-wrap gap-1.5">
                 {NAPKIN_TYPES.map(t => (
                   <button key={t.id} onClick={() => setVtype(t.id)} title={t.hint}
-                    className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${vtype === t.id ? 'bg-[#7c6af7] text-white border-[#7c6af7]' : ''}`}
+                    className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${vtype === t.id ? 'bg-[#7c5cff] text-white border-[#7c5cff]' : ''}`}
                     style={vtype === t.id ? undefined : { borderColor: theme.line, color: theme.text, background: theme.card }}>
                     {t.label}
                   </button>
@@ -259,7 +259,7 @@ export default function NapkinDiagram({ spec: initialSpec }) {
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(THEMES).map(([id, th]) => (
                   <button key={id} onClick={() => setThemeId(id)}
-                    className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${themeId === id ? 'bg-[#7c6af7] text-white border-[#7c6af7]' : ''}`}
+                    className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${themeId === id ? 'bg-[#7c5cff] text-white border-[#7c5cff]' : ''}`}
                     style={themeId === id ? undefined : { borderColor: theme.line, color: theme.text, background: theme.card }}>
                     {th.label}
                   </button>
@@ -269,7 +269,7 @@ export default function NapkinDiagram({ spec: initialSpec }) {
             <div>
               <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: theme.sub }}>Title</p>
               <input value={title} onChange={e => setTitle(e.target.value.slice(0, 60))}
-                className="w-full text-sm px-2.5 py-1.5 rounded-lg border bg-transparent outline-none focus:border-[#7c6af7]"
+                className="w-full text-sm px-2.5 py-1.5 rounded-lg border bg-transparent outline-none focus:border-[#7c5cff]"
                 style={{ borderColor: theme.line, color: theme.text }} />
             </div>
             <div className="space-y-1.5">

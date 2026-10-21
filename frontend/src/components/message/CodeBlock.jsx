@@ -36,11 +36,11 @@ function SvgDiagram({ code }) {
     <>
       <div className="bg-[#fafafa] rounded-b-xl border border-aria-border border-t-0 p-3 relative group overflow-hidden">
         <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-          <button onClick={() => setScale(s => Math.max(0.6, s - 0.15))} className="w-7 h-7 rounded-full bg-[#1a1a1a] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">−</button>
-          <span className="text-[10px] font-mono bg-[#1a1a1a] border border-aria-border text-[#888] px-1.5 py-1 rounded-full min-w-[36px] text-center">{Math.round(scale*100)}%</span>
-          <button onClick={() => setScale(s => Math.min(2.2, s + 0.15))} className="w-7 h-7 rounded-full bg-[#1a1a1a] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">+</button>
-          <button onClick={() => setExpanded(v => !v)} className="w-7 h-7 rounded-full bg-[#1a1a1a] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center" title={expanded ? 'Collapse' : 'Fullscreen'}>{expanded ? '⤓' : '⤢'}</button>
-          <button onClick={download} className="px-2.5 h-7 rounded-full bg-[#7c6af7] text-white text-[11px] font-medium hover:bg-[#6a59e0]">Download</button>
+          <button onClick={() => setScale(s => Math.max(0.6, s - 0.15))} className="w-7 h-7 rounded-full bg-[#15171c] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">−</button>
+          <span className="text-[10px] font-mono bg-[#15171c] border border-aria-border text-[#888] px-1.5 py-1 rounded-full min-w-[36px] text-center">{Math.round(scale*100)}%</span>
+          <button onClick={() => setScale(s => Math.min(2.2, s + 0.15))} className="w-7 h-7 rounded-full bg-[#15171c] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">+</button>
+          <button onClick={() => setExpanded(v => !v)} className="w-7 h-7 rounded-full bg-[#15171c] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center" title={expanded ? 'Collapse' : 'Fullscreen'}>{expanded ? '⤓' : '⤢'}</button>
+          <button onClick={download} className="px-2.5 h-7 rounded-full bg-[#7c5cff] text-white text-[11px] font-medium hover:bg-[#6946f3]">Download</button>
         </div>
         <div className="flex items-center justify-center overflow-auto p-2" style={{ maxHeight: expanded ? '70vh' : 'auto' }}>
           <div style={{ transform: `scale(${scale})`, transformOrigin: 'center center', transition: 'transform 0.15s ease' }} dangerouslySetInnerHTML={{ __html: sanitized }} className="[&>svg]:max-w-full [&>svg]:h-auto drop-shadow-[0_2px_8px_rgba(0,0,0,0.08)]" />
@@ -81,18 +81,18 @@ function MermaidDiagram({ code }) {
             theme: 'base',
             securityLevel: 'strict',
             themeVariables: {
-              primaryColor: '#7c6af7',
+              primaryColor: '#7c5cff',
               primaryTextColor: '#e3e3e3',
-              primaryBorderColor: '#3c4043',
+              primaryBorderColor: '#2f343d',
               lineColor: '#9aa0a6',
               secondaryColor: '#1e1f20',
-              tertiaryColor: '#2d2e30',
+              tertiaryColor: '#1d2027',
               background: '#131314',
               mainBkg: '#1e1f20',
-              nodeBorder: '#7c6af7',
+              nodeBorder: '#7c5cff',
               clusterBkg: '#1e1f20',
               titleColor: '#e3e3e3',
-              edgeLabelBackground: '#2d2e30',
+              edgeLabelBackground: '#1d2027',
             }
           })
         }
@@ -114,7 +114,7 @@ function MermaidDiagram({ code }) {
     )
   }
   if (!svg) {
-    return <div className="bg-[#1a1a1a] border border-aria-border rounded-b-xl p-8 text-center text-xs text-[#888] flex items-center justify-center gap-2"><span className="w-3 h-3 border-2 border-[#7c6af7] border-t-transparent rounded-full animate-spin" /> Rendering diagram…</div>
+    return <div className="bg-[#15171c] border border-aria-border rounded-b-xl p-8 text-center text-xs text-[#888] flex items-center justify-center gap-2"><span className="w-3 h-3 border-2 border-[#7c5cff] border-t-transparent rounded-full animate-spin" /> Rendering diagram…</div>
   }
   const download = () => {
     const blob = new Blob([svg], { type: 'image/svg+xml' })
@@ -128,10 +128,10 @@ function MermaidDiagram({ code }) {
   return (
     <div className="bg-aria-bg rounded-b-xl border border-aria-border border-t-0 p-3 relative group overflow-hidden">
       <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-        <button onClick={() => setScale(s => Math.max(0.6, s - 0.15))} className="w-7 h-7 rounded-full bg-[#1a1a1a] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">−</button>
-        <span className="text-[10px] font-mono bg-[#1a1a1a] border border-aria-border text-[#888] px-1.5 py-1 rounded-full min-w-[36px] text-center">{Math.round(scale*100)}%</span>
-        <button onClick={() => setScale(s => Math.min(2.2, s + 0.15))} className="w-7 h-7 rounded-full bg-[#1a1a1a] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">+</button>
-        <button onClick={download} className="px-2.5 h-7 rounded-full bg-[#7c6af7] text-white text-[11px] font-medium hover:bg-[#6a59e0]">Download</button>
+        <button onClick={() => setScale(s => Math.max(0.6, s - 0.15))} className="w-7 h-7 rounded-full bg-[#15171c] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">−</button>
+        <span className="text-[10px] font-mono bg-[#15171c] border border-aria-border text-[#888] px-1.5 py-1 rounded-full min-w-[36px] text-center">{Math.round(scale*100)}%</span>
+        <button onClick={() => setScale(s => Math.min(2.2, s + 0.15))} className="w-7 h-7 rounded-full bg-[#15171c] border border-aria-border text-[#aaa] hover:text-white flex items-center justify-center text-xs">+</button>
+        <button onClick={download} className="px-2.5 h-7 rounded-full bg-[#7c5cff] text-white text-[11px] font-medium hover:bg-[#6946f3]">Download</button>
       </div>
       <div className="flex items-center justify-center overflow-auto p-2">
         <div style={{ transform: `scale(${scale})`, transformOrigin: 'center center', transition: 'transform 0.15s ease' }} dangerouslySetInnerHTML={{ __html: svg }} className="[&>svg]:max-w-full [&>svg]:h-auto" />

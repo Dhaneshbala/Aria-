@@ -15,7 +15,7 @@ export default defineConfig({
       description: 'Your offline-friendly AI study companion',
       lang: 'en',
       dir: 'ltr',
-      theme_color: '#7c6af7',
+      theme_color: '#7c5cff',
       background_color: '#0f0f0f',
       display: 'standalone',
       orientation: 'any',

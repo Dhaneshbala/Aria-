@@ -223,10 +223,10 @@ export default function VoiceTutorPage() {
       <div className="flex flex-col h-full w-full max-w-2xl mx-auto px-6 py-6">
         <div className="flex items-center gap-2 mb-4">
           <button onClick={() => { setShowHistory(false); setSelectedHistory(null); setHistoryTurns([]) }}
-            className="p-1.5 rounded-full hover:bg-[#2d2e30] text-aria-muted">
+            className="p-1.5 rounded-full hover:bg-[#1d2027] text-aria-muted">
             <X size={16} />
           </button>
-          <History size={16} className="text-[#8ab4f8]" />
+          <History size={16} className="text-[#a496ff]" />
           <h1 className="text-lg font-semibold text-aria-text">Voice Sessions</h1>
         </div>
 
@@ -234,7 +234,7 @@ export default function VoiceTutorPage() {
           <div className="flex-1 overflow-y-auto">
             <div className="flex items-center gap-2 mb-3">
               <button onClick={() => { setSelectedHistory(null); setHistoryTurns([]) }}
-                className="text-xs text-[#8ab4f8] hover:underline">← Back</button>
+                className="text-xs text-[#a496ff] hover:underline">← Back</button>
               <span className="text-xs text-aria-muted">{selectedHistory.title || 'Voice session'}</span>
             </div>
             {loadingHistory ? (
@@ -245,14 +245,14 @@ export default function VoiceTutorPage() {
                   <div key={i} className="space-y-2">
                     {turn.user && (
                       <div className="flex justify-end">
-                        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl rounded-tr-sm bg-[#7c6af7]/10 border border-[#7c6af7]/20 text-sm text-aria-text">
+                        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl rounded-tr-sm bg-[#7c5cff]/10 border border-[#7c5cff]/20 text-sm text-aria-text">
                           🎤 {turn.user}
                         </div>
                       </div>
                     )}
                     {turn.ai && (
                       <div className="flex justify-start">
-                        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl rounded-tl-sm bg-[#1a1a1a] border border-aria-border text-sm text-[#ccc] whitespace-pre-wrap">
+                        <div className="max-w-[80%] px-4 py-2.5 rounded-2xl rounded-tl-sm bg-[#15171c] border border-aria-border text-sm text-[#ccc] whitespace-pre-wrap">
                           🔊 {turn.ai.slice(0, 300)}{turn.ai.length > 300 ? '…' : ''}
                         </div>
                       </div>
@@ -268,7 +268,7 @@ export default function VoiceTutorPage() {
               <div className="flex justify-center py-8"><Loader size={16} className="text-aria-muted animate-spin" /></div>
             ) : history.length === 0 ? (
               <div className="text-center py-12">
-                <History size={32} className="text-[#2d2e30] mx-auto mb-2" />
+                <History size={32} className="text-[#1d2027] mx-auto mb-2" />
                 <p className="text-sm text-aria-muted">No voice sessions yet</p>
               </div>
             ) : (
@@ -309,7 +309,7 @@ export default function VoiceTutorPage() {
       <div className="flex items-center justify-between mb-1">
         <h1 className="text-2xl font-bold text-[#e8e8e8] text-center flex-1">Voice Tutor</h1>
         <button onClick={loadHistory}
-          className="p-2 rounded-full hover:bg-[#2d2e30] text-aria-muted hover:text-aria-text transition-colors"
+          className="p-2 rounded-full hover:bg-[#1d2027] text-aria-muted hover:text-aria-text transition-colors"
           title="Session history">
           <History size={18} />
         </button>
@@ -331,8 +331,8 @@ export default function VoiceTutorPage() {
           <div key={i} className={`flex ${t.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap ${
               t.role === 'user'
-                ? 'bg-[#7c6af7]/15 border border-[#7c6af7]/20 text-[#e8e8e8] rounded-tr-sm'
-                : 'bg-[#1a1a1a] border border-aria-border text-[#ccc] rounded-tl-sm'
+                ? 'bg-[#7c5cff]/15 border border-[#7c5cff]/20 text-[#e8e8e8] rounded-tr-sm'
+                : 'bg-[#15171c] border border-aria-border text-[#ccc] rounded-tl-sm'
             }`}>
               {t.role === 'user' ? '🎤 ' : '🔊 '}{t.text}
             </div>
@@ -344,13 +344,13 @@ export default function VoiceTutorPage() {
       <div className="flex items-center justify-center gap-3 pb-2">
         <button onClick={toggle}
           className={`w-16 h-16 rounded-full flex items-center justify-center shadow-xl transition-all ${
-            loop ? 'bg-red-500 hover:bg-red-600 animate-pulse' : 'bg-[#7c6af7] hover:bg-[#6a59e0]'
+            loop ? 'bg-red-500 hover:bg-red-600 animate-pulse' : 'bg-[#7c5cff] hover:bg-[#6946f3]'
           } text-white`}>
           {loop ? <Square size={22} /> : <Mic size={24} />}
         </button>
         {phase === 'listening' && (
           <button onClick={stopTalking}
-            className="px-4 py-2 rounded-full bg-[#2a2a2a] text-xs text-[#ccc] hover:text-white transition-colors">
+            className="px-4 py-2 rounded-full bg-[#24272e] text-xs text-[#ccc] hover:text-white transition-colors">
             Done talking →
           </button>
         )}

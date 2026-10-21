@@ -123,28 +123,28 @@ export default function AdminPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
       <div className="flex items-center gap-2 mb-6">
-        <Settings size={20} className="text-[#7c6af7]" />
+        <Settings size={20} className="text-[#7c5cff]" />
         <h1 className="text-lg font-semibold text-[#e8e8e8]">Admin Settings</h1>
       </div>
 
       {/* 16GB Hardware info banner */}
-      <div className="bg-[#7c6af7]/8 border border-[#7c6af7]/20 rounded-xl p-4 mb-4">
+      <div className="bg-[#7c5cff]/8 border border-[#7c5cff]/20 rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-2">
-          <Zap size={14} className="text-[#7c6af7]" />
-          <span className="text-xs font-semibold text-[#a89bf8]">Optimised for MacBook Air M4 16 GB — Single Model</span>
+          <Zap size={14} className="text-[#7c5cff]" />
+          <span className="text-xs font-semibold text-[#a496ff]">Optimised for MacBook Air M4 16 GB — Single Model</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-          <div className="bg-[#0f0f0f] rounded-lg p-2">
-            <p className="text-xs text-[#7c6af7] font-semibold">gemma3:12b</p>
+          <div className="bg-[#0f1013] rounded-lg p-2">
+            <p className="text-xs text-[#7c5cff] font-semibold">gemma3:12b</p>
             <p className="text-[10px] text-[#888] mt-0.5">Main (multimodal)</p>
             <p className="text-[10px] text-[#888]">8.1 GB · Vision+Chat+Code</p>
           </div>
-          <div className="bg-[#0f0f0f] rounded-lg p-2">
-            <p className="text-xs text-[#7c6af7] font-semibold">nomic-embed-text</p>
+          <div className="bg-[#0f1013] rounded-lg p-2">
+            <p className="text-xs text-[#7c5cff] font-semibold">nomic-embed-text</p>
             <p className="text-[10px] text-[#888] mt-0.5">Embedding</p>
             <p className="text-[10px] text-[#888]">274 MB · Memory/RAG only</p>
           </div>
-          <div className="bg-[#0f0f0f] rounded-lg p-2">
+          <div className="bg-[#0f1013] rounded-lg p-2">
             <p className="text-xs text-green-400 font-semibold">Pollinations.ai</p>
             <p className="text-[10px] text-[#888] mt-0.5">Image Gen</p>
             <p className="text-[10px] text-[#888]">Free · No CPU Or GPU</p>
@@ -156,10 +156,10 @@ export default function AdminPage() {
       </div>
 
       {/* System health */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Server size={14} className="text-[#7c6af7]" />
+            <Server size={14} className="text-[#7c5cff]" />
             <h3 className="text-sm font-medium text-[#e8e8e8]">System Status</h3>
           </div>
           <button onClick={refresh} className="text-[#888] hover:text-[#888] transition-colors">
@@ -176,7 +176,7 @@ export default function AdminPage() {
         </div>
         {/* Installed models */}
         {models.length > 0 && (
-          <div className="pt-3 border-t border-[#1e1e1e]">
+          <div className="pt-3 border-t border-[#1d2027]">
             <div className="flex items-center justify-between mb-2">
               <p className="text-[10px] text-[#888] uppercase tracking-wider">Installed models</p>
               <p className="text-[10px] text-[#888]">~{totalDisk.toFixed(1)} GB used</p>
@@ -184,7 +184,7 @@ export default function AdminPage() {
             <div className="flex flex-wrap gap-1.5">
               {models.map(m => (
                 <div key={m.name || m}
-                  className="flex items-center gap-1.5 text-[10px] px-2.5 py-1 rounded-full bg-[#1e1e1e] text-[#888]">
+                  className="flex items-center gap-1.5 text-[10px] px-2.5 py-1 rounded-full bg-[#1d2027] text-[#888]">
                   <span className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />
                   {m.name || m}
                   {m.size_gb ? <span className="text-[#888]">{m.size_gb}GB</span> : null}
@@ -196,9 +196,9 @@ export default function AdminPage() {
       </div>
 
       {/* Model selection — single main model */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-4">
-          <Cpu size={14} className="text-[#7c6af7]" />
+          <Cpu size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">AI Models — Single Model Setup</h3>
           <span className="text-[10px] text-[#888] ml-auto">Gemma does everything</span>
         </div>
@@ -245,9 +245,9 @@ export default function AdminPage() {
       </div>
 
       {/* Accessibility */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Settings size={14} className="text-[#7c6af7]" />
+          <Settings size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">Display &amp; Accessibility</h3>
         </div>
         <p className="text-[10px] text-[#888] mb-3">
@@ -262,8 +262,8 @@ export default function AdminPage() {
                   onClick={() => setUiPrefs({ fontSize: val })}
                   className={`flex-1 py-2 rounded-lg text-xs transition-colors ${
                     uiPrefs.fontSize === val
-                      ? 'bg-[#7c6af7] text-white'
-                      : 'bg-[#1e1e1e] border border-aria-border text-[#777] hover:text-[#aaa]'
+                      ? 'bg-[#7c5cff] text-white'
+                      : 'bg-[#1d2027] border border-aria-border text-[#777] hover:text-[#aaa]'
                   }`}>
                   {label}
                 </button>
@@ -274,8 +274,8 @@ export default function AdminPage() {
             onClick={() => setUiPrefs({ contrast: !uiPrefs.contrast })}
             className={`w-full py-2 rounded-lg text-xs transition-colors ${
               uiPrefs.contrast
-                ? 'bg-[#7c6af7] text-white'
-                : 'bg-[#1e1e1e] border border-aria-border text-[#777] hover:text-[#aaa]'
+                ? 'bg-[#7c5cff] text-white'
+                : 'bg-[#1d2027] border border-aria-border text-[#777] hover:text-[#aaa]'
             }`}>
             {uiPrefs.contrast ? '✓ High contrast: ON' : 'High contrast: OFF'}
           </button>
@@ -283,9 +283,9 @@ export default function AdminPage() {
       </div>
 
       {/* Image generation */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-4">
-          <HardDrive size={14} className="text-[#7c6af7]" />
+          <HardDrive size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">Image Generation</h3>
         </div>
         <div className="bg-green-500/8 border border-green-500/20 rounded-lg p-3">
@@ -297,12 +297,12 @@ export default function AdminPage() {
       </div>
 
       {/* Memory — the #1 crash cause on 16 GB Macs */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Cpu size={14} className="text-[#7c6af7]" />
+          <Cpu size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">Memory</h3>
           <button onClick={refreshMemory} aria-label="Refresh memory status"
-            className="ml-auto p-1.5 rounded-full text-[#888] hover:text-[#aaa] hover:bg-[#1e1e1e] transition-colors">
+            className="ml-auto p-1.5 rounded-full text-[#888] hover:text-[#aaa] hover:bg-[#1d2027] transition-colors">
             <RefreshCw size={13} />
           </button>
         </div>
@@ -311,7 +311,7 @@ export default function AdminPage() {
           {memory && memory.swap_percent != null && ` · swap ${memory.swap_percent}%`}
         </p>
         <button onClick={freeRam} disabled={unloading}
-          className="w-full py-2 rounded-lg bg-[#1e1e1e] border border-aria-border text-xs text-[#e8e8e8] hover:border-[#7c6af7]/50 transition-colors disabled:opacity-60">
+          className="w-full py-2 rounded-lg bg-[#1d2027] border border-aria-border text-xs text-[#e8e8e8] hover:border-[#7c5cff]/50 transition-colors disabled:opacity-60">
           {unloading ? 'Unloading…' : 'Unload AI models (~8 GB)'}
         </button>
         <p className="text-[10px] text-[#888] mt-2">
@@ -321,26 +321,26 @@ export default function AdminPage() {
       </div>
 
       {/* AI usage ledger — server-side accounting (last 30 days) */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <BarChart3 size={14} className="text-[#7c6af7]" />
+          <BarChart3 size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">AI Usage</h3>
           <span className="text-[10px] text-[#888] ml-auto">last 30 days</span>
         </div>
         {usage ? (
           <>
             <div className="grid grid-cols-3 gap-2 mb-2">
-              <div className="bg-[#0f0f0f] border border-aria-border rounded-lg p-2 text-center">
+              <div className="bg-[#0f1013] border border-aria-border rounded-lg p-2 text-center">
                 <div className="text-sm font-semibold text-[#e8e8e8]">{usage.totals?.requests ?? 0}</div>
                 <div className="text-[10px] text-[#888]">Requests</div>
               </div>
-              <div className="bg-[#0f0f0f] border border-aria-border rounded-lg p-2 text-center">
+              <div className="bg-[#0f1013] border border-aria-border rounded-lg p-2 text-center">
                 <div className="text-sm font-semibold text-[#e8e8e8]">
                   {((usage.totals?.prompt_tokens ?? 0) + (usage.totals?.completion_tokens ?? 0)).toLocaleString()}
                 </div>
                 <div className="text-[10px] text-[#888]">Tokens</div>
               </div>
-              <div className="bg-[#0f0f0f] border border-aria-border rounded-lg p-2 text-center">
+              <div className="bg-[#0f1013] border border-aria-border rounded-lg p-2 text-center">
                 <div className="text-sm font-semibold text-[#e8e8e8]">
                   {usage.totals?.estimated_cost_usd > 0 ? `$${usage.totals.estimated_cost_usd.toFixed(2)}` : '$0'}
                 </div>
@@ -359,12 +359,12 @@ export default function AdminPage() {
       </div>
 
       {/* Performance — real-device Web Vitals ring buffer */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Zap size={14} className="text-[#7c6af7]" />
+          <Zap size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">Performance</h3>
           <button onClick={() => { clearWebVitals(); setVitals([]) }} aria-label="Clear performance data"
-            className="ml-auto p-1.5 rounded-full text-[#888] hover:text-[#aaa] hover:bg-[#1e1e1e] transition-colors">
+            className="ml-auto p-1.5 rounded-full text-[#888] hover:text-[#aaa] hover:bg-[#1d2027] transition-colors">
             <Trash2 size={13} />
           </button>
         </div>
@@ -389,9 +389,9 @@ export default function AdminPage() {
       </div>
 
       {/* Remote access — server password for LAN/shared hosting */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Server size={14} className="text-[#7c6af7]" />
+          <Server size={14} className="text-[#7c5cff]" />
           <h3 className="text-sm font-medium text-[#e8e8e8]">Remote Access</h3>
         </div>
         <p className="text-[10px] text-[#888] mb-3">
@@ -408,14 +408,14 @@ export default function AdminPage() {
             placeholder={hasToken ? '•••••••• (saved)' : 'Paste server password'}
             aria-label="Server password"
             id="aria-server-password"
-            className="flex-1 bg-[#0f0f0f] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c6af7]/50" />
+            className="flex-1 bg-[#0f1013] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/50" />
           <button onClick={saveApiToken}
-            className="px-4 py-2 rounded-lg bg-[#7c6af7] hover:bg-[#6a59e0] text-white text-xs font-medium transition-colors">
+            className="px-4 py-2 rounded-lg bg-[#7c5cff] hover:bg-[#6946f3] text-white text-xs font-medium transition-colors">
             Save
           </button>
           {hasToken && (
             <button onClick={clearApiToken} aria-label="Remove saved server password"
-              className="px-3 py-2 rounded-lg bg-[#1e1e1e] border border-aria-border text-[#777] hover:text-[#aaa] transition-colors">
+              className="px-3 py-2 rounded-lg bg-[#1d2027] border border-aria-border text-[#777] hover:text-[#aaa] transition-colors">
               <Trash2 size={14} />
             </button>
           )}
@@ -423,7 +423,7 @@ export default function AdminPage() {
       </div>
 
       {/* Student settings — grade is the source of truth for grade-locking */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <h3 className="text-sm font-medium text-[#e8e8e8] mb-1">Student</h3>
         <p className="text-[10px] text-[#888] mb-4">
           🔒 ARIA is locked to this grade — chat, quizzes, worksheets and visuals are all built
@@ -434,7 +434,7 @@ export default function AdminPage() {
             <label htmlFor="aria-student-name" className="text-xs text-[#888] mb-1.5 block">Name</label>
             <input id="aria-student-name" value={config.student_name || ''}
               onChange={e => setConfig(c => ({ ...c, student_name: e.target.value }))}
-              className="w-full bg-[#0f0f0f] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c6af7]/50" />
+              className="w-full bg-[#0f1013] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/50" />
           </div>
           <div>
             <label htmlFor="aria-student-grade" className="text-xs text-[#888] mb-1.5 block">Grade</label>
@@ -445,7 +445,7 @@ export default function AdminPage() {
                 const year = parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 7
                 setConfig(c => ({ ...c, student_grade: `Year ${year}`, student_age: year + 6 }))
               }}
-              className="w-full bg-[#0f0f0f] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c6af7]/50">
+              className="w-full bg-[#0f1013] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/50">
               {Array.from({ length: 12 }, (_, i) => i + 1).map(y => (
                 <option key={y} value={`Year ${y}`}>Year {y}</option>
               ))}
@@ -459,7 +459,7 @@ export default function AdminPage() {
       </div>
 
       {/* Feature toggles */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <h3 className="text-sm font-medium text-[#e8e8e8] mb-3">Features</h3>
         <div className="space-y-3">
           {[
@@ -477,7 +477,7 @@ export default function AdminPage() {
       </div>
 
       {/* Memory management */}
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <h3 className="text-sm font-medium text-[#e8e8e8] mb-2">Memory</h3>
         <p className="text-xs text-[#888] mb-3">
           Conversations and study progress are saved to <code className="text-[#888]">~/.aria_data/</code>
@@ -491,7 +491,7 @@ export default function AdminPage() {
 
       {/* Save */}
       <button onClick={save} disabled={saving}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#7c6af7] hover:bg-[#6a59e0] text-white text-sm font-medium disabled:opacity-60 transition-colors">
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm font-medium disabled:opacity-60 transition-colors">
         {saved ? <><Check size={14} /> Saved!</> : saving ? 'Saving...' : 'Save Settings'}
       </button>
     </div>
@@ -518,8 +518,8 @@ function ModelPicker({ label, desc, value, installed, recommended, onChange }) {
           <button key={m.name} onClick={() => onChange(m.name)}
             className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left transition-colors border ${
               value === m.name
-                ? 'border-[#7c6af7]/50 bg-[#7c6af7]/8 text-[#a89bf8]'
-                : 'border-[#1e1e1e] bg-[#0f0f0f] text-[#888] hover:border-aria-border hover:text-[#aaa]'
+                ? 'border-[#7c5cff]/50 bg-[#7c5cff]/8 text-[#a496ff]'
+                : 'border-[#1d2027] bg-[#0f1013] text-[#888] hover:border-aria-border hover:text-[#aaa]'
             }`}>
             <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${installed.some(i => i.includes(m.name.split(':')[0])) ? 'bg-green-400' : 'bg-[#333]'}`} />
             <span className="font-mono flex-1">{m.name}</span>
@@ -531,7 +531,7 @@ function ModelPicker({ label, desc, value, installed, recommended, onChange }) {
       {/* Manual input for other models */}
       <input value={value} onChange={e => onChange(e.target.value)}
         placeholder="or type any model name"
-        className="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded-lg px-3 py-1.5 text-xs text-[#777] font-mono outline-none focus:border-[#7c6af7]/40 placeholder-[#333]" />
+        className="w-full bg-[#0f1013] border border-[#1d2027] rounded-lg px-3 py-1.5 text-xs text-[#777] font-mono outline-none focus:border-[#7c5cff]/40 placeholder-[#333]" />
     </div>
   )
 }
@@ -544,7 +544,7 @@ function ToggleRow({ label, desc, value, onChange }) {
         <p className="text-[10px] text-[#888]">{desc}</p>
       </div>
       <button onClick={() => onChange(!value)}
-        className={`w-10 h-5 rounded-full transition-colors relative flex-shrink-0 ${value ? 'bg-[#7c6af7]' : 'bg-[#2a2a2a]'}`}>
+        className={`w-10 h-5 rounded-full transition-colors relative flex-shrink-0 ${value ? 'bg-[#7c5cff]' : 'bg-[#24272e]'}`}>
         <div className={`w-3.5 h-3.5 rounded-full bg-white absolute top-0.5 transition-all ${value ? 'left-5' : 'left-0.5'}`} />
       </button>
     </div>

@@ -62,7 +62,7 @@ export default function AccountPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full max-w-2xl">
       <div className="flex items-center gap-2 mb-6">
-        <UserCog size={20} className="text-[#7c6af7]" />
+        <UserCog size={20} className="text-[#7c5cff]" />
         <h1 className="text-lg font-semibold text-[#e8e8e8]">Account</h1>
       </div>
 
@@ -77,7 +77,7 @@ export default function AccountPage() {
         </div>
       )}
 
-      <section className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <section className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <h2 className="text-xs text-[#888] font-semibold mb-3">Profile</h2>
         <form onSubmit={saveProfile} className="flex gap-2 items-end">
           <label className="flex-1 block">
@@ -85,35 +85,35 @@ export default function AccountPage() {
             <input
               value={displayName}
               onChange={e => setDisplayName(e.target.value)}
-              className="mt-1 w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none"
+              className="mt-1 w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none"
             />
           </label>
           <button type="submit" disabled={busy === 'profile'}
-            className="px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-xs text-[#e8e8e8] disabled:opacity-40">
+            className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#e8e8e8] disabled:opacity-40">
             {busy === 'profile' ? 'Saving…' : 'Save'}
           </button>
         </form>
         <p className="text-[10px] text-[#555] mt-2">Signed in as {user?.username} · role: {user?.role}</p>
       </section>
 
-      <section className="bg-[#141414] border border-aria-border rounded-xl p-4 mb-4">
+      <section className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
         <h2 className="flex items-center gap-1.5 text-xs text-[#888] font-semibold mb-3">
           <KeyRound size={13} /> Change password
         </h2>
         <form onSubmit={changePw} className="space-y-2">
           <input type="password" placeholder="Current password" value={pwCurrent}
             onChange={e => setPwCurrent(e.target.value)} autoComplete="current-password"
-            className="w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
+            className="w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
           <div className="flex gap-2">
             <input type="password" placeholder="New password" value={pwNew}
               onChange={e => setPwNew(e.target.value)} autoComplete="new-password"
-              className="flex-1 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
+              className="flex-1 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
             <input type="password" placeholder="Repeat" value={pwNew2}
               onChange={e => setPwNew2(e.target.value)} autoComplete="new-password"
-              className="flex-1 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
+              className="flex-1 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
           </div>
           <button type="submit" disabled={busy === 'pw' || !pwCurrent || !pwNew}
-            className="px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-xs text-[#e8e8e8] disabled:opacity-40">
+            className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#e8e8e8] disabled:opacity-40">
             {busy === 'pw' ? 'Changing…' : 'Change password'}
           </button>
         </form>
@@ -138,14 +138,14 @@ export default function AccountPage() {
           <form onSubmit={doDelete} className="space-y-2">
             <input type="password" placeholder="Confirm with your password" value={delPassword}
               onChange={e => setDelPassword(e.target.value)} autoComplete="current-password"
-              className="w-full bg-[#0f0f0f] border border-red-900/40 rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-red-500/50 outline-none" />
+              className="w-full bg-[#0f1013] border border-red-900/40 rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-red-500/50 outline-none" />
             <div className="flex gap-2">
               <button type="submit" disabled={busy === 'del' || !delPassword}
                 className="px-4 py-2 rounded-full bg-red-500/20 hover:bg-red-500/30 text-xs text-red-200 disabled:opacity-40">
                 {busy === 'del' ? 'Deleting…' : 'Permanently delete'}
               </button>
               <button type="button" onClick={() => { setDelConfirm(false); setDelPassword('') }}
-                className="px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-xs text-[#9aa0a6]">
+                className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#9aa0a6]">
                 Cancel
               </button>
             </div>

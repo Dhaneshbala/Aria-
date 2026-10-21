@@ -21,11 +21,11 @@ export default function CreatePage() {
 
   return (
     <div className="flex flex-col h-full w-full">
-      <div className="flex items-center gap-1 px-3 py-2 border-b border-[#1a1a1a] bg-[#0f0f0f] sticky top-0 z-10">
-        <span className="text-xs font-semibold text-[#7c6af7] mr-2">Create</span>
+      <div className="flex items-center gap-1 px-3 py-2 border-b border-[#15171c] bg-[#0f1013] sticky top-0 z-10">
+        <span className="text-xs font-semibold text-[#7c5cff] mr-2">Create</span>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTab(id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${tab===id ? 'bg-[#7c6af7] text-white' : 'text-[#888] hover:text-[#aaa] hover:bg-[#1a1a1a]'}`}>
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${tab===id ? 'bg-[#7c5cff] text-white' : 'text-[#888] hover:text-[#aaa] hover:bg-[#15171c]'}`}>
             <Icon size={12}/>{label}
           </button>
         ))}

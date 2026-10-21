@@ -7,6 +7,7 @@ import {
   Trash2, Zap, LayoutDashboard, Wand2, X, Repeat, PanelLeft, Mic, Youtube, Sigma, Brain, Database, GraduationCap,
   Wallet as WalletIcon, UserCog, ShieldCheck, LifeBuoy,
 } from 'lucide-react'
+import { BrandMark } from './Brand'
 
 const NAV = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
@@ -112,25 +113,39 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
       <div className={`flex flex-col bg-aria-surface md:bg-aria-surface border-r border-aria-border transition-all duration-200 shrink-0
         ${mobileOpen ? 'fixed inset-y-0 left-0 z-30 flex' : 'hidden md:flex'}
         ${widthClass} ${!mobileOpen && collapsed ? 'hidden md:flex' : ''}`}>
-        {/* Header — Gemini style minimal */}
+        {/* Header — brand lockup left, collapse toggle right */}
         <div className="flex items-center justify-between h-[64px] px-3 shrink-0">
           {!collapsed ? (
-            <button onClick={() => setMobileOpen(false)} className="md:hidden p-2 rounded-full hover:bg-aria-surface-variant text-aria-text">
-              <X size={20} />
+            <>
+              <button onClick={() => setMobileOpen(false)} className="md:hidden p-2 rounded-full hover:bg-aria-surface-variant text-aria-text">
+                <X size={20} />
+              </button>
+              <div className="hidden md:flex items-center gap-2.5">
+                <BrandMark size={26} />
+                <span className="text-[17px] font-semibold tracking-tight text-aria-text" style={{ fontFamily: "'Google Sans', Inter, sans-serif" }}>ARIA</span>
+              </div>
+              <button
+                onClick={() => (onToggle ? onToggle() : setInternalCollapsed(v => !v))}
+                aria-label="Collapse sidebar"
+                className="hidden md:flex p-2 rounded-full hover:bg-aria-surface-variant text-aria-muted hover:text-aria-text transition-colors ml-auto"
+              >
+                <PanelLeft size={18} />
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => (onToggle ? onToggle() : setInternalCollapsed(v => !v))}
+              aria-label="Expand sidebar"
+              className="hidden md:flex p-2 mx-auto rounded-full hover:bg-aria-surface-variant text-aria-muted hover:text-aria-text transition-colors"
+            >
+              <PanelLeft size={18} />
             </button>
-          ) : null}
-          {!collapsed && <div className="hidden md:block w-8" />}
-          <button
-            onClick={() => (onToggle ? onToggle() : setInternalCollapsed(v => !v))}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden md:flex p-2 rounded-full hover:bg-aria-surface-variant text-aria-muted hover:text-aria-text transition-colors ml-auto"
-          >
-            <PanelLeft size={18} />
-          </button>
+          )}
         </div>
 
         {/* New Chat — Gemini pill */}
-        <div className={`px-3 pb-3 ${collapsed ? 'flex justify-center' : ''}`}>
+        <div className={`px-3 pb-3 ${collapsed ? 'flex flex-col items-center gap-2' : ''}`}>
+          {collapsed && <BrandMark size={24} />}
           {!collapsed ? (
             <button
               onClick={handleNew}

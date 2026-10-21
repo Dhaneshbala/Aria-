@@ -31,7 +31,7 @@ export default function MobileNav() {
             aria-label={label}
             aria-current={active(path) ? 'page' : undefined}
             className={`flex flex-col items-center gap-0.5 py-2 text-[10px] transition-colors ${
-              active(path) ? 'text-[#8ab4f8]' : 'text-aria-muted hover:text-aria-text'
+              active(path) ? 'text-aria-accent-light' : 'text-aria-muted hover:text-aria-text'
             }`}
           >
             <Icon size={20} />

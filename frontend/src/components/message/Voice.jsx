@@ -60,7 +60,7 @@ function VoiceFollowUp({ onSuggest }) {
     </button>
   )
   return (
-    <button onClick={start} className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a89bf8] transition-colors">
+    <button onClick={start} className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a496ff] transition-colors">
       <Mic size={11} /> Ask aloud
     </button>
   )
@@ -94,7 +94,7 @@ function ListenButton({ text }) {
 
   return (
     <button onClick={play} disabled={playing}
-      className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a89bf8] transition-colors disabled:opacity-60">
+      className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a496ff] transition-colors disabled:opacity-60">
       {playing ? <Loader size={11} className="animate-spin" /> : <Volume2 size={11} />}
       {playing ? 'Speaking…' : 'Listen'}
     </button>

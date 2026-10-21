@@ -12,11 +12,9 @@
   --aria-accent: #7c5cff;
   --aria-accent-purple: #7c5cff;
   --aria-glow: rgba(124, 92, 255, 0.14);
+  --aria-cyan: #22d3ee;
   --aria-gradient: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(124,92,255,0.10), transparent 60%),
-                   radial-gradient(ellipse 60% 40% at 90% 10%, rgba(105,70,243,0.06), transparent 50%);
-  --gemini-blue: #4285f4;
-  --gemini-purple: #9c27b0;
-  --gemini-red: #ea4335;
+                   radial-gradient(ellipse 60% 40% at 90% 10%, rgba(34,211,238,0.05), transparent 50%);
 }
 
 * { box-sizing: border-box; }
@@ -41,15 +39,22 @@ body {
   height: 64px;
 }
 
-/* Gemini greeting gradient — blue → purple → red like Gemini */
+/* Brand gradient — violet → sky → cyan */
+.evolve-gradient-text {
+  background: linear-gradient(92deg, #a496ff 0%, #7c5cff 32%, #38bdf8 68%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+/* Legacy aliases — older components still reference these names */
 .gemini-gradient-text {
-  background: linear-gradient(90deg, #4285f4 0%, #9c27b0 35%, #ea4335 65%, #fbbc04 90%);
+  background: linear-gradient(92deg, #a496ff 0%, #7c5cff 32%, #38bdf8 68%, #22d3ee 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 .gemini-gradient-text-alt {
-  background: linear-gradient(90deg, #4f7bff 0%, #8b5cf6 50%, #ec4899 100%);
+  background: linear-gradient(92deg, #a496ff 0%, #7c5cff 50%, #22d3ee 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -95,7 +100,7 @@ main {
   inset: 0;
   z-index: -1;
   background: radial-gradient(ellipse at 20% 50%, rgba(124, 92, 255, 0.06) 0%, transparent 60%),
-              radial-gradient(ellipse at 80% 20%, rgba(79, 70, 229, 0.04) 0%, transparent 50%),
+              radial-gradient(ellipse at 85% 15%, rgba(34, 211, 238, 0.045) 0%, transparent 55%),
               radial-gradient(ellipse at 50% 80%, rgba(124, 92, 255, 0.03) 0%, transparent 50%);
   pointer-events: none;
 }

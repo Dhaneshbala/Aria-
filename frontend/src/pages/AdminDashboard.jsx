@@ -98,9 +98,9 @@ function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center px-4">
-      <div className="bg-[#141414] border border-[#2a2a2a] rounded-2xl p-5 w-full max-w-sm">
+      <div className="bg-[#12141a] border border-[#24272e] rounded-2xl p-5 w-full max-w-sm">
         <div className="flex items-center gap-2 mb-3">
-          <Lock size={16} className="text-[#7c6af7]" />
+          <Lock size={16} className="text-[#7c5cff]" />
           <h2 className="text-sm font-semibold text-[#e8e8e8]">Confirm it&apos;s you</h2>
         </div>
         <p className="text-[11px] text-[#9aa0a6] mb-3">
@@ -111,16 +111,16 @@ function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
           <input
             type="password" autoFocus value={password}
             onChange={e => setPassword(e.target.value)}
-            className="w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none mb-2"
+            className="w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none mb-2"
           />
           {error && <p className="text-xs text-red-300 mb-2">{error}</p>}
           <div className="flex gap-2 justify-end">
             <button type="button" onClick={onClose}
-              className="px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-xs text-[#9aa0a6]">
+              className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#9aa0a6]">
               Cancel
             </button>
             <button type="submit" disabled={busy || !password}
-              className="px-4 py-2 rounded-full bg-[#7c6af7] hover:bg-[#6a58e0] text-xs text-white disabled:opacity-40">
+              className="px-4 py-2 rounded-full bg-[#7c5cff] hover:bg-[#6946f3] text-xs text-white disabled:opacity-40">
               {busy ? 'Verifying…' : 'Unlock & apply'}
             </button>
           </div>
@@ -134,7 +134,7 @@ function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
 
 function Panel({ title, sub, children }) {
   return (
-    <div className="bg-[#141414] border border-aria-border rounded-xl p-4">
+    <div className="bg-[#12141a] border border-aria-border rounded-xl p-4">
       <h2 className="text-xs text-[#888] font-semibold">{title}</h2>
       {sub && <p className="text-[10px] text-[#555] mt-0.5 mb-2">{sub}</p>}
       {!sub && <div className="mb-2" />}
@@ -190,13 +190,13 @@ function OverviewTab() {
     <div>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
         {cards.map(([label, value, sub]) => (
-          <div key={label} className="bg-[#141414] border border-aria-border rounded-xl p-4">
+          <div key={label} className="bg-[#12141a] border border-aria-border rounded-xl p-4">
             <p className="text-[11px] text-[#888]">{label}</p>
             <p className="text-xl font-semibold text-[#e8e8e8] mt-1">{value}</p>
             <p className="text-[10px] text-[#666] mt-1">{sub}</p>
           </div>
         ))}
-        <div className="bg-[#141414] border border-aria-border rounded-xl p-4">
+        <div className="bg-[#12141a] border border-aria-border rounded-xl p-4">
           <p className="text-[11px] text-[#888]">Revenue</p>
           <p className="text-xl font-semibold text-[#e8e8e8] mt-1">—</p>
           <p className="text-[10px] text-[#666] mt-1">
@@ -218,7 +218,7 @@ function OverviewTab() {
           <KvRow k="Ledger rows" v={ov.credits?.ledger_rows ?? 0} />
         </Panel>
       </div>
-      <div className="bg-[#141414] border border-aria-border rounded-xl p-4 mt-3">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mt-3">
         <p className="text-[11px] text-[#888] mb-1">Global cloud budget</p>
         {ov.budget?.daily_budget_usd == null ? (
           <p className="text-xs text-[#c2e7ff]">
@@ -267,20 +267,20 @@ function UsersTab({ actions, reloadKey }) {
   if (err) return <ErrorNote text={err} />
   return (
     <div>
-      <div className="flex items-center gap-2 bg-[#141414] border border-[#2a2a2a] rounded-full px-3 py-2 mb-3 w-full sm:w-72">
+      <div className="flex items-center gap-2 bg-[#12141a] border border-[#24272e] rounded-full px-3 py-2 mb-3 w-full sm:w-72">
         <Search size={13} className="text-[#9aa0a6]" />
         <input
           placeholder="Search usernames" value={q} onChange={e => setQ(e.target.value)}
           className="bg-transparent text-xs text-[#e8e8e8] placeholder-[#666] flex-1 outline-none"
         />
       </div>
-      <div className="bg-[#141414] border border-aria-border rounded-xl divide-y divide-[#222]">
+      <div className="bg-[#12141a] border border-aria-border rounded-xl divide-y divide-[#222]">
         {users.map(u => (
           <div key={u.id} className="px-4 py-3 flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-xs text-[#e8e8e8] truncate">
                 {u.display_name || u.username}
-                {u.username === me?.username && <span className="text-[#7c6af7]"> (you)</span>}
+                {u.username === me?.username && <span className="text-[#7c5cff]"> (you)</span>}
               </p>
               <p className="text-[10px] text-[#666] mt-0.5">
                 {u.username} · {u.role} · {u.plan} ·{' '}
@@ -315,7 +315,7 @@ function UsersTab({ actions, reloadKey }) {
                   plan: u.plan === 'free' ? 'premium' : 'free', reason,
                 })
               }}
-              className="px-3 py-1.5 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-[10px] text-[#c2e7ff]">
+              className="px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#c2e7ff]">
               {u.plan === 'free' ? 'Set premium' : 'Set free'}
             </button>
             {me?.role === 'superadmin' && u.username !== me.username && (
@@ -324,7 +324,7 @@ function UsersTab({ actions, reloadKey }) {
                   const role = prompt(`New role for ${u.username} (student / admin / superadmin):`)
                   if (role) act(`Role change for ${u.username}`, u.id, { role, reason: 'confirmed role change' })
                 }}
-                className="px-3 py-1.5 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-[10px] text-[#9aa0a6]">
+                className="px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#9aa0a6]">
                 Role…
               </button>
             )}
@@ -404,17 +404,17 @@ function CreditsTab({ actions, reloadKey }) {
           <label>
             <span className="text-[10px] text-[#888] block">User id</span>
             <input value={target} onChange={e => setTarget(e.target.value)} inputMode="numeric"
-              className="mt-1 w-20 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-20 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
           </label>
           <label>
             <span className="text-[10px] text-[#888] block">Amount USD (− deducts)</span>
             <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" placeholder="5.00 or -2"
-              className="mt-1 w-36 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-36 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
           </label>
           <label>
             <span className="text-[10px] text-[#888] block">Entry type</span>
             <select value={kindMode} onChange={e => setKindMode(e.target.value)}
-              className="mt-1 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none">
+              className="mt-1 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none">
               <option value="auto">Grant / adjustment</option>
               <option value="payment">Payment (money received)</option>
             </select>
@@ -422,10 +422,10 @@ function CreditsTab({ actions, reloadKey }) {
           <label className="flex-1 min-w-40">
             <span className="text-[10px] text-[#888] block">Reason (required, audited)</span>
             <input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. pilot starter grant"
-              className="mt-1 w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
           </label>
           <button type="submit" disabled={!target || !amount || reason.trim().length < 3}
-            className="flex items-center gap-1 px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-[10px] text-[#c2e7ff] disabled:opacity-40">
+            className="flex items-center gap-1 px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#c2e7ff] disabled:opacity-40">
             <DollarSign size={12} /> Apply
           </button>
         </form>
@@ -521,9 +521,9 @@ function ProvidersTab({ actions, reloadKey }) {
           <label>
             <span className="text-[10px] text-[#888] block">USD per day (empty = no cap)</span>
             <input value={budgetInput} onChange={e => setBudgetInput(e.target.value)} inputMode="decimal" placeholder="5.00"
-              className="mt-1 w-28 bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-28 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
           </label>
-          <button type="submit" className="px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-[10px] text-[#c2e7ff]">
+          <button type="submit" className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#c2e7ff]">
             {bs.daily_budget_usd == null ? 'Set budget' : 'Update'} / remove
           </button>
         </form>
@@ -580,7 +580,7 @@ function FeedbackTab({ actions, reloadKey }) {
 
   if (err) return <ErrorNote text={err} />
   return (
-    <div className="bg-[#141414] border border-aria-border rounded-xl divide-y divide-[#222]">
+    <div className="bg-[#12141a] border border-aria-border rounded-xl divide-y divide-[#222]">
       {items.length ? items.map(f => (
         <div key={f.id} className="px-4 py-3">
           <div className="flex items-center gap-2 mb-1">
@@ -591,7 +591,7 @@ function FeedbackTab({ actions, reloadKey }) {
               Mark done
             </button>
             <button onClick={() => resolve(f.id, 'wont_do')}
-              className="px-3 py-1.5 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-[10px] text-[#9aa0a6]">
+              className="px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#9aa0a6]">
               Won&apos;t do
             </button>
           </div>
@@ -652,9 +652,9 @@ export default function AdminDashboard() {
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck size={20} className="text-[#7c6af7]" />
+          <ShieldCheck size={20} className="text-[#7c5cff]" />
           <h1 className="text-lg font-semibold text-[#e8e8e8]">Admin dashboard</h1>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#7c6af7]/15 text-[#a89bf8]">
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#7c5cff]/15 text-[#a496ff]">
             {user?.username} ({user?.role})
           </span>
         </div>
@@ -671,13 +671,13 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      <div className="flex gap-1 overflow-x-auto mb-4 bg-[#141414] border border-[#2a2a2a] rounded-full p-1 w-fit max-w-full">
+      <div className="flex gap-1 overflow-x-auto mb-4 bg-[#12141a] border border-[#24272e] rounded-full p-1 w-fit max-w-full">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs whitespace-nowrap transition-colors ${
-              tab === id ? 'bg-[#2d2e30] text-[#c2e7ff]' : 'text-[#9aa0a6] hover:text-[#e8e8e8]'
+              tab === id ? 'bg-[#1d2027] text-[#c2e7ff]' : 'text-[#9aa0a6] hover:text-[#e8e8e8]'
             }`}
           >
             <Icon size={13} /> {label}

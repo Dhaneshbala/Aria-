@@ -46,8 +46,8 @@ function Message({ msg, onSuggest, onRetry }) {
       {/* Avatar */}
       <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
         isUser
-          ? 'bg-[#7c6af7]/20 text-[#a89bf8] border border-[#7c6af7]/20'
-          : 'bg-gradient-to-br from-[#7c6af7] to-[#4f46e5] shadow-lg shadow-[#7c6af7]/20'
+          ? 'bg-[#7c5cff]/20 text-[#a496ff] border border-[#7c5cff]/20'
+          : 'bg-gradient-to-br from-[#7c5cff] to-[#6946f3] shadow-lg shadow-[#7c5cff]/20'
       }`}>
         {isUser ? 'You' : <Zap size={14} className="text-white" />}
       </div>
@@ -56,7 +56,7 @@ function Message({ msg, onSuggest, onRetry }) {
 
         {/* User bubble */}
         {isUser && (
-          <div className="bg-[#7c6af7]/12 border border-[#7c6af7]/15 rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm text-[#e8e8e8] whitespace-pre-wrap">
+          <div className="bg-[#7c5cff]/12 border border-[#7c5cff]/15 rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm text-[#e8e8e8] whitespace-pre-wrap">
             {msg.content}
           </div>
         )}
@@ -69,7 +69,7 @@ function Message({ msg, onSuggest, onRetry }) {
         {isUser && (msg.docName || (msg.docNames && msg.docNames.length)) && (
           <div className="flex flex-wrap gap-1.5">
             {(msg.docNames || (msg.docName ? [msg.docName] : [])).map((name, i) => (
-              <div key={i} className="flex items-center gap-1.5 text-xs text-[#888] bg-[#1a1a1a] border border-aria-border rounded-lg px-2.5 py-1">
+              <div key={i} className="flex items-center gap-1.5 text-xs text-[#888] bg-[#15171c] border border-aria-border rounded-lg px-2.5 py-1">
                 📄 {name}
               </div>
             ))}
@@ -90,7 +90,7 @@ function Message({ msg, onSuggest, onRetry }) {
                   // code instead: fenced code has a language class or newlines.
                   if (!className && !text.includes('\n')) {
                     return (
-                      <code className="bg-[#2a2a2a] px-1 py-0.5 rounded text-[#e8e8e8] text-xs font-mono">
+                      <code className="bg-[#24272e] px-1 py-0.5 rounded text-[#e8e8e8] text-xs font-mono">
                         {children}
                       </code>
                     )
@@ -118,7 +118,7 @@ function Message({ msg, onSuggest, onRetry }) {
             {msg.retryPayload && onRetry && (
               <button
                 onClick={() => onRetry(msg.retryPayload)}
-                className="px-3 py-1 rounded-lg bg-[#7c6af7] hover:bg-[#6a59e0] text-white font-medium transition-colors"
+                className="px-3 py-1 rounded-lg bg-[#7c5cff] hover:bg-[#6946f3] text-white font-medium transition-colors"
               >
                 Retry
               </button>
@@ -193,7 +193,7 @@ function Message({ msg, onSuggest, onRetry }) {
                 <div className="flex flex-wrap gap-1.5">
                   {msg.suggestions.map((q, i) => (
                     <button key={i} onClick={() => onSuggest(q)}
-                      className="text-xs px-3 py-1.5 rounded-full bg-[#141414] border border-aria-border text-[#888] hover:border-[#7c6af7]/50 hover:text-[#bbb] hover:bg-[#7c6af7]/5 transition-all text-left">
+                      className="text-xs px-3 py-1.5 rounded-full bg-[#12141a] border border-aria-border text-[#888] hover:border-[#7c5cff]/50 hover:text-[#bbb] hover:bg-[#7c5cff]/5 transition-all text-left">
                       {q}
                     </button>
                   ))}
@@ -207,7 +207,7 @@ function Message({ msg, onSuggest, onRetry }) {
                 <div className="flex flex-wrap gap-1.5">
                   {getFollowUps(msg.content).map((q, i) => (
                     <button key={i} onClick={() => onSuggest(q)}
-                      className="text-xs px-3 py-1.5 rounded-full bg-[#141414] border border-aria-border text-[#888] hover:border-[#7c6af7]/50 hover:text-[#bbb] hover:bg-[#7c6af7]/5 transition-all text-left">
+                      className="text-xs px-3 py-1.5 rounded-full bg-[#12141a] border border-aria-border text-[#888] hover:border-[#7c5cff]/50 hover:text-[#bbb] hover:bg-[#7c5cff]/5 transition-all text-left">
                       {q}
                     </button>
                   ))}
@@ -246,14 +246,14 @@ function InlineMethods({ methods }) {
   const [revealed, setRevealed] = useState(1)
   if (!methods?.length) return null
   return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-4">
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4">
       <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-semibold text-[#7c6af7]">🧮 Step-by-step — {methods.length} methods</span>
+        <span className="text-xs font-semibold text-[#7c5cff]">🧮 Step-by-step — {methods.length} methods</span>
         <span className="text-xs text-[#888]">{revealed}/{methods.length} shown</span>
       </div>
       <div className="space-y-3">
         {methods.slice(0, revealed).map((m, i) => (
-          <div key={i} className="bg-[#141414] border border-aria-border rounded-xl p-3">
+          <div key={i} className="bg-[#12141a] border border-aria-border rounded-xl p-3">
             <p className="text-xs font-semibold text-[#e8e8e8] mb-1">Method {m.method}</p>
             <p className="text-xs text-[#aaa] whitespace-pre-wrap leading-relaxed">{m.content}</p>
           </div>
@@ -261,7 +261,7 @@ function InlineMethods({ methods }) {
       </div>
       {revealed < methods.length && (
         <button onClick={() => setRevealed(r => r + 1)}
-          className="mt-3 w-full text-xs py-2 rounded-xl bg-[#7c6af7]/15 text-[#a89bf8] hover:bg-[#7c6af7]/25 transition-colors">
+          className="mt-3 w-full text-xs py-2 rounded-xl bg-[#7c5cff]/15 text-[#a496ff] hover:bg-[#7c5cff]/25 transition-colors">
           Show next step → ({revealed + 1}/{methods.length})
         </button>
       )}
@@ -275,8 +275,8 @@ function InlineMethods({ methods }) {
 function InlineAudioScript({ script }) {
   if (!script) return null
   return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-4">
-      <span className="text-xs font-semibold text-[#7c6af7] block mb-2">🎧 Audio Overview</span>
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4">
+      <span className="text-xs font-semibold text-[#7c5cff] block mb-2">🎧 Audio Overview</span>
       <p className="text-xs text-[#888] whitespace-pre-wrap leading-relaxed">{script.slice(0, 800)}{script.length>800?'…':''}</p>
       <p className="text-[10px] text-[#888] mt-2">Tap Listen below to hear it</p>
     </div>
@@ -295,16 +295,16 @@ function InlineMistakeBank({ onDrill }) {
   }, [])
   if (loading) return <div className="text-[11px] text-[#888]">Checking mistake bank…</div>
   if (!weak || weak.length === 0) return (
-    <div className="bg-[#141414] border border-aria-border rounded-xl p-3">
-      <p className="text-xs text-[#888]">No weak topics yet — keep quizzing and ARIA will track gaps via <span className="text-[#7c6af7]">find_knowledge_gaps()</span>.</p>
+    <div className="bg-[#12141a] border border-aria-border rounded-xl p-3">
+      <p className="text-xs text-[#888]">No weak topics yet — keep quizzing and ARIA will track gaps via <span className="text-[#7c5cff]">find_knowledge_gaps()</span>.</p>
     </div>
   )
   return (
-    <div className="bg-[#1a1a1a] border border-amber-500/20 rounded-2xl p-3">
+    <div className="bg-[#15171c] border border-amber-500/20 rounded-2xl p-3">
       <p className="text-xs font-semibold text-amber-400 mb-2">📚 Mistake bank — weak topics (from study_intel)</p>
       <div className="space-y-1.5">
         {weak.map((w, i) => (
-          <div key={i} className="flex items-center justify-between bg-[#141414] border border-aria-border rounded-lg px-3 py-2">
+          <div key={i} className="flex items-center justify-between bg-[#12141a] border border-aria-border rounded-lg px-3 py-2">
             <div>
               <p className="text-xs text-[#e8e8e8]">{w.topic || w.subject || w.name || 'Topic ' + (i+1)}</p>
               <p className="text-[10px] text-[#888]">{typeof w.accuracy === 'number' ? Math.round(w.accuracy*100)+'% accuracy' : (w.accuracy || '')} {w.attempts ? `· ${w.attempts} attempts` : ''}</p>
@@ -315,7 +315,7 @@ function InlineMistakeBank({ onDrill }) {
         ))}
       </div>
       <button onClick={() => onDrill && onDrill(weak[0]?.topic || 'general')}
-        className="mt-2 w-full text-xs py-2 rounded-xl bg-[#7c6af7] text-white hover:bg-[#6a59e0]">1-tap drill my mistakes → Quiz on {weak[0]?.topic || 'weakest'}</button>
+        className="mt-2 w-full text-xs py-2 rounded-xl bg-[#7c5cff] text-white hover:bg-[#6946f3]">1-tap drill my mistakes → Quiz on {weak[0]?.topic || 'weakest'}</button>
     </div>
   )
 }
@@ -375,7 +375,7 @@ function InlineQuiz({ questions, label }) {
   }
 
   if (done) return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-4 text-center">
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4 text-center">
       <div className="text-2xl mb-1">{score === questions.length ? '🏆' : score >= questions.length / 2 ? '👏' : '📚'}</div>
       <p className="text-[#e8e8e8] font-semibold">{score}/{questions.length} correct</p>
       <p className="text-xs text-[#888] mt-1">
@@ -384,7 +384,7 @@ function InlineQuiz({ questions, label }) {
       </p>
       <div className="flex gap-2 mt-3 justify-center">
         <button onClick={() => { setIdx(0); setSelected(null); setScore(0); setDone(false); setAnswers([]); setSavedWrong(false) }}
-          className="text-xs px-4 py-1.5 rounded-full bg-[#7c6af7]/20 text-[#a89bf8] hover:bg-[#7c6af7]/30 transition-colors">
+          className="text-xs px-4 py-1.5 rounded-full bg-[#7c5cff]/20 text-[#a496ff] hover:bg-[#7c5cff]/30 transition-colors">
           Try Again
         </button>
         {score < questions.length && !savedWrong && (
@@ -401,14 +401,14 @@ function InlineQuiz({ questions, label }) {
   )
 
   return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-4">
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4">
       <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-semibold text-[#7c6af7]">📝 {label}</span>
+        <span className="text-xs font-semibold text-[#7c5cff]">📝 {label}</span>
         <span className="text-xs text-[#888]">{idx + 1}/{questions.length} · Score: {score}</span>
       </div>
       {/* Progress bar */}
-      <div className="w-full bg-[#2a2a2a] rounded-full h-0.5 mb-3">
-        <div className="bg-[#7c6af7] h-0.5 rounded-full transition-all" style={{ width: `${((idx) / questions.length) * 100}%` }} />
+      <div className="w-full bg-[#24272e] rounded-full h-0.5 mb-3">
+        <div className="bg-[#7c5cff] h-0.5 rounded-full transition-all" style={{ width: `${((idx) / questions.length) * 100}%` }} />
       </div>
       <p className="text-sm text-[#e8e8e8] mb-3">{q.question}</p>
       <p aria-live="assertive" className="sr-only">
@@ -421,12 +421,12 @@ function InlineQuiz({ questions, label }) {
             disabled={selected !== null}
             className={`w-full text-left text-xs px-3 py-2.5 rounded-xl border transition-all ${
               selected === null
-                ? 'border-aria-border hover:border-[#7c6af7]/50 hover:bg-[#7c6af7]/5 text-[#aaa]'
+                ? 'border-aria-border hover:border-[#7c5cff]/50 hover:bg-[#7c5cff]/5 text-[#aaa]'
                 : LETTERS[i] === q.correct
                   ? 'border-green-500 bg-green-500/10 text-green-300'
                   : selected === i
                     ? 'border-red-500 bg-red-500/10 text-red-400'
-                    : 'border-[#1a1a1a] text-[#888]'
+                    : 'border-[#15171c] text-[#888]'
             }`}>
             <span className="font-mono opacity-60 mr-2">{LETTERS[i]})</span>{opt}
             {selected !== null && LETTERS[i] === q.correct && (
@@ -439,13 +439,13 @@ function InlineQuiz({ questions, label }) {
         ))}
       </div>
       {selected !== null && q.explanation && (
-        <div className="mt-3 px-3 py-2 bg-[#0f0f0f] border border-aria-border rounded-xl text-xs text-[#888]">
+        <div className="mt-3 px-3 py-2 bg-[#0f1013] border border-aria-border rounded-xl text-xs text-[#888]">
           💡 {q.explanation.trim()}
         </div>
       )}
       {selected !== null && (
         <button onClick={next}
-          className="mt-3 w-full text-xs py-2 rounded-xl bg-[#7c6af7]/15 text-[#a89bf8] hover:bg-[#7c6af7]/25 transition-colors">
+          className="mt-3 w-full text-xs py-2 rounded-xl bg-[#7c5cff]/15 text-[#a496ff] hover:bg-[#7c5cff]/25 transition-colors">
           {idx < questions.length - 1 ? 'Next Question →' : 'See Results →'}
         </button>
       )}
@@ -480,9 +480,9 @@ function InlineFlashcards({ cards, label }) {
   }
 
   return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-4">
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4">
       <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-semibold text-[#7c6af7]">🃏 {label}</span>
+        <span className="text-xs font-semibold text-[#7c5cff]">🃏 {label}</span>
         <span className="text-xs text-[#888]">{idx + 1}/{cards.length} · {known.size} known</span>
       </div>
       {/* Card */}
@@ -494,8 +494,8 @@ function InlineFlashcards({ cards, label }) {
         aria-label="Flashcard — press Enter or Space to flip"
         className={`min-h-20 flex flex-col items-center justify-center text-center p-4 rounded-xl cursor-pointer border transition-all ${
           flipped
-            ? 'bg-[#7c6af7]/8 border-[#7c6af7]/30'
-            : 'bg-[#141414] border-aria-border hover:border-[#7c6af7]/30'
+            ? 'bg-[#7c5cff]/8 border-[#7c5cff]/30'
+            : 'bg-[#12141a] border-aria-border hover:border-[#7c5cff]/30'
         } ${known.has(idx) ? 'opacity-40' : ''}`}
       >
         <span className="text-[10px] text-[#888] uppercase tracking-wider mb-2">
@@ -505,7 +505,7 @@ function InlineFlashcards({ cards, label }) {
       </div>
       <div className="flex gap-2 mt-3">
         <button onClick={() => { setIdx(i => (i - 1 + cards.length) % cards.length); setFlipped(false) }}
-          className="flex-1 text-xs py-2 rounded-xl bg-[#2a2a2a] text-[#777] hover:text-[#e8e8e8] transition-colors">← Prev</button>
+          className="flex-1 text-xs py-2 rounded-xl bg-[#24272e] text-[#777] hover:text-[#e8e8e8] transition-colors">← Prev</button>
         {flipped && (
           <button onClick={markKnown}
             className="flex-1 text-xs py-2 rounded-xl bg-green-500/15 text-green-400 hover:bg-green-500/25 transition-colors">
@@ -513,14 +513,14 @@ function InlineFlashcards({ cards, label }) {
           </button>
         )}
         <button onClick={() => { setIdx(i => (i + 1) % cards.length); setFlipped(false) }}
-          className="flex-1 text-xs py-2 rounded-xl bg-[#2a2a2a] text-[#777] hover:text-[#e8e8e8] transition-colors">Next →</button>
+          className="flex-1 text-xs py-2 rounded-xl bg-[#24272e] text-[#777] hover:text-[#e8e8e8] transition-colors">Next →</button>
       </div>
       <div className="mt-3 pt-3 border-t border-aria-border">
         {saved ? (
           <span className="text-xs text-green-400">✓ Saved to spaced repetition</span>
         ) : (
           <button onClick={saveAllToSR}
-            className="text-xs px-3 py-1.5 rounded-full bg-[#7c6af7]/15 text-[#a89bf8] hover:bg-[#7c6af7]/25 transition-colors">
+            className="text-xs px-3 py-1.5 rounded-full bg-[#7c5cff]/15 text-[#a496ff] hover:bg-[#7c5cff]/25 transition-colors">
             Save all {cards.length} cards to flashcard deck
           </button>
         )}
@@ -534,8 +534,8 @@ function InlineFlashcards({ cards, label }) {
 function InlineMindMap({ data }) {
   if (!data) return null
   return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-3">
-      <span className="text-xs font-semibold text-[#7c6af7] block mb-2">🕸 Mind Map — {data.center}</span>
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl p-3">
+      <span className="text-xs font-semibold text-[#7c5cff] block mb-2">🕸 Mind Map — {data.center}</span>
       <MindMapWidget data={data} compact={true} showDownload={true} />
     </div>
   )
@@ -548,7 +548,7 @@ function InlineWorksheet({ markdown, title = '📄 Worksheet', fileName = 'works
   const handlePrint = () => {
     const w = window.open('', '_blank')
     if (!w) return
-    w.document.write(`<html><head><title>Worksheet</title><style>body{font-family:Inter,system-ui;padding:32px;max-width:800px;margin:auto;line-height:1.6}h1,h2{color:#1a1a1a}pre{background:#f5f5f5;padding:12px;border-radius:8px;overflow:auto}@media print{button{display:none}}</style></head><body><pre style="white-space:pre-wrap;font-family:inherit">${markdown.replace(/</g,'&lt;')}</pre><button onclick="window.print()" style="margin-top:16px;padding:8px 16px;background:#7c6af7;color:white;border:none;border-radius:8px;cursor:pointer">Print</button></body></html>`)
+    w.document.write(`<html><head><title>Worksheet</title><style>body{font-family:Inter,system-ui;padding:32px;max-width:800px;margin:auto;line-height:1.6}h1,h2{color:#15171c}pre{background:#f5f5f5;padding:12px;border-radius:8px;overflow:auto}@media print{button{display:none}}</style></head><body><pre style="white-space:pre-wrap;font-family:inherit">${markdown.replace(/</g,'&lt;')}</pre><button onclick="window.print()" style="margin-top:16px;padding:8px 16px;background:#7c5cff;color:white;border:none;border-radius:8px;cursor:pointer">Print</button></body></html>`)
     w.document.close()
   }
   const handleCopy = () => navigator.clipboard.writeText(markdown)
@@ -603,14 +603,14 @@ function InlineWorksheet({ markdown, title = '📄 Worksheet', fileName = 'works
     doc.save('worksheet.pdf')
   }
   return (
-    <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 bg-[#141414] border-b border-aria-border">
-        <span className="text-xs font-semibold text-[#7c6af7]">{title}</span>
+    <div className="bg-[#15171c] border border-aria-border rounded-2xl overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-3 bg-[#12141a] border-b border-aria-border">
+        <span className="text-xs font-semibold text-[#7c5cff]">{title}</span>
         <div className="flex items-center gap-1.5">
-          <button onClick={handleCopy} className="text-[11px] px-2.5 py-1 rounded-full bg-[#2a2a2a] text-[#888] hover:text-white transition-colors">Copy</button>
-          <button onClick={handleDownload} className="text-[11px] px-2.5 py-1 rounded-full bg-[#2a2a2a] text-[#888] hover:text-white transition-colors">MD</button>
-          <button onClick={handlePDF} className="text-[11px] px-3 py-1 rounded-full bg-[#7c6af7] text-white hover:bg-[#6a59e0] transition-colors">PDF</button>
-          <button onClick={handlePrint} className="text-[11px] px-2.5 py-1 rounded-full bg-[#2a2a2a] text-[#888] hover:text-white transition-colors">Print</button>
+          <button onClick={handleCopy} className="text-[11px] px-2.5 py-1 rounded-full bg-[#24272e] text-[#888] hover:text-white transition-colors">Copy</button>
+          <button onClick={handleDownload} className="text-[11px] px-2.5 py-1 rounded-full bg-[#24272e] text-[#888] hover:text-white transition-colors">MD</button>
+          <button onClick={handlePDF} className="text-[11px] px-3 py-1 rounded-full bg-[#7c5cff] text-white hover:bg-[#6946f3] transition-colors">PDF</button>
+          <button onClick={handlePrint} className="text-[11px] px-2.5 py-1 rounded-full bg-[#24272e] text-[#888] hover:text-white transition-colors">Print</button>
           <button onClick={() => setExpanded(!expanded)} className="ml-1 p-1 text-[#888] hover:text-[#aaa]">{expanded ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}</button>
         </div>
       </div>
@@ -726,13 +726,13 @@ function VisualizeButton({ text, msgId, savedSpec }) {
   return (
     <div className="w-full">
       <button onClick={start}
-        className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a89bf8] transition-colors">
+        className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a496ff] transition-colors">
         {bg?.status === 'running' && !open
           ? <><Loader size={11} className="animate-spin" /> Drawing in background…</>
           : <><Sparkles size={11} /> {open ? 'Hide visuals' : (savedSpec || spec ? 'View visual' : 'Visualize')}</>}
       </button>
       {open && (
-        <div className="mt-2 w-full bg-[#141414] border border-aria-border rounded-2xl p-3">
+        <div className="mt-2 w-full bg-[#12141a] border border-aria-border rounded-2xl p-3">
           {loading && (
             <p className="text-[11px] text-[#888] flex items-center gap-2">
               <Loader size={11} className="animate-spin" /> Finding the best visuals…
@@ -746,7 +746,7 @@ function VisualizeButton({ text, msgId, savedSpec }) {
               <div className="flex flex-wrap gap-1.5">
                 {(options || NAPKIN_TYPES.map(t => ({ type: t.id, label: `${t.label} — ${t.hint}` }))).map(o => (
                   <button key={o.type} onClick={() => pick(o.type)} disabled={generating}
-                    className="text-[11px] px-3 py-1.5 rounded-full bg-aria-surface border border-aria-border text-[#aaa] hover:border-[#7c6af7]/60 hover:text-white transition-all disabled:opacity-50">
+                    className="text-[11px] px-3 py-1.5 rounded-full bg-aria-surface border border-aria-border text-[#aaa] hover:border-[#7c5cff]/60 hover:text-white transition-all disabled:opacity-50">
                     {generating === o.type ? 'Drawing…' : `✨ ${o.label}${o.recommended ? ' ★' : ''}`}
                   </button>
                 ))}

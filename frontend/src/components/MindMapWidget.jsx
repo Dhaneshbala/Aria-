@@ -6,7 +6,7 @@ import { Download, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
  */
 
 const COLORS = [
-  '#7c6af7', '#4ade80', '#60a5fa', '#f59e0b',
+  '#7c5cff', '#4ade80', '#60a5fa', '#f59e0b',
   '#f87171', '#a78bfa', '#34d399', '#fb923c',
 ]
 
@@ -90,30 +90,30 @@ export default function MindMapWidget({ data, compact = false, showDownload = tr
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-1">
             <button onClick={() => setLayout(l => l === 'radial' ? 'tree' : 'radial')}
-              className="text-xs text-[#888] hover:text-[#aaa] px-2 py-1 rounded-lg hover:bg-[#1a1a1a] transition-colors">
+              className="text-xs text-[#888] hover:text-[#aaa] px-2 py-1 rounded-lg hover:bg-[#15171c] transition-colors">
               {layout === 'radial' ? '🌳 Tree' : '🔄 Radial'}
             </button>
           </div>
           <div className="flex items-center gap-1">
             <button onClick={() => setZoom(z => Math.min(z + 0.2, 3))}
-              className="p-1 rounded text-[#888] hover:text-[#aaa] hover:bg-[#1a1a1a] transition-colors">
+              className="p-1 rounded text-[#888] hover:text-[#aaa] hover:bg-[#15171c] transition-colors">
               <ZoomIn size={14} />
             </button>
             <button onClick={() => setZoom(z => Math.max(z - 0.2, 0.4))}
-              className="p-1 rounded text-[#888] hover:text-[#aaa] hover:bg-[#1a1a1a] transition-colors">
+              className="p-1 rounded text-[#888] hover:text-[#aaa] hover:bg-[#15171c] transition-colors">
               <ZoomOut size={14} />
             </button>
             <button onClick={resetView}
-              className="p-1 rounded text-[#888] hover:text-[#aaa] hover:bg-[#1a1a1a] transition-colors">
+              className="p-1 rounded text-[#888] hover:text-[#aaa] hover:bg-[#15171c] transition-colors">
               <Maximize2 size={14} />
             </button>
-            <div className="w-px h-4 bg-[#2a2a2a] mx-1" />
+            <div className="w-px h-4 bg-[#24272e] mx-1" />
             <button onClick={downloadSVG}
-              className="flex items-center gap-1 text-xs text-[#888] hover:text-[#aaa] px-2 py-1 rounded-lg hover:bg-[#1a1a1a] transition-colors">
+              className="flex items-center gap-1 text-xs text-[#888] hover:text-[#aaa] px-2 py-1 rounded-lg hover:bg-[#15171c] transition-colors">
               <Download size={12} /> SVG
             </button>
             <button onClick={downloadPNG}
-              className="flex items-center gap-1 text-xs text-[#888] hover:text-[#aaa] px-2 py-1 rounded-lg hover:bg-[#1a1a1a] transition-colors">
+              className="flex items-center gap-1 text-xs text-[#888] hover:text-[#aaa] px-2 py-1 rounded-lg hover:bg-[#15171c] transition-colors">
               <Download size={12} /> PNG
             </button>
           </div>
@@ -178,8 +178,8 @@ const MindMapSVG = forwardRef(function MindMapSVG(
           </radialGradient>
         ))}
         <radialGradient id="centerGrad" cx="50%" cy="50%">
-          <stop offset="0%" stopColor="#7c6af7" />
-          <stop offset="100%" stopColor="#4f46e5" />
+          <stop offset="0%" stopColor="#7c5cff" />
+          <stop offset="100%" stopColor="#6946f3" />
         </radialGradient>
         <filter id="glow">
           <feGaussianBlur stdDeviation="2" result="coloredBlur" />
@@ -279,8 +279,8 @@ const TreeView = forwardRef(function TreeView(
       className="w-full" style={{ fontFamily: 'Inter, sans-serif' }}>
       <defs>
         <linearGradient id="treeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#7c6af7" />
-          <stop offset="100%" stopColor="#4f46e5" />
+          <stop offset="0%" stopColor="#7c5cff" />
+          <stop offset="100%" stopColor="#6946f3" />
         </linearGradient>
       </defs>
 
@@ -340,7 +340,7 @@ const TreeView = forwardRef(function TreeView(
                   <line x1={bx + nodeW / 2} y1={branchY} x2={chx - 50} y2={childY}
                     stroke={branchColor} strokeWidth="1" opacity="0.2" strokeDasharray="3,3" />
                   <rect x={chx - 50} y={childY - 12} width={100} height={24} rx={12}
-                    fill="#1a1a1a" stroke={`${branchColor}40`} strokeWidth="1" />
+                    fill="#15171c" stroke={`${branchColor}40`} strokeWidth="1" />
                   <text x={chx} y={childY + fontSize * 0.35}
                     textAnchor="middle" fill="#888" fontSize={fontSize - 1}
                   >

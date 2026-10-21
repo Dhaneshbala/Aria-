@@ -74,18 +74,18 @@ export default function CheatSheetPage() {
       <p className="text-sm text-[#888] mb-6">One printable page per topic: formulas, definitions, gotchas. Made for the morning bus ride 🚌</p>
 
       {/* Generator form */}
-      <div className="bg-[#1a1a1a] border border-aria-border rounded-2xl p-4 mb-4">
+      <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4 mb-4">
         <input
           value={topic}
           onChange={e => setTopic(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') generate() }}
           placeholder="Topic — e.g. Quadratic equations"
-          className="w-full bg-[#141414] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c6af7]/60 mb-2"
+          className="w-full bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60 mb-2"
         />
         <div className="flex flex-wrap gap-1.5 mb-3">
           <button
             onClick={() => setSubject('')}
-            className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${!subject ? 'bg-[#7c6af7] text-white border-[#7c6af7]' : 'bg-[#141414] text-[#999] border-aria-border'}`}
+            className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${!subject ? 'bg-[#7c5cff] text-white border-[#7c5cff]' : 'bg-[#12141a] text-[#999] border-aria-border'}`}
           >
             Any subject
           </button>
@@ -93,7 +93,7 @@ export default function CheatSheetPage() {
             <button
               key={s}
               onClick={() => setSubject(subject === s ? '' : s)}
-              className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${subject === s ? 'bg-[#7c6af7] text-white border-[#7c6af7]' : 'bg-[#141414] text-[#999] border-aria-border hover:border-[#7c6af7]/50'}`}
+              className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${subject === s ? 'bg-[#7c5cff] text-white border-[#7c5cff]' : 'bg-[#12141a] text-[#999] border-aria-border hover:border-[#7c5cff]/50'}`}
             >
               {s}
             </button>
@@ -102,7 +102,7 @@ export default function CheatSheetPage() {
         <button
           onClick={() => generate()}
           disabled={busy}
-          className="w-full text-sm py-2.5 rounded-xl bg-[#7c6af7] text-white hover:bg-[#6a59e0] disabled:opacity-50 transition-colors"
+          className="w-full text-sm py-2.5 rounded-xl bg-[#7c5cff] text-white hover:bg-[#6946f3] disabled:opacity-50 transition-colors"
         >
           {busy ? 'Building your one-pager…' : '⚡ Generate cheat sheet'}
         </button>
@@ -111,7 +111,7 @@ export default function CheatSheetPage() {
             <button
               key={ex}
               onClick={() => { setTopic(ex); generate(ex) }}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-[#141414] border border-aria-border text-[#888] hover:text-[#ccc] hover:border-[#7c6af7]/40 transition-colors"
+              className="text-[11px] px-2.5 py-1 rounded-full bg-[#12141a] border border-aria-border text-[#888] hover:text-[#ccc] hover:border-[#7c5cff]/40 transition-colors"
             >
               {ex}
             </button>
@@ -121,7 +121,7 @@ export default function CheatSheetPage() {
 
       {/* Result — print-friendly one-pager */}
       {sheet && (
-        <div className="bg-[#fafafa] text-[#1a1a1a] rounded-2xl overflow-hidden mb-4">
+        <div className="bg-[#fafafa] text-[#15171c] rounded-2xl overflow-hidden mb-4">
           <div className="flex items-center justify-between px-4 py-2.5 bg-[#f0edff] border-b border-[#e2dcff] print:hidden">
             <span className="text-xs font-semibold text-[#5b4bc4]">⚡ One-pager — {topic}</span>
             <div className="flex items-center gap-1.5">
@@ -131,12 +131,12 @@ export default function CheatSheetPage() {
               <button onClick={download} className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white border border-[#ddd] text-[#555] hover:text-black transition-colors">
                 <Download size={12} /> MD
               </button>
-              <button onClick={() => window.print()} className="flex items-center gap-1 text-[11px] px-3 py-1 rounded-full bg-[#7c6af7] text-white hover:bg-[#6a59e0] transition-colors">
+              <button onClick={() => window.print()} className="flex items-center gap-1 text-[11px] px-3 py-1 rounded-full bg-[#7c5cff] text-white hover:bg-[#6946f3] transition-colors">
                 <Printer size={12} /> Print
               </button>
             </div>
           </div>
-          <div ref={printRef} className="cheatsheet-print px-5 py-4 prose prose-sm max-w-none prose-headings:text-[#1a1a1a] prose-strong:text-[#1a1a1a] prose-li:marker:text-[#7c6af7]">
+          <div ref={printRef} className="cheatsheet-print px-5 py-4 prose prose-sm max-w-none prose-headings:text-[#15171c] prose-strong:text-[#15171c] prose-li:marker:text-[#7c5cff]">
             <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
               {sheet}
             </ReactMarkdown>
@@ -162,7 +162,7 @@ function RecentSheets({ onOpen }) {
         <button
           key={i}
           onClick={() => onOpen(r)}
-          className="w-full text-left bg-[#1a1a1a] border border-aria-border hover:border-[#7c6af7]/40 rounded-xl px-4 py-2.5 transition-colors"
+          className="w-full text-left bg-[#15171c] border border-aria-border hover:border-[#7c5cff]/40 rounded-xl px-4 py-2.5 transition-colors"
         >
           <span className="block text-sm text-[#e8e8e8] truncate">⚡ {r.topic}</span>
           <span className="block text-[11px] text-[#888]">{r.subject || 'General'} · {new Date(r.ts).toLocaleDateString()}</span>

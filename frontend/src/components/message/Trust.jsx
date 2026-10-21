@@ -45,20 +45,20 @@ function CitationsPanel({ citations, _sources }) {
     <div className="border border-[#222] rounded-xl overflow-hidden text-xs">
       <button onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[#161616] transition-colors">
-        <BookOpen size={12} className="text-[#7c6af7]" />
+        <BookOpen size={12} className="text-[#7c5cff]" />
         <span className="text-[#888]">{citations.length} source{citations.length > 1 ? 's' : ''} cited</span>
         <span className="ml-auto text-[#888]">{expanded ? <ChevronUp size={11}/> : <ChevronDown size={11}/>}</span>
       </button>
       {expanded && (
         <div className="bg-[#111] border-t border-[#222] px-3 py-2 max-h-48 overflow-y-auto">
           {unique.map((src, i) => (
-            <div key={i} className="mb-2 pb-2 border-b border-[#1a1a1a] last:border-0">
+            <div key={i} className="mb-2 pb-2 border-b border-[#15171c] last:border-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-[#888] font-mono bg-[#1a1a1a] rounded px-1.5 py-0.5">
+                <span className="text-[10px] text-[#888] font-mono bg-[#15171c] rounded px-1.5 py-0.5">
                   {src.type}
                 </span>
                 {src.url ? (
-                  <a href={src.url} target="_blank" rel="noreferrer" className="text-[#7c6af7] hover:underline flex items-center gap-1">
+                  <a href={src.url} target="_blank" rel="noreferrer" className="text-[#7c5cff] hover:underline flex items-center gap-1">
                     {src.title || 'Source'} <ExternalLink size={9} />
                   </a>
                 ) : (

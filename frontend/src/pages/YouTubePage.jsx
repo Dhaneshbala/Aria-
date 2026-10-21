@@ -90,10 +90,10 @@ export default function YouTubePage() {
             onChange={e => setUrl(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && process()}
             placeholder="Paste a YouTube URL..."
-            className="flex-1 bg-aria-surface border border-aria-border rounded-full px-5 py-3.5 text-[15px] text-aria-text placeholder-[#9aa0a6] outline-none focus:border-[#8ab4f8] focus:bg-[#2d2e30]"
+            className="flex-1 bg-aria-surface border border-aria-border rounded-full px-5 py-3.5 text-[15px] text-aria-text placeholder-[#9aa0a6] outline-none focus:border-[#7c5cff] focus:bg-[#1d2027]"
           />
           <button onClick={process} disabled={!url.trim() || loading}
-            className="px-7 py-3.5 rounded-full bg-[#8ab4f8] hover:bg-[#aecbfa] text-[#062e6f] text-sm font-medium disabled:opacity-40 disabled:bg-[#2d2e30] disabled:text-aria-muted transition-colors shrink-0">
+            className="px-7 py-3.5 rounded-full bg-[#7c5cff] hover:bg-[#9080ff] text-[#ffffff] text-sm font-medium disabled:opacity-40 disabled:bg-[#1d2027] disabled:text-aria-muted transition-colors shrink-0">
             {loading ? 'Analysing...' : 'Analyse'}
           </button>
         </div>
@@ -127,7 +127,7 @@ export default function YouTubePage() {
                   {result.channel && <>{result.channel} · </>}
                   {result.duration_minutes > 0 && <>{result.duration_minutes} min · </>}
                   <a href={result.url} target="_blank" rel="noreferrer"
-                    className="text-[#8ab4f8] hover:underline inline-flex items-center gap-1">
+                    className="text-[#a496ff] hover:underline inline-flex items-center gap-1">
                     Watch on YouTube <ExternalLink size={10} />
                   </a>
                 </p>
@@ -136,7 +136,7 @@ export default function YouTubePage() {
 
             {/* Status — captions vs AI inference */}
             <div className="mt-3 flex items-start gap-2 bg-aria-surface border border-aria-border rounded-lg px-3 py-2.5">
-              <Info size={13} className={`${result.has_transcript ? 'text-green-400' : 'text-[#8ab4f8]'} mt-0.5 flex-shrink-0`} />
+              <Info size={13} className={`${result.has_transcript ? 'text-green-400' : 'text-[#a496ff]'} mt-0.5 flex-shrink-0`} />
               <p className="text-xs leading-relaxed text-aria-muted">
                 {result.fallback === 'audio'
                   ? 'Analysed via audio transcription (no captions needed) — summary & quiz below are from spoken content.'
@@ -149,7 +149,7 @@ export default function YouTubePage() {
             </div>
             {result.ai_summary && (
               <div className="mt-3 bg-aria-bg border border-aria-border rounded-xl p-4">
-                <p className="text-xs font-medium text-[#8ab4f8] mb-2">AI Analysis</p>
+                <p className="text-xs font-medium text-[#a496ff] mb-2">AI Analysis</p>
                 <p className="text-sm text-aria-text leading-relaxed whitespace-pre-wrap">{result.ai_summary}</p>
               </div>
             )}
@@ -168,19 +168,19 @@ export default function YouTubePage() {
           {/* Actions */}
           <div className="flex gap-2">
             <button onClick={makeQuiz} disabled={loadingExtra === 'quiz'}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1a1a1a] border border-aria-border text-xs text-[#888] hover:text-[#e8e8e8] hover:border-[#7c6af7]/50 transition-colors">
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#15171c] border border-aria-border text-xs text-[#888] hover:text-[#e8e8e8] hover:border-[#7c5cff]/50 transition-colors">
               <BookOpen size={13} />
               {loadingExtra === 'quiz' ? 'Generating...' : 'Generate Quiz'}
             </button>
             <button onClick={makeFlashcards} disabled={loadingExtra === 'flashcards'}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1a1a1a] border border-aria-border text-xs text-[#888] hover:text-[#e8e8e8] hover:border-[#7c6af7]/50 transition-colors">
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#15171c] border border-aria-border text-xs text-[#888] hover:text-[#e8e8e8] hover:border-[#7c5cff]/50 transition-colors">
               <CreditCard size={13} />
               {loadingExtra === 'flashcards' ? 'Generating...' : 'Flashcards'}
             </button>
           </div>
 
           {/* Tabs */}
-          <div className="flex gap-1 bg-[#111] border border-[#1e1e1e] p-1 rounded-xl w-fit">
+          <div className="flex gap-1 bg-[#111] border border-[#1d2027] p-1 rounded-xl w-fit">
             {[
               ...(result.transcript ? [['transcript', 'Transcript']] : []),
               ['summary', 'Summary'],
@@ -189,7 +189,7 @@ export default function YouTubePage() {
             ].map(([id, label]) => (
               <button key={id} onClick={() => setTab(id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors ${
-                  tab === id ? 'bg-[#7c6af7] text-white' : 'text-[#888] hover:text-[#e8e8e8]'
+                  tab === id ? 'bg-[#7c5cff] text-white' : 'text-[#888] hover:text-[#e8e8e8]'
                 }`}>
                 {id === 'transcript' ? <FileText size={13} /> : id === 'summary' ? <Info size={13} /> : id === 'quiz' ? <BookOpen size={13} /> : <CreditCard size={13} />}
                 {label}
@@ -212,26 +212,26 @@ export default function YouTubePage() {
                 <p className="text-sm text-aria-text leading-relaxed whitespace-pre-wrap">{result.ai_summary}</p>
               ) : (
                 <div className="space-y-2 text-sm text-[#aaa] leading-relaxed">
-                  <p><span className="text-[#8ab4f8] font-medium">Title:</span> {result.title}</p>
-                  {result.channel && <p><span className="text-[#8ab4f8] font-medium">Channel:</span> {result.channel}</p>}
-                  {result.duration_minutes > 0 && <p><span className="text-[#8ab4f8] font-medium">Duration:</span> {result.duration_minutes} minutes</p>}
+                  <p><span className="text-[#a496ff] font-medium">Title:</span> {result.title}</p>
+                  {result.channel && <p><span className="text-[#a496ff] font-medium">Channel:</span> {result.channel}</p>}
+                  {result.duration_minutes > 0 && <p><span className="text-[#a496ff] font-medium">Duration:</span> {result.duration_minutes} minutes</p>}
                   {result.description && (
                     <div>
-                      <p className="text-[#8ab4f8] font-medium mb-1">Description:</p>
+                      <p className="text-[#a496ff] font-medium mb-1">Description:</p>
                       <p className="text-aria-muted whitespace-pre-wrap">{result.description}</p>
                     </div>
                   )}
                   {result.has_transcript && result.transcript && (
                     <div>
-                      <p className="text-[#8ab4f8] font-medium mb-1">Transcript excerpt:</p>
+                      <p className="text-[#a496ff] font-medium mb-1">Transcript excerpt:</p>
                       <p className="text-aria-muted">{result.transcript.slice(0, 500)}...</p>
                     </div>
                   )}
                 </div>
               )}
               <div className="flex flex-wrap gap-2 pt-3 border-t border-aria-border">
-                <button onClick={makeQuiz} className="px-3 py-1.5 rounded-full bg-[#8ab4f8] text-[#062e6f] text-xs font-medium hover:bg-[#aecbfa]">Quiz from video</button>
-                <button onClick={makeFlashcards} className="px-3 py-1.5 rounded-full bg-[#2d2e30] text-aria-text text-xs hover:bg-[#35363a]">Flashcards</button>
+                <button onClick={makeQuiz} className="px-3 py-1.5 rounded-full bg-[#7c5cff] text-[#ffffff] text-xs font-medium hover:bg-[#9080ff]">Quiz from video</button>
+                <button onClick={makeFlashcards} className="px-3 py-1.5 rounded-full bg-[#1d2027] text-aria-text text-xs hover:bg-[#2f343d]">Flashcards</button>
               </div>
             </div>
           )}
@@ -257,7 +257,7 @@ export default function YouTubePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {flashcards.map((c, i) => (
                 <div key={i} className="bg-aria-surface border border-aria-border rounded-2xl p-4">
-                  <p className="text-xs text-[#7c6af7] mb-1">Q</p>
+                  <p className="text-xs text-[#7c5cff] mb-1">Q</p>
                   <p className="text-xs text-[#e8e8e8] mb-2">{c.front}</p>
                   <p className="text-xs text-[#888] border-t border-aria-border pt-2">{c.back}</p>
                 </div>

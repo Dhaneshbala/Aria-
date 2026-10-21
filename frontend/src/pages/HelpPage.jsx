@@ -32,24 +32,24 @@ export default function HelpPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full max-w-2xl">
       <div className="flex items-center gap-2 mb-6">
-        <MessageCircleHeart size={20} className="text-[#7c6af7]" />
+        <MessageCircleHeart size={20} className="text-[#7c5cff]" />
         <h1 className="text-lg font-semibold text-[#e8e8e8]">Help & feedback</h1>
       </div>
 
       {sent ? (
-        <div className="bg-[#141414] border border-aria-border rounded-xl p-6 text-center">
+        <div className="bg-[#12141a] border border-aria-border rounded-xl p-6 text-center">
           <CheckCircle2 size={28} className="text-green-400 mx-auto mb-2" />
           <p className="text-sm text-[#e8e8e8]">Thank you — your report is recorded.</p>
           <p className="text-[10px] text-[#777] mt-1">
             The administrator sees it in the admin dashboard and can mark it resolved.
           </p>
           <button onClick={() => setSent(false)}
-            className="mt-4 px-4 py-2 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-xs text-[#e8e8e8]">
+            className="mt-4 px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#e8e8e8]">
             Send another
           </button>
         </div>
       ) : (
-        <form onSubmit={submit} className="bg-[#141414] border border-aria-border rounded-xl p-4 space-y-3">
+        <form onSubmit={submit} className="bg-[#12141a] border border-aria-border rounded-xl p-4 space-y-3">
           <div className="flex gap-2">
             {[
               { id: 'feedback', label: 'Feedback / idea', icon: MessageCircleHeart },
@@ -60,7 +60,7 @@ export default function HelpPage() {
                 type="button"
                 onClick={() => setKind(id)}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs transition-colors ${
-                  kind === id ? 'bg-[#004a77] text-[#c2e7ff]' : 'bg-[#2d2e30] text-[#9aa0a6] hover:text-[#e8e8e8]'
+                  kind === id ? 'bg-[#004a77] text-[#c2e7ff]' : 'bg-[#1d2027] text-[#9aa0a6] hover:text-[#e8e8e8]'
                 }`}
               >
                 <Icon size={13} /> {label}
@@ -77,7 +77,7 @@ export default function HelpPage() {
                 ? 'What happened? What did you expect? (Never paste passwords or private notes here.)'
                 : 'What would make ARIA better for your studying?'
             }
-            className="w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] placeholder-[#555] focus:border-[#5f6368] outline-none resize-y"
+            className="w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] placeholder-[#555] focus:border-[#5f6368] outline-none resize-y"
           />
           <div className="flex items-center justify-between">
             <p className="text-[10px] text-[#555]">
@@ -86,7 +86,7 @@ export default function HelpPage() {
             <button
               type="submit"
               disabled={busy || message.trim().length < 5}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7c6af7] hover:bg-[#6a58e0] disabled:opacity-40 text-white text-xs font-medium transition-colors"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#7c5cff] hover:bg-[#6946f3] disabled:opacity-40 text-white text-xs font-medium transition-colors"
             >
               <Send size={13} /> {busy ? 'Sending…' : 'Send'}
             </button>

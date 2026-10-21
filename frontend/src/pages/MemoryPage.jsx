@@ -74,7 +74,7 @@ export default function MemoryPage() {
       <div className={`${selected ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-80 lg:w-96 border-r border-aria-border shrink-0`}>
         <div className="p-4 border-b border-aria-border">
           <div className="flex items-center gap-2 mb-3">
-            <Brain size={18} className="text-[#8ab4f8]" />
+            <Brain size={18} className="text-[#a496ff]" />
             <h1 className="text-lg font-semibold text-aria-text">Memory</h1>
             <span className="text-xs text-aria-muted ml-auto">{conversations.length} conversations</span>
           </div>
@@ -82,7 +82,7 @@ export default function MemoryPage() {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-aria-muted" />
             <input value={search} onChange={e => handleSearch(e.target.value)}
               placeholder="Search memories…"
-              className="w-full pl-9 pr-3 py-2 bg-aria-surface border border-aria-border rounded-xl text-sm text-aria-text placeholder-[#5f6368] outline-none focus:border-[#8ab4f8]" />
+              className="w-full pl-9 pr-3 py-2 bg-aria-surface border border-aria-border rounded-xl text-sm text-aria-text placeholder-[#5f6368] outline-none focus:border-[#7c5cff]" />
           </div>
         </div>
 
@@ -92,14 +92,14 @@ export default function MemoryPage() {
             <div className="flex items-center gap-3 text-xs">
               <span className="text-aria-muted">Study profile:</span>
               <span className="text-aria-text">{totalQ} questions</span>
-              <span className="text-[#8ab4f8]">{accuracy}% accuracy</span>
+              <span className="text-[#a496ff]">{accuracy}% accuracy</span>
             </div>
             {Object.keys(subjects).length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {Object.entries(subjects).slice(0, 6).map(([subj, data]) => {
                   const acc = data.total > 0 ? Math.round((data.correct / data.total) * 100) : 0
                   return (
-                    <span key={subj} className="text-[10px] px-2 py-0.5 rounded-full bg-[#2d2e30] text-aria-muted">
+                    <span key={subj} className="text-[10px] px-2 py-0.5 rounded-full bg-[#1d2027] text-aria-muted">
                       {subj} {acc}%
                     </span>
                   )
@@ -117,7 +117,7 @@ export default function MemoryPage() {
             </div>
           ) : conversations.length === 0 ? (
             <div className="text-center py-12 px-4">
-              <MessageSquare size={32} className="text-[#2d2e30] mx-auto mb-2" />
+              <MessageSquare size={32} className="text-[#1d2027] mx-auto mb-2" />
               <p className="text-sm text-aria-muted">{search ? 'No matches' : 'No conversations yet'}</p>
             </div>
           ) : (
@@ -132,7 +132,7 @@ export default function MemoryPage() {
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openConversation(conv) } }}
                   aria-label={`Open conversation ${conv.title || id}`}
                   className={`group flex items-start gap-3 px-4 py-3 cursor-pointer border-b border-[#1e1f20] transition-colors ${
-                    isActive ? 'bg-[#8ab4f8]/8 border-l-2 border-l-[#8ab4f8]' : 'hover:bg-aria-surface'
+                    isActive ? 'bg-[#7c5cff]/8 border-l-2 border-l-[#7c5cff]' : 'hover:bg-aria-surface'
                   }`}>
                   <MessageSquare size={14} className="text-aria-muted mt-0.5 shrink-0" />
                   <div className="flex-1 min-w-0">
@@ -159,7 +159,7 @@ export default function MemoryPage() {
           <>
             <div className="flex items-center gap-3 px-4 py-3 border-b border-aria-border">
               <button onClick={() => { setSelected(null); setSelectedTurns([]) }}
-                className="md:hidden p-1.5 rounded-full hover:bg-[#2d2e30] text-aria-muted">
+                className="md:hidden p-1.5 rounded-full hover:bg-[#1d2027] text-aria-muted">
                 <X size={16} />
               </button>
               <div className="flex-1 min-w-0">
@@ -167,7 +167,7 @@ export default function MemoryPage() {
                 <p className="text-[10px] text-aria-muted">{selectedTurns.length} turns</p>
               </div>
               <button onClick={() => goChat(selected.id || selected.conversation_id)}
-                className="text-xs px-3 py-1.5 rounded-full bg-[#8ab4f8]/15 text-[#8ab4f8] hover:bg-[#8ab4f8]/25 transition-colors flex items-center gap-1">
+                className="text-xs px-3 py-1.5 rounded-full bg-[#7c5cff]/15 text-[#a496ff] hover:bg-[#7c5cff]/25 transition-colors flex items-center gap-1">
                 Continue in chat <ChevronRight size={12} />
               </button>
             </div>
@@ -180,7 +180,7 @@ export default function MemoryPage() {
                 <div key={i} className="space-y-2">
                   {turn.user && (
                     <div className="flex justify-end">
-                      <div className="max-w-[80%] px-4 py-2.5 rounded-2xl rounded-tr-sm bg-[#8ab4f8]/10 border border-[#8ab4f8]/20 text-sm text-aria-text">
+                      <div className="max-w-[80%] px-4 py-2.5 rounded-2xl rounded-tr-sm bg-[#7c5cff]/10 border border-[#7c5cff]/20 text-sm text-aria-text">
                         {turn.user}
                       </div>
                     </div>
@@ -193,7 +193,7 @@ export default function MemoryPage() {
                     </div>
                   )}
                   {turn.timestamp && (
-                    <p className="text-[9px] text-[#3c4043] text-center">{new Date(turn.timestamp).toLocaleString()}</p>
+                    <p className="text-[9px] text-[#2f343d] text-center">{new Date(turn.timestamp).toLocaleString()}</p>
                   )}
                 </div>
               ))}
@@ -202,9 +202,9 @@ export default function MemoryPage() {
         ) : (
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center">
-              <Brain size={48} className="text-[#2d2e30] mx-auto mb-3" />
+              <Brain size={48} className="text-[#1d2027] mx-auto mb-3" />
               <p className="text-sm text-aria-muted">Select a conversation to browse</p>
-              <p className="text-xs text-[#3c4043] mt-1">ARIA remembers everything you've discussed</p>
+              <p className="text-xs text-[#2f343d] mt-1">ARIA remembers everything you've discussed</p>
             </div>
           </div>
         )}

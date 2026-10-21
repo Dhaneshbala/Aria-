@@ -43,7 +43,7 @@ export function ToastContainer() {
               ? 'bg-red-950/90 border-red-800/50 text-red-200'
               : toast.type === 'success'
               ? 'bg-green-950/90 border-green-800/50 text-green-200'
-              : 'bg-[#1a1a1a]/90 border-aria-border text-[#e8e8e8]'
+              : 'bg-[#15171c]/90 border-aria-border text-[#e8e8e8]'
           }`}
         >
           {toast.type === 'error' && <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-red-400" />}

@@ -86,7 +86,7 @@ export default function StatusBar() {
   }, [canProbeSystem])
 
   return (
-    <div className="flex items-center gap-3 px-4 py-1.5 border-b border-[#1e1e1e] bg-[#111] text-xs min-h-[34px]">
+    <div className="flex items-center gap-3 px-4 py-1.5 border-b border-[#1d2027] bg-[#111] text-xs min-h-[34px]">
       {/* Ollama status dot — click to recheck */}
       <button onClick={recheck} disabled={checking}
         className="flex items-center gap-1.5 flex-shrink-0 group" title="Click to re-check connection">
@@ -95,7 +95,7 @@ export default function StatusBar() {
           ollamaStatus === 'error'    ? 'bg-red-400' :
                                         'bg-yellow-400 animate-pulse'
         }`} />
-        <span className={`${checking ? 'text-[#888]' : 'text-[#3a3a3a] group-hover:text-[#888] transition-colors'}`}>
+        <span className={`${checking ? 'text-[#888]' : 'text-[#2f343d] group-hover:text-[#888] transition-colors'}`}>
           {checking ? 'Checking...' :
            ollamaStatus === 'ok'    ? (config.reasoning_model || 'Ollama') :
            ollamaStatus === 'error' ? 'Ollama offline — click to retry (ollama serve)' :
@@ -118,12 +118,12 @@ export default function StatusBar() {
       {isStreaming && (
         <button
           onClick={() => { if (!location.pathname.startsWith('/chat')) navigate('/chat') }}
-          className="flex items-center gap-1.5 text-[#7c6af7] hover:text-[#a89bf8] transition-colors"
+          className="flex items-center gap-1.5 text-[#7c5cff] hover:text-[#a496ff] transition-colors"
           title={location.pathname.startsWith('/chat') ? 'ARIA is working...' : 'Click to return to chat — work continues in background'}>
           <div className="flex gap-0.5 items-end h-3">
             {[0, 1, 2].map(i => (
               <div key={i}
-                className="w-0.5 rounded-full bg-[#7c6af7] animate-bounce"
+                className="w-0.5 rounded-full bg-[#7c5cff] animate-bounce"
                 style={{ height: `${6 + i * 2}px`, animationDelay: `${i * 0.12}s` }}
               />
             ))}
@@ -136,7 +136,7 @@ export default function StatusBar() {
       <div className="flex gap-1.5 flex-wrap">
         {mode !== 'normal' && MODE_LABELS[mode] && (
           <span key={`mode-${mode}`}
-            className="px-2 py-0.5 rounded-full bg-[#7c6af7]/15 text-[#a89bf8] border border-[#7c6af7]/25 text-[10px] font-medium">
+            className="px-2 py-0.5 rounded-full bg-[#7c5cff]/15 text-[#a496ff] border border-[#7c5cff]/25 text-[10px] font-medium">
             {MODE_LABELS[mode]}
           </span>
         )}
@@ -145,7 +145,7 @@ export default function StatusBar() {
           if (!label) return null
           return (
             <span key={intent}
-              className="px-2 py-0.5 rounded-full bg-[#7c6af7]/10 text-[#7c6af7] border border-[#7c6af7]/20">
+              className="px-2 py-0.5 rounded-full bg-[#7c5cff]/10 text-[#7c5cff] border border-[#7c5cff]/20">
               {label}
             </span>
           )

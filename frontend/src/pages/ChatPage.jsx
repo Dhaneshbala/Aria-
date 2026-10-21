@@ -33,19 +33,19 @@ function ProgressBar() {
     <div className="sticky top-0 z-10 bg-aria-bg/90 backdrop-blur border-b border-aria-border px-4 py-2">
       <div className="w-full">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-xs text-[#8ab4f8] font-medium flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#8ab4f8] animate-pulse" />
+          <span className="text-xs text-[#a496ff] font-medium flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#7c5cff] animate-pulse" />
             {progress.label || 'Thinking...'}
           </span>
           <span className="text-[10px] text-aria-muted">{pct}%</span>
         </div>
         <div className="w-full bg-aria-surface rounded-full h-1.5 overflow-hidden">
-          <div className="bg-gradient-to-r from-[#4285f4] to-[#8b5cf6] h-1.5 rounded-full transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
+          <div className="bg-gradient-to-r from-[#7c5cff] to-[#22d3ee] h-1.5 rounded-full transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
         </div>
         {progressSteps.length > 1 && (
           <div className="flex gap-1.5 mt-1.5 flex-wrap">
             {progressSteps.map(s => (
-              <span key={s.step} className={`text-[10px] px-1.5 py-0.5 rounded-full border ${s.status === 'done' ? 'bg-[#8ab4f8]/15 text-[#8ab4f8] border-[#8ab4f8]/20' : s.status === 'running' ? 'bg-aria-surface text-aria-muted border-aria-border animate-pulse' : 'bg-aria-surface text-aria-muted border-aria-border'}`}>
+              <span key={s.step} className={`text-[10px] px-1.5 py-0.5 rounded-full border ${s.status === 'done' ? 'bg-[#7c5cff]/15 text-[#a496ff] border-[#7c5cff]/20' : s.status === 'running' ? 'bg-aria-surface text-aria-muted border-aria-border animate-pulse' : 'bg-aria-surface text-aria-muted border-aria-border'}`}>
                 {s.status === 'done' ? '✓' : s.status === 'running' ? '⏳' : '•'} {s.label || s.step}
               </span>
             ))}
@@ -135,9 +135,9 @@ export default function ChatPage() {
 
       {/* Offline banner — Gemini style subtle */}
       {ollamaStatus === 'error' && (
-        <div className="mx-4 mt-2 px-4 py-2.5 bg-[#3c1f1a] border border-[#5c2b22] rounded-xl text-center">
-          <p className="text-xs text-[#f28b82]">
-            Ollama offline — ARIA can’t answer. Run <code className="px-1.5 py-0.5 rounded bg-[#5c2b22] text-[#f28b82] font-mono">ollama serve</code> then refresh.
+        <div className="mx-4 mt-2 px-4 py-2.5 bg-[#26161a] border border-[#45212a] rounded-xl text-center">
+          <p className="text-xs text-[#f87171]">
+            Ollama offline — ARIA can’t answer. Run <code className="px-1.5 py-0.5 rounded bg-[#45212a] text-[#f87171] font-mono">ollama serve</code> then refresh.
           </p>
         </div>
       )}
@@ -145,7 +145,7 @@ export default function ChatPage() {
       {/* Active mode indicator — pill */}
       {mode === 'think' && (
         <div className="flex justify-center pt-2">
-          <span className="px-3 py-1 rounded-full bg-[#8ab4f8]/15 border border-[#8ab4f8]/20 text-[11px] text-[#8ab4f8] flex items-center gap-1.5">
+          <span className="px-3 py-1 rounded-full bg-aria-accent/15 border border-aria-accent/25 text-[11px] text-aria-accent-light flex items-center gap-1.5">
             <Zap size={13} /> Think mode — deeper reasoning
           </span>
         </div>
@@ -183,7 +183,7 @@ export default function ChatPage() {
             <h1 className="text-lg font-semibold text-aria-text mb-1">Conversation not found</h1>
             <p className="text-sm text-aria-muted mb-5">It may have been deleted on another device.</p>
             <button onClick={() => { setConvMissing(false); navigate('/chat') }}
-              className="px-4 py-2 rounded-xl bg-[#7c6af7] hover:bg-[#6a59e0] text-white text-sm transition-colors">
+              className="px-4 py-2 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm transition-colors">
               Start new chat
             </button>
           </div>
@@ -229,9 +229,9 @@ function Welcome({ onSuggest, sendMessage, isStreaming }) {
   return (
     <div className="flex flex-col items-center justify-center min-h-full px-6 lg:px-8 py-8 md:py-12">
       <div className="w-full flex flex-col items-center">
-        {/* Gemini hero greeting */}
+        {/* Hero greeting — brand gradient */}
         <h1 className="text-[40px] sm:text-[48px] md:text-[56px] font-normal leading-[1.05] tracking-tight text-center">
-          <span className="gemini-gradient-text">Hello, {displayName}</span>
+          <span className="evolve-gradient-text">Hello, {displayName}</span>
         </h1>
         <h2 className="text-[40px] sm:text-[48px] md:text-[56px] font-normal leading-[1.05] tracking-tight text-aria-muted text-center -mt-1">
           How can I help?
@@ -250,7 +250,7 @@ function Welcome({ onSuggest, sendMessage, isStreaming }) {
             <button
               key={c.label}
               onClick={() => onSuggest(c.prompt)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-aria-surface hover:bg-[#2d2e30] border border-aria-border hover:border-[#3c4043] text-sm text-aria-text transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-aria-surface hover:bg-[#1d2027] border border-aria-border hover:border-[#2f343d] text-sm text-aria-text transition-colors"
             >
               <span>{c.icon}</span> {c.label}
             </button>
@@ -263,12 +263,12 @@ function Welcome({ onSuggest, sendMessage, isStreaming }) {
             <button
               key={text}
               onClick={() => onSuggest(text)}
-              className="group relative flex flex-col text-left p-4 rounded-2xl bg-aria-surface hover:bg-[#2d2e30] border border-aria-border hover:border-[#3c4043] transition-all min-h-[110px]"
+              className="group relative flex flex-col text-left p-4 rounded-2xl bg-aria-surface hover:bg-[#1d2027] border border-aria-border hover:border-[#2f343d] transition-all min-h-[110px]"
             >
               <div className="flex items-start justify-between mb-3">
                 <span className="text-xs font-medium text-aria-muted uppercase tracking-wide">{short}</span>
-                <span className="w-8 h-8 rounded-full bg-[#2d2e30] group-hover:bg-[#35363a] flex items-center justify-center shrink-0">
-                  <Icon size={16} className="text-[#8ab4f8]" />
+                <span className="w-8 h-8 rounded-full bg-[#1d2027] group-hover:bg-[#2f343d] flex items-center justify-center shrink-0">
+                  <Icon size={16} className="text-[#a496ff]" />
                 </span>
               </div>
               <span className="text-[13px] leading-snug text-aria-text line-clamp-2 pr-2">{text}</span>

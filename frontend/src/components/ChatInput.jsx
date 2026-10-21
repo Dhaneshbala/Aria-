@@ -118,13 +118,13 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
     {/* Drag & drop for attachments; paste and the file picker are the keyboard paths */}
     {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
     <div
-      className={`relative ${dragOver ? 'ring-1 ring-[#8ab4f8]' : ''} w-full`}
+      className={`relative ${dragOver ? 'ring-1 ring-[#7c5cff]' : ''} w-full`}
       onDragOver={e => { e.preventDefault(); setDragOver(true) }}
       onDragLeave={() => setDragOver(false)}
       onDrop={onDrop}
     >
       {dragOver && (
-        <div className="absolute inset-0 bg-[#8ab4f8]/10 border-2 border-dashed border-[#8ab4f8]/50 rounded-[28px] flex items-center justify-center text-[#8ab4f8] text-sm pointer-events-none z-10">
+        <div className="absolute inset-0 bg-[#7c5cff]/10 border-2 border-dashed border-[#7c5cff]/50 rounded-[28px] flex items-center justify-center text-[#a496ff] text-sm pointer-events-none z-10">
           Drop image or document here
         </div>
       )}
@@ -134,7 +134,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
         <div className="flex gap-1.5 mb-2 px-1 overflow-x-auto scrollbar-hide">
           {QUICK_SHOTS.map(s => (
             <button key={s.label} onClick={() => handleQuickShot(s.hint)}
-              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-aria-surface border border-aria-border text-xs text-aria-muted hover:text-aria-text hover:bg-[#2d2e30] transition-colors">
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-aria-surface border border-aria-border text-xs text-aria-muted hover:text-aria-text hover:bg-[#1d2027] transition-colors">
               {s.icon} {s.label}
             </button>
           ))}
@@ -191,7 +191,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
             {/* Add */}
             <button
               onClick={() => imageInputRef.current.click()}
-              className="w-8 h-8 rounded-full hover:bg-[#35363a] flex items-center justify-center text-aria-muted hover:text-aria-text transition-colors"
+              className="w-8 h-8 rounded-full hover:bg-[#2f343d] flex items-center justify-center text-aria-muted hover:text-aria-text transition-colors"
               title="Add image"
               aria-label="Add image"
             >
@@ -203,7 +203,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
             {/* Camera capture — opens the camera directly on Android/iOS */}
             <button
               onClick={() => cameraInputRef.current.click()}
-              className="w-8 h-8 rounded-full hover:bg-[#35363a] flex items-center justify-center text-aria-muted hover:text-aria-text transition-colors"
+              className="w-8 h-8 rounded-full hover:bg-[#2f343d] flex items-center justify-center text-aria-muted hover:text-aria-text transition-colors"
               title="Take a photo (e.g. worksheet)"
               aria-label="Take a photo with camera"
             >
@@ -214,7 +214,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
 
             <button
               onClick={() => docInputRef.current.click()}
-              className="w-8 h-8 rounded-full hover:bg-[#35363a] flex items-center justify-center text-aria-muted hover:text-aria-text transition-colors"
+              className="w-8 h-8 rounded-full hover:bg-[#2f343d] flex items-center justify-center text-aria-muted hover:text-aria-text transition-colors"
               title={attachedDocs.length > 0 ? `Add more files (${attachedDocs.length}/10)` : "Add files (PDFs, docs - up to 10)"}
               aria-label={attachedDocs.length > 0 ? `Add more files (${attachedDocs.length} of 10 attached)` : "Add files"}
             >
@@ -225,10 +225,10 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
               className="hidden" onChange={e => { handleDocFiles(e.target.files); e.target.value = '' }} />
 
             {/* Tools — collapses mode toggles like Gemini “Tools” */}
-            <div className="flex items-center gap-1 ml-1 pl-2 border-l border-[#3c4043]">
+            <div className="flex items-center gap-1 ml-1 pl-2 border-l border-[#2f343d]">
               <button
                 onClick={() => setMode(mode === 'think' ? 'normal' : 'think')}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${mode === 'think' ? 'bg-[#8ab4f8] text-[#062e6f]' : 'bg-[#2d2e30] text-aria-muted hover:text-aria-text'}`}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${mode === 'think' ? 'bg-[#7c5cff] text-[#ffffff]' : 'bg-[#1d2027] text-aria-muted hover:text-aria-text'}`}
                 title="Thinking — deeper reasoning"
                 aria-label="Toggle thinking mode"
                 aria-pressed={mode === 'think'}
@@ -237,7 +237,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
               </button>
               <button
                 onClick={() => setMode(mode === 'socratic' ? 'normal' : 'socratic')}
-                className={`p-1.5 rounded-full transition-colors ${mode === 'socratic' ? 'text-[#fbbc04] bg-[#fbbc04]/15' : 'text-aria-muted hover:text-aria-text hover:bg-[#2d2e30]'}`}
+                className={`p-1.5 rounded-full transition-colors ${mode === 'socratic' ? 'text-[#fbbc04] bg-[#fbbc04]/15' : 'text-aria-muted hover:text-aria-text hover:bg-[#1d2027]'}`}
                 title="Socratic"
                 aria-label="Toggle Socratic mode"
                 aria-pressed={mode === 'socratic'}
@@ -246,7 +246,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
               </button>
               <button
                 onClick={() => setMode(mode === 'hype' ? 'normal' : 'hype')}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${mode === 'hype' ? 'bg-orange-500 text-white' : 'bg-[#2d2e30] text-aria-muted hover:text-aria-text'}`}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${mode === 'hype' ? 'bg-orange-500 text-white' : 'bg-[#1d2027] text-aria-muted hover:text-aria-text'}`}
                 title="Hype tutor — maximum energy explanations"
                 aria-label="Toggle hype tutor mode"
                 aria-pressed={mode === 'hype'}
@@ -258,7 +258,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
 
           <div className="flex items-center gap-1.5">
             {text.length > 6000 && (
-              <span id="aria-char-count" className={`text-[11px] tabular-nums ${text.length > MAX_MESSAGE_CHARS ? 'text-[#f28b82]' : 'text-aria-muted'}`} aria-live="polite">
+              <span id="aria-char-count" className={`text-[11px] tabular-nums ${text.length > MAX_MESSAGE_CHARS ? 'text-[#f87171]' : 'text-aria-muted'}`} aria-live="polite">
                 {text.length}/{MAX_MESSAGE_CHARS}
               </span>
             )}
@@ -278,7 +278,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
             <button
               onClick={handleSend}
               disabled={disabled || text.length > MAX_MESSAGE_CHARS || (!text.trim() && !attachedImage && attachedDocs.length === 0)}
-              className="w-9 h-9 rounded-full bg-[#8ab4f8] text-[#062e6f] disabled:bg-[#2d2e30] disabled:text-aria-muted hover:bg-[#aecbfa] disabled:hover:bg-[#2d2e30] flex items-center justify-center transition-colors shrink-0"
+              className="w-9 h-9 rounded-full bg-[#7c5cff] text-[#ffffff] disabled:bg-[#1d2027] disabled:text-aria-muted hover:bg-[#9080ff] disabled:hover:bg-[#1d2027] flex items-center justify-center transition-colors shrink-0"
               aria-label="Send message"
             >
               <Send size={16} className={text.trim() || attachedImage || attachedDocs.length > 0 ? 'translate-x-[1px]' : ''} />
@@ -286,7 +286,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
           </div>
         </div>
         {fileError && (
-          <p className="text-[11px] text-[#f28b82] pt-1" role="alert">{fileError}</p>
+          <p className="text-[11px] text-[#f87171] pt-1" role="alert">{fileError}</p>
         )}
       </div>
     </div>
@@ -306,11 +306,11 @@ function AttachmentChip({ icon, name, file, onRemove }) {
   }, [file])
 
   return (
-    <div className="flex items-center gap-1.5 bg-[#2d2e30] border border-[#3c4043] rounded-full px-3 py-1.5 text-xs text-aria-text">
+    <div className="flex items-center gap-1.5 bg-[#1d2027] border border-[#2f343d] rounded-full px-3 py-1.5 text-xs text-aria-text">
       {preview && <img src={preview} className="w-5 h-5 rounded-full object-cover" alt="" />}
       {!preview && <span className="text-aria-muted">{icon}</span>}
       <span className="max-w-24 truncate">{name}</span>
-      <button onClick={onRemove} className="ml-1 w-5 h-5 rounded-full hover:bg-[#35363a] flex items-center justify-center text-aria-muted hover:text-[#f28b82]">
+      <button onClick={onRemove} className="ml-1 w-5 h-5 rounded-full hover:bg-[#2f343d] flex items-center justify-center text-aria-muted hover:text-[#f87171]">
         <X size={11} />
       </button>
     </div>

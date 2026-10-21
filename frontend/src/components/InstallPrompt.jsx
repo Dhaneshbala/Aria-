@@ -62,7 +62,7 @@ export default function InstallPrompt() {
     <div role="dialog" aria-label="Install ARIA app"
       className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-sm z-40 rounded-2xl border border-aria-border bg-aria-surface/95 backdrop-blur p-4 shadow-2xl">
       <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8b5cf6] to-[#4285f4] flex items-center justify-center text-white font-bold text-lg flex-shrink-0" aria-hidden="true">A</div>
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#7c5cff] to-[#22d3ee] flex items-center justify-center text-white font-bold text-lg flex-shrink-0" aria-hidden="true">A</div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-aria-text">Install ARIA</p>
           {deferred && !isIosDevice ? (
@@ -75,18 +75,18 @@ export default function InstallPrompt() {
           <div className="flex gap-2 mt-2.5">
             {deferred && !isIosDevice && (
               <button onClick={install}
-                className="px-3 py-1.5 rounded-lg bg-[#8ab4f8] text-[#062e6f] text-xs font-semibold flex items-center gap-1.5">
+                className="px-3 py-1.5 rounded-lg bg-[#7c5cff] text-[#ffffff] text-xs font-semibold flex items-center gap-1.5">
                 <Download size={13} /> Install
               </button>
             )}
             <button onClick={dismiss}
-              className="px-3 py-1.5 rounded-lg bg-[#2d2e30] text-aria-muted text-xs hover:text-aria-text">
+              className="px-3 py-1.5 rounded-lg bg-[#1d2027] text-aria-muted text-xs hover:text-aria-text">
               {isIosDevice && !deferred ? 'Got it' : 'Later'}
             </button>
           </div>
         </div>
         <button onClick={dismiss} aria-label="Dismiss install prompt"
-          className="p-1 rounded-full text-aria-muted hover:text-aria-text hover:bg-[#2d2e30]">
+          className="p-1 rounded-full text-aria-muted hover:text-aria-text hover:bg-[#1d2027]">
           <X size={14} />
         </button>
       </div>
