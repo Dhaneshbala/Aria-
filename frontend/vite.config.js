@@ -70,7 +70,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        // Sandbox/pilot override: VITE_PROXY_TARGET=http://127.0.0.1:8001 keeps
+        // same-origin (no CORS) when testing an alternate backend port.
+        target: process.env.VITE_PROXY_TARGET || 'http://localhost:8000',
         changeOrigin: true,
         timeout: 600_000,
         proxyTimeout: 600_000,
