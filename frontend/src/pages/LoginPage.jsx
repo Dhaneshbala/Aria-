@@ -41,19 +41,22 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="h-full w-full flex items-center justify-center bg-[#0b0b0b] px-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-[#7c6af7]/15 flex items-center justify-center mx-auto mb-3">
-            <ShieldCheck size={22} className="text-[#a89bf8]" />
+    <div className="h-full w-full relative flex items-center justify-center px-4 overflow-hidden bg-aria-bg">
+      {/* Ambient accent glow — premium first impression */}
+      <div aria-hidden="true" className="absolute inset-0 pointer-events-none"
+        style={{ background: 'radial-gradient(ellipse 65% 45% at 50% -8%, rgba(124, 92, 255, 0.16), transparent 62%)' }} />
+      <div className="relative w-full max-w-sm">
+        <div className="text-center mb-7">
+          <div className="w-12 h-12 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(124,92,255,0.28)]">
+            <ShieldCheck size={22} className="text-aria-accent-light" />
           </div>
-          <h1 className="text-lg font-semibold text-[#e8e8e8]">Sign in to ARIA</h1>
-          <p className="text-xs text-[#888] mt-1">
+          <h1 className="text-xl font-semibold tracking-tight text-aria-text">Sign in to ARIA</h1>
+          <p className="text-[13px] text-aria-muted mt-1.5">
             Your chats, notes and progress stay private to your account.
           </p>
         </div>
 
-        <div className="flex gap-1 mb-4 bg-[#141414] border border-[#2a2a2a] rounded-full p-1">
+        <div className="flex gap-1 mb-4 bg-aria-surface border border-aria-border rounded-full p-1">
           {[
             { id: 'login', label: 'Sign in', icon: LogIn },
             { id: 'register', label: 'New account', icon: UserPlus },
@@ -62,7 +65,7 @@ export default function LoginPage() {
               key={id}
               onClick={() => { setTab(id); setError('') }}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-medium transition-colors ${
-                tab === id ? 'bg-[#2d2e30] text-[#c2e7ff]' : 'text-[#9aa0a6] hover:text-[#e8e8e8]'
+                tab === id ? 'bg-aria-surface-variant text-aria-accent-light' : 'text-aria-muted hover:text-aria-text'
               }`}
             >
               <Icon size={14} /> {label}
@@ -70,40 +73,40 @@ export default function LoginPage() {
           ))}
         </div>
 
-        <form onSubmit={submit} className="bg-[#141414] border border-[#2a2a2a] rounded-2xl p-4 space-y-3">
+        <form onSubmit={submit} className="bg-aria-surface border border-aria-border rounded-2xl p-5 space-y-3.5 shadow-pop">
           {tab === 'register' && (
             <label className="block">
-              <span className="text-[11px] text-[#9aa0a6]">Display name (optional)</span>
+              <span className="text-[11px] text-aria-muted">Display name (optional)</span>
               <input
                 value={displayName}
                 onChange={e => setDisplayName(e.target.value)}
                 autoComplete="name"
-                className="mt-1 w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none"
+                className="mt-1 w-full bg-aria-bg border border-aria-border rounded-lg px-3 py-2 text-sm text-aria-text placeholder-aria-muted transition-colors focus:border-aria-accent focus:ring-2 focus:ring-aria-accent/25 outline-none"
               />
             </label>
           )}
           <label className="block">
-            <span className="text-[11px] text-[#9aa0a6]">Username</span>
+            <span className="text-[11px] text-aria-muted">Username</span>
             <input
               value={username}
               onChange={e => setUsername(e.target.value)}
               autoComplete="username"
               required
-              className="mt-1 w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none"
+              className="mt-1 w-full bg-aria-bg border border-aria-border rounded-lg px-3 py-2 text-sm text-aria-text placeholder-aria-muted transition-colors focus:border-aria-accent focus:ring-2 focus:ring-aria-accent/25 outline-none"
             />
           </label>
           <label className="block">
-            <span className="text-[11px] text-[#9aa0a6]">Password</span>
+            <span className="text-[11px] text-aria-muted">Password</span>
             <input
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
               required
-              className="mt-1 w-full bg-[#0f0f0f] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none"
+              className="mt-1 w-full bg-aria-bg border border-aria-border rounded-lg px-3 py-2 text-sm text-aria-text placeholder-aria-muted transition-colors focus:border-aria-accent focus:ring-2 focus:ring-aria-accent/25 outline-none"
             />
             {tab === 'register' && (
-              <span className="text-[10px] text-[#777] mt-1 block">
+              <span className="text-[10px] text-aria-muted/70 mt-1 block">
                 At least 10 characters with letters and digits.
               </span>
             )}
@@ -119,13 +122,13 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={busy || !username || !password}
-            className="w-full py-2.5 rounded-full bg-[#7c6af7] hover:bg-[#6a58e0] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
+            className="w-full py-2.5 rounded-full bg-aria-accent hover:bg-aria-accent-dark shadow-accent-glow disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none text-white text-sm font-medium transition-all"
           >
             {busy ? 'Please wait…' : tab === 'login' ? 'Sign in' : 'Create account'}
           </button>
         </form>
 
-        <p className="text-[10px] text-[#666] text-center mt-4">
+        <p className="text-[10px] text-aria-muted/70 text-center mt-5">
           New accounts are always student accounts. Admin accounts can only be
           created by the operator on the server.
         </p>

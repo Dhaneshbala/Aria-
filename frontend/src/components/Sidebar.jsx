@@ -115,7 +115,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
         {/* Header — Gemini style minimal */}
         <div className="flex items-center justify-between h-[64px] px-3 shrink-0">
           {!collapsed ? (
-            <button onClick={() => setMobileOpen(false)} className="md:hidden p-2 rounded-full hover:bg-[#2d2e30] text-aria-text">
+            <button onClick={() => setMobileOpen(false)} className="md:hidden p-2 rounded-full hover:bg-aria-surface-variant text-aria-text">
               <X size={20} />
             </button>
           ) : null}
@@ -123,7 +123,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
           <button
             onClick={() => (onToggle ? onToggle() : setInternalCollapsed(v => !v))}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden md:flex p-2 rounded-full hover:bg-[#2d2e30] text-aria-muted hover:text-aria-text transition-colors ml-auto"
+            className="hidden md:flex p-2 rounded-full hover:bg-aria-surface-variant text-aria-muted hover:text-aria-text transition-colors ml-auto"
           >
             <PanelLeft size={18} />
           </button>
@@ -134,7 +134,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
           {!collapsed ? (
             <button
               onClick={handleNew}
-              className="flex items-center gap-3 px-4 py-3 rounded-full bg-[#2d2e30] hover:bg-[#35363a] text-aria-text text-sm font-medium transition-colors shadow-sm w-fit"
+              className="flex items-center gap-3 px-4 py-3 rounded-full bg-aria-surface-variant hover:bg-aria-border-strong text-aria-text text-sm font-medium transition-colors shadow-sm w-fit"
             >
               <span className="w-6 h-6 rounded-full bg-aria-surface flex items-center justify-center">
                 <Plus size={14} />
@@ -144,7 +144,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
           ) : (
             <button
               onClick={handleNew}
-              className="w-10 h-10 rounded-full bg-[#2d2e30] hover:bg-[#35363a] flex items-center justify-center text-aria-text shadow-sm"
+              className="w-10 h-10 rounded-full bg-aria-surface-variant hover:bg-aria-border-strong flex items-center justify-center text-aria-text shadow-sm"
               title="New chat"
             >
               <Plus size={16} />
@@ -162,15 +162,15 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
                 onClick={() => { setMobileOpen(false); navigate(path) }}
                 className={`flex items-center gap-3 px-3 py-2 rounded-full text-sm transition-colors relative w-full ${
                   isActive(path)
-                    ? 'bg-[#004a77] text-[#c2e7ff]'
-                    : 'text-aria-text hover:bg-[#2d2e30]'
+                    ? 'bg-aria-accent/15 text-aria-accent-light'
+                    : 'text-aria-text hover:bg-aria-surface-variant'
                 } ${collapsed ? 'justify-center w-10 h-10 p-0 rounded-full' : ''}`}
                 title={collapsed ? label : undefined}
               >
                 <Icon size={18} className="shrink-0" />
                 {!collapsed && <span className="truncate">{label}</span>}
                 {isStreaming && path === '/chat' && !isActive(path) && !collapsed && (
-                  <span className="ml-auto w-2 h-2 rounded-full bg-[#8ab4f8] animate-pulse" title="Working" />
+                  <span className="ml-auto w-2 h-2 rounded-full bg-aria-accent animate-pulse" title="Working" />
                 )}
               </button>
             ))}
@@ -178,7 +178,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
 
           {/* Hint card — Gemini info style */}
           {!collapsed && (
-            <div className="mx-3 mt-3 px-3 py-2.5 rounded-xl bg-[#2d2e30] border border-[#35363a]">
+            <div className="mx-3 mt-3 px-3 py-2.5 rounded-xl bg-aria-surface-variant border border-aria-border">
               <p className="text-[11px] leading-relaxed text-aria-muted">
                 Ask anything — quiz, flashcards, mind map, essay feedback, worksheet & more. Just chat.
               </p>
@@ -189,14 +189,14 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
           {!collapsed && (
             <div className="mt-4">
               <div className="px-3 mb-2">
-                <div className="flex items-center gap-2 bg-[#2d2e30] rounded-full px-3 py-2 border border-transparent focus-within:border-[#5f6368] focus-within:bg-[#35363a] transition-colors">
+                <div className="flex items-center gap-2 bg-aria-surface-variant rounded-full px-3 py-2 border border-transparent focus-within:border-aria-border-strong focus-within:bg-aria-raised transition-colors">
                   <Search size={14} className="text-aria-muted shrink-0" />
                   <input
                     type="text"
                     placeholder="Search"
                     value={search}
                     onChange={e => setSearch(e.target.value)}
-                    className="bg-transparent text-sm text-aria-text placeholder-[#9aa0a6] flex-1 outline-none min-w-0"
+                    className="bg-transparent text-sm text-aria-text placeholder-aria-muted flex-1 outline-none min-w-0"
                   />
                 </div>
               </div>
@@ -230,7 +230,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
               key={path}
               onClick={() => { setMobileOpen(false); navigate(path) }}
               className={`flex items-center gap-3 px-3 py-2 rounded-full text-sm transition-colors w-full ${
-                isActive(path) ? 'bg-[#004a77] text-[#c2e7ff]' : 'text-aria-muted hover:text-aria-text hover:bg-[#2d2e30]'
+                isActive(path) ? 'bg-aria-accent/15 text-aria-accent-light' : 'text-aria-muted hover:text-aria-text hover:bg-aria-surface-variant'
               } ${collapsed ? 'justify-center w-10 h-10 p-0' : ''}`}
               title={collapsed ? label : undefined}
             >
@@ -241,14 +241,14 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
           {!collapsed && (
             authUser?.auth_mode === 'accounts' && authUser?.username ? (
               <div className="px-3 pt-3 flex items-center gap-2 text-xs text-aria-muted">
-                <div className="w-6 h-6 rounded-full bg-[#35363a] flex items-center justify-center text-aria-text text-[10px] truncate">
+                <div className="w-6 h-6 rounded-full bg-aria-raised flex items-center justify-center text-aria-text text-[10px] truncate">
                   {authUser.display_name?.[0] || authUser.username[0]}
                 </div>
                 <span className="truncate">{authUser.username} · {authUser.role}</span>
               </div>
             ) : (
               <div className="px-3 pt-3 flex items-center gap-2 text-xs text-aria-muted">
-                <div className="w-6 h-6 rounded-full bg-[#35363a] flex items-center justify-center text-aria-text text-[10px]">◉</div>
+                <div className="w-6 h-6 rounded-full bg-aria-raised flex items-center justify-center text-aria-text text-[10px]">◉</div>
                 <span className="truncate">Private · on-device</span>
               </div>
             )
@@ -267,7 +267,7 @@ function ConvItem({ c, navigate, togglePin, handleDelete, pinned }) {
       tabIndex={0}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/chat/${c.id}`) } }}
       aria-label={`Open chat ${c.title}`}
-      className="group flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-zinc-800 cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#7c6af7]/50"
+      className="group flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-aria-surface-variant cursor-pointer focus:outline-none focus:ring-1 focus:ring-aria-accent/50"
     >
       <div className="flex-1 min-w-0">
         <span className="text-[13px] leading-none text-aria-text truncate block">{c.title}</span>
@@ -278,13 +278,13 @@ function ConvItem({ c, navigate, togglePin, handleDelete, pinned }) {
       <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
         <button
           onClick={e => { e.stopPropagation(); togglePin(c.id) }}
-          className={`p-1.5 rounded-full hover:bg-[#35363a] ${pinned ? 'text-[#8ab4f8]' : 'text-aria-muted hover:text-aria-text'}`}
+          className={`p-1.5 rounded-full hover:bg-aria-raised ${pinned ? 'text-aria-accent-light' : 'text-aria-muted hover:text-aria-text'}`}
         >
           <Pin size={12} />
         </button>
         <button
           onClick={e => handleDelete(e, c.id)}
-          className="p-1.5 rounded-full hover:bg-[#35363a] text-aria-muted hover:text-[#f28b82]"
+          className="p-1.5 rounded-full hover:bg-aria-raised text-aria-muted hover:text-aria-red"
         >
           <Trash2 size={12} />
         </button>
