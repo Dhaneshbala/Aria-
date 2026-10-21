@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { getConfig, saveConfig, getModels, getHealth, getDiagnostics, unloadModel, clearAllMemory, getUsageSummary } from '../services/api'
 import { getWebVitals, clearWebVitals } from '../services/perf'
 import { showToast } from '../components/Toast'
+import CountryLanguageFields from '../components/CountryLanguageFields'
 import { Settings, Server, Cpu, HardDrive, RefreshCw, Check, Trash2, Zap, BarChart3 } from 'lucide-react'
 import { useStore } from '../store'
 
@@ -456,6 +457,11 @@ export default function AdminPage() {
           Age auto-syncs to grade (Year {parseInt(String(config.student_grade || 'Year 7').replace(/\D/g, ''), 10) || 7} ≈ age {(parseInt(String(config.student_grade || 'Year 7').replace(/\D/g, ''), 10) || 7) + 6}).
           Changing grade re-customises all of ARIA — save below to apply.
         </p>
+        {/* §14B — country + tuition language for THIS account (per-account
+            profile; writes immediately on change, no Save needed). */}
+        <div className="mt-4">
+          <CountryLanguageFields role="own" />
+        </div>
       </div>
 
       {/* Feature toggles */}

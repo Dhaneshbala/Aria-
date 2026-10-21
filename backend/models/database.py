@@ -297,6 +297,10 @@ ALLOWED_CONFIG_KEYS = {
     "student_age",
     "student_grade",
     "subjects",
+    # §14B: family/base defaults for country + teaching language. Individual
+    # accounts override these in their own student_profile.json overlay.
+    "country",
+    "language",
 }
 
 _MODEL_KEYS = {

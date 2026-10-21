@@ -92,7 +92,7 @@ TIERS = {
     },
     "selective": {
         "name": "Selective",
-        "desc": "Exam style — multi-step, NESA verbs, one deliberate trap",
+        "desc": "Exam style — multi-step, command verbs, one deliberate trap",
         "marks_hint": "2-4 marks each",
         "tier_stage": "current",
     },
@@ -132,7 +132,27 @@ def stage_label_for(code: str, with_years: bool = True) -> str:
     from services.stage_service import stage_label, stage_years
 
     label = stage_label(code)
-    return f"{label}{' · Years ' + str(stage_years(code)) if with_years and stage_years(code) else ''}"
+    years = stage_years(code) if with_years else None
+    return f"{label}{' · Years ' + str(years) if years and '·' not in label else ''}"
+
+
+def _curriculum_system() -> str:
+    try:
+        from services.profile_service import get_effective
+
+        return get_effective()["curriculum_system"]
+    except Exception:
+        return "NSW Syllabus (NESA)"
+
+
+def _teaching_language() -> str:
+    try:
+        from services.profile_service import get_effective
+
+        prof = get_effective()
+        return prof["language"], prof["country_name"], prof["examples_hint"], prof["currency"]
+    except Exception:
+        return "en", "Australia (NSW)", "Australian places, sports and prices", "AUD"
 
 
 # ── Topic banks (by stage code) ─────────────────────────────────────────────
@@ -693,20 +713,35 @@ def _fallback_set(topic_id: str, tier: str, count: int) -> list[dict]:
 # ── LLM generation ───────────────────────────────────────────────────────────
 
 _TIER_STYLE = {
-    "foundation": "{stage} fluency focus: single-method, accuracy, 1-2 marks. NSW syllabus, {age} reading level.",
-    "selective": "{stage} exam style: multi-step, NESA verbs (solve, justify, explain, show), one deliberate trap per question, 2-4 marks with [n marks] shown, {age} reading level.",
+    "foundation": "{stage} fluency focus: single-method, accuracy, 1-2 marks, {age} reading level.",
+    "selective": "{stage} exam style: multi-step, command verbs (solve, justify, explain, show), one deliberate trap per question, 2-4 marks with [n marks] shown, {age} reading level.",
     "extension": "{stage} stretch: prove/generalise/derive, one question should need insight beyond routine method, 3-5 marks, {age} reading level.",
 }
 
 
 def _build_prompt(topic: dict, tier: str, count: int) -> str:
+    lang, country_name, examples, currency = _teaching_language()
+    system_name = _curriculum_system()
+    lang_rule = (
+        "Write every question, solution step and answer in Simplified "
+        "Chinese, keeping key maths terms bilingual (English in brackets)."
+        if lang == "zh-Hans"
+        else "Write every question, solution step and answer in English."
+    )
     style = _TIER_STYLE.get(tier, _TIER_STYLE["selective"]).format(
         stage=topic.get("stage", "current stage"),
         age=READING_AGE.get(topic.get("stage_code", "S5"), "14-16 y.o."),
     )
+    # §14B: render the band label in the account's country convention so a
+    # China student sees 初中 labels inside the generated material too.
+    try:
+        stage_disp = stage_label_for(topic.get("stage_code", ""), with_years=False) or topic["stage"]
+    except Exception:
+        stage_disp = topic["stage"]
     return (
-        f"You are a senior NSW school maths teacher writing a practice set.\n"
-        f"TOPIC: {topic['name']} ({topic['stage']}). Focus: {topic['focus']}\n"
+        f"You are a experienced senior school maths teacher writing a practice set\n"
+        f"for a student studying under the {system_name} ({country_name}).\n"
+        f"TOPIC: {topic['name']} ({stage_disp}). Focus: {topic['focus']}\n"
         f"TIER: {tier} — {style}\n"
         f"COUNT: {count} questions.\n\n"
         f"STRICT FORMAT per question (repeat exactly):\n"
@@ -716,10 +751,12 @@ def _build_prompt(topic: dict, tier: str, count: int) -> str:
         f"Trap: <one exam trap + how to avoid it>\n"
         f"Shortcut: <fast method or check>\n"
         f"Answer: <final boxed answer>\n\n"
-        f"RULES: Australian curriculum. Every step shown, no skipped algebra. "
-        f"TONS of stage-appropriate language — keep numbers and contexts suitable "
-        f"for {READING_AGE.get(topic.get('stage_code', 'S5'), '14-16 y.o.')} students. "
-        f"Vary numbers so answers differ. No citations, no URLs."
+        f"RULES: {system_name}. Grade-locked to the stated level. Every step shown, "
+        f"no skipped algebra. Use {currency} for money questions where money appears, "
+        f"metric units, and everyday {examples} contexts. "
+        f"Keep language suitable for "
+        f"{READING_AGE.get(topic.get('stage_code', 'S5'), '14-16 y.o.')} students. "
+        f"{lang_rule} Vary numbers so answers differ. No citations, no URLs."
     )
 
 

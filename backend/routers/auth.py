@@ -14,6 +14,8 @@ from fastapi import APIRouter, HTTPException, Request
 from services import accounts, credits, gate
 from services.audit import log as audit_log
 
+logger = logging.getLogger(__name__)
+
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -47,6 +49,25 @@ async def register(request: Request):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     credits.ensure_wallet(user["id"])
+    # §14B: new students can state their country + teaching language at
+    # sign-up (per-account profile). Invalid values are corrected to the
+    # defaults so registration never fails over a formatting slip.
+    profile_fields = {
+        k: str(body.get(k) or "").strip()
+        for k in ("country", "language")
+    }
+    if any(profile_fields.values()):
+        from services import profile_service
+
+        try:
+            saved = profile_service.set_profile(
+                {k: v for k, v in profile_fields.items() if v},
+                username=user["username"],
+            )
+            if "error" in saved:
+                logger.info("Profile defaults kept for %s: %s", username, saved)
+        except Exception as e:  # never fail sign-up over profile fields
+            logger.warning("Profile save failed for %s: %s", username, e)
     audit_log(
         user["id"],
         user["username"],

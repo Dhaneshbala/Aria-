@@ -429,22 +429,34 @@ def _grade_lock_line() -> str:
     """
     try:
         from models.database import get_config, get_student_grade
-        from services.nsw_curriculum_service import NSW_STAGES, NSWCurriculumService
+        from services.nsw_curriculum_service import NSWCurriculumService
 
         grade = get_student_grade(get_config())
         stage = NSWCurriculumService().get_stage_for_grade(grade) or ""
-        stage_name = NSW_STAGES.get(stage, {}).get("name", stage) if stage else ""
-        stage_txt = f" ({stage_name})" if stage_name else ""
-        return (
-            f"GRADE LOCK: The student is in {grade}{stage_txt}, NSW syllabus. "
-            f"Generate ONLY {grade}-level content using {grade} outcomes. "
-            f"Never include content from younger years or older years."
-        )
     except Exception:
-        return (
-            "GRADE LOCK: Generate only age-appropriate Year 7 level content. "
-            "Never include content from younger years or older years."
-        )
+        grade, stage = "Year 7", ""
+    try:
+        from services.stage_service import stage_label as _band
+
+        band_name = _band(stage) if stage else ""
+    except Exception:
+        band_name = stage
+    stage_txt = f" ({band_name})" if band_name else ""
+    try:
+        from services.profile_service import get_effective as _get_effective
+
+        profile = _get_effective()
+        system_name = profile.get("curriculum_system") or "NSW Syllabus (NESA)"
+        disp_grade = profile.get("grade_label") or grade
+    except Exception:
+        system_name = "NSW Syllabus (NESA)"
+        disp_grade = grade
+    return (
+        f"GRADE LOCK: The student is in {disp_grade}{stage_txt}, following the "
+        f"{system_name}. "
+        f"Generate ONLY that level of content consistent with the {system_name}. "
+        "Never include content from younger years or older years."
+    )
 
 
 class StudyService:
@@ -1162,10 +1174,38 @@ class StudyService:
         include_answers: bool = True,
         model: str = "gemma3:12b",
     ) -> str:
-        from data.nsw_curriculum import detect_stage, get_curriculum_context
+        # §14B: country-aware worksheet generation. NSW/AU students get the
+        # curated NSW stage + outcome context; other countries get the named
+        # curriculum system + country-correct grade label instead (honest:
+        # no curated outcome lists outside NSW yet).
+        try:
+            from services.profile_service import get_effective as _get_effective
 
-        stage = detect_stage(grade)
-        curriculum_ctx = get_curriculum_context(topic, stage, topic)
+            profile = _get_effective()
+        except Exception:
+            profile = {}
+        country = profile.get("country", "au")
+        curriculum_system = profile.get("curriculum_system") or "NSW Syllabus (NESA)"
+        disp_grade = profile.get("grade_label") or grade
+        teaching_ctx = ""
+        if country == "au":
+            from data.nsw_curriculum import detect_stage, get_curriculum_context
+
+            stage = detect_stage(grade)
+            try:
+                from services.stage_service import stage_label as _band
+
+                stage_disp = _band(stage) or stage
+            except Exception:
+                stage_disp = stage
+            curriculum_ctx = get_curriculum_context(topic, stage, topic)
+            teaching_ctx = f"NSW STAGE: {stage_disp}\nNSW CURRICULUM CONTEXT:\n{curriculum_ctx}\n\n"
+        else:
+            teaching_ctx = (
+                f"CURRICULUM: {curriculum_system} ({profile.get('country_name')}).\n"
+                f"Teach strictly to {disp_grade} scope from that curriculum. "
+                "No curated outcome list for this country yet — align by curriculum system and grade.\n\n"
+            )
 
         # Split questions into three difficulty tiers
         q1 = max(2, question_count // 4)  # mild
@@ -1182,15 +1222,15 @@ class StudyService:
         )
 
         prompt = (
-            "You are an expert NSW school teacher creating a professional worksheet "
-            "in the style of Tutero.com — clean, differentiated, curriculum-aligned.\n\n"
+            f"You are an expert school teacher creating a professional worksheet "
+            f"aligned to the {curriculum_system}, in the style of Tutero.com — clean, "
+            "differentiated, curriculum-aligned.\n\n"
             f"TOPIC: {topic}\n"
-            f"GRADE: {grade}\n"
-            f"NSW STAGE: {stage}\n"
-            f"GRADE LOCK: All questions must be {grade}-level only. "
+            f"GRADE: {disp_grade}\n"
+            f"{teaching_ctx}"
+            f"GRADE LOCK: All questions must be {disp_grade}-level only. "
             f"Never include content from younger years or older years.\n"
             f"TOTAL QUESTIONS: {question_count} (split: {q1} mild + {q2} medium + {q3} spicy)\n\n"
-            f"NSW CURRICULUM CONTEXT:\n{curriculum_ctx}\n\n"
             "=== WORKSHEET STRUCTURE (Tutero style) ===\n\n"
             "HEADER:\n"
             "- Worksheet title (clear, topic-specific)\n"
@@ -1209,7 +1249,7 @@ class StudyService:
             f"Provide {q2} questions that apply knowledge.\n"
             "Mix of short answer (2-4 sentences), calculations, and short-problem questions.\n"
             "Bloom's level: Apply, Analyse.\n"
-            "Use real-world Australian contexts where relevant.\n\n"
+            f"Use real-world {profile.get('examples_hint', 'Australian')} contexts where relevant.\n\n"
             "--- SECTION 3: SPICY (Extension) ---\n"
             f"Provide {q3} questions that challenge thinking.\n"
             "Extended response, essay-style, evaluate/create tasks, or complex multi-step problems.\n"
@@ -1228,11 +1268,13 @@ class StudyService:
         )
 
         system = (
-            "You are a senior NSW teacher creating professional worksheets aligned to the "
-            "NESA NSW Curriculum, modelled after Tutero.com's differentiated format. "
+            f"You are a senior school teacher creating professional worksheets aligned "
+            f"to the {curriculum_system}, modelled after Tutero.com's differentiated "
+            "format. "
             "Worksheets must have three clear difficulty tiers: Mild, Medium, Spicy. "
             "Each tier signals to students where to start and where to stretch. "
-            "Use Australian examples, clear language, and a clean layout. "
+            f"Use real-world {profile.get('examples_hint', 'Australian')} examples, "
+            "clear language, and a clean layout. "
             "Every question must have a marks allocation."
         )
 

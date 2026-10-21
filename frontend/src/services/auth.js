@@ -56,10 +56,10 @@ export function login(username, password) {
   })
 }
 
-export function register(username, password, displayName = '') {
+export function register(username, password, displayName = '', extras = {}) {
   return authJson('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ username, password, display_name: displayName }),
+    body: JSON.stringify({ username, password, display_name: displayName, ...extras }),
   })
 }
 

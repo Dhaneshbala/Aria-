@@ -8,6 +8,7 @@ import {
   Wallet as WalletIcon, UserCog, ShieldCheck, LifeBuoy,
 } from 'lucide-react'
 import { BrandMark } from './Brand'
+import { t, useI18n } from '../i18n'
 
 const NAV = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/' },
@@ -43,6 +44,7 @@ function bottomNavFor(user) {
 }
 
 export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen: mobileOpenProp, setMobileOpen: setMobileOpenProp }) {
+  const { t } = useI18n() // re-renders when the UI language changes (§14B)
   const navigate = useNavigate()
   const location = useLocation()
   const { conversations, pinnedChats, newConversation, togglePin, setConversations, isStreaming, authUser } = useStore()
@@ -183,7 +185,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
                 title={collapsed ? label : undefined}
               >
                 <Icon size={18} className="shrink-0" />
-                {!collapsed && <span className="truncate">{label}</span>}
+                {!collapsed && <span className="truncate">{t(label)}</span>}
                 {isStreaming && path === '/chat' && !isActive(path) && !collapsed && (
                   <span className="ml-auto w-2 h-2 rounded-full bg-aria-accent animate-pulse" title="Working" />
                 )}
@@ -250,7 +252,7 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
               title={collapsed ? label : undefined}
             >
               <Icon size={18} />
-              {!collapsed && label}
+              {!collapsed && t(label)}
             </button>
           ))}
           {!collapsed && (

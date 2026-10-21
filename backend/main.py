@@ -29,6 +29,7 @@ from routers import (
     kb_router,
     maths_router,
     mistakes_router,
+    profile_router,
     research_router,
     study_router,
     syllabus_router,
@@ -275,6 +276,7 @@ for router in [
     diagram_router,
     maths_router,
     mistakes_router,
+    profile_router,
     syllabus_router,
 ]:
     app.include_router(router)

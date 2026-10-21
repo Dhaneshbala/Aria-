@@ -95,6 +95,15 @@ def next_stage(code: str) -> str | None:
 
 
 def stage_label(code: str) -> str:
+    """Country-aware label for a stage band (§14B): 'Stage 4 · Years 7-8'
+    for NSW, 'Middle School · Grades 7-8' for the US, '初中 7-8年级' for a
+    China student, 'Key Stage 3 · Years 7-8' for England."""
+    try:
+        from services.profile_service import band_label_for
+
+        return band_label_for(code) or code
+    except Exception:
+        pass
     try:
         from services.nsw_curriculum_service import NSW_STAGES
 
@@ -104,6 +113,16 @@ def stage_label(code: str) -> str:
 
 
 def stage_years(code: str) -> str | None:
+    """Year-range string for the band, from the country label if present."""
+    try:
+        from data.country_registry import band_years
+        from services.profile_service import get_effective
+
+        years = band_years(get_effective()["country"], code)
+        if years:
+            return years
+    except Exception:
+        pass
     try:
         from services.nsw_curriculum_service import NSW_STAGES
 
@@ -265,6 +284,12 @@ def stage_map() -> dict:
                 "years": stage_years(code),
             }
         )
+    try:
+        from services.profile_service import get_effective
+
+        country_profile = get_effective()
+    except Exception:
+        country_profile = {}
     return {
         "student_stage": base,
         "student_label": stage_label(base),
@@ -272,5 +297,10 @@ def stage_map() -> dict:
         "subjects": subjects,
         "streams": dict(strms),
         "is_admin": is_admin(),
+        "country": country_profile.get("country"),
+        "country_name": country_profile.get("country_name"),
+        "curriculum_system": country_profile.get("curriculum_system"),
+        "language": country_profile.get("language"),
+        "grade_label": country_profile.get("grade_label"),
         "ts": time.time(),
     }

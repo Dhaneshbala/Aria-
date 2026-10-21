@@ -10,6 +10,7 @@ from routers.intelligence import router as intelligence_router
 from routers.kb import router as kb_router
 from routers.maths import router as maths_router
 from routers.mistakes import router as mistakes_router
+from routers.profile import router as profile_router
 from routers.research import router as research_router
 from routers.study import router as study_router
 from routers.syllabus import router as syllabus_router

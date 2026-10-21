@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
-import { saveConfig } from '../services/api'
+import { apiFetch, saveConfig } from '../services/api'
 import { showToast } from './Toast'
-import { ChevronRight, Sparkles } from 'lucide-react'
+import { ChevronRight, Globe2, Sparkles } from 'lucide-react'
 import { BrandMark, BRAND } from './Brand'
+import CountryLanguageFields from './CountryLanguageFields'
+import { t } from '../i18n'
 
 const SUBJECTS = ['Maths', 'English', 'Science', 'History', 'Geography', 'PDHPE', 'Technology', 'Art', 'Music', 'Commerce']
 
@@ -12,6 +14,8 @@ export default function Onboarding({ onComplete }) {
   const [step, setStep] = useState(0)
   const [name, setName] = useState('')
   const [selectedSubjects, setSelectedSubjects] = useState([])
+  const [country, setCountry] = useState('au')
+  const [language, setLanguage] = useState('')
 
   // Escape closes the welcome dialog. No dep array: re-subscribe each render so
   // the handler always sees the latest name/subjects (avoiding a stale closure
@@ -30,6 +34,15 @@ export default function Onboarding({ onComplete }) {
 
   const handleFinish = async () => {
     const finalName = name.trim() || 'Student'
+    // §14B — persist the account's country + teaching language too (non-fatal
+    // if the session can't write it; registration carries them anyway).
+    try {
+      await apiFetch('/api/v2/student/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ country, ...(language ? { language } : {}) }),
+      })
+    } catch {}
     try {
       await saveConfig({ student_name: finalName, subjects: selectedSubjects })
       setConfig({ ...config, student_name: finalName })
@@ -71,6 +84,34 @@ export default function Onboarding({ onComplete }) {
         )}
 
         {step === 1 && (
+          <div className="text-center">
+            <div className="w-12 h-12 rounded-full bg-aria-accent/15 flex items-center justify-center mx-auto mb-3">
+              <Globe2 size={24} className="text-aria-accent-light" />
+            </div>
+            <h2 className="text-[24px] font-normal text-aria-text mb-1">{t('Where do you study?')}</h2>
+            <p className="text-xs text-aria-muted mb-6">
+              Your curriculum, labels, examples and teaching language follow your country.
+            </p>
+            <div className="text-left mb-6">
+              <CountryLanguageFields
+                role="signup"
+                country={country}
+                language={language}
+                onChange={({ country: c, language: l }) => {
+                  if (c !== undefined) setCountry(c)
+                  if (l !== undefined) setLanguage(l)
+                }}
+                compact
+              />
+            </div>
+            <button onClick={() => setStep(2)}
+              className="w-full py-3 rounded-xl bg-aria-accent text-white font-semibold text-sm flex items-center justify-center gap-2 hover:bg-aria-accent-dark transition-colors">
+              Continue <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+
+        {step === 2 && (
           <div className="text-center">
             <div className="w-12 h-12 rounded-full bg-aria-accent/15 flex items-center justify-center mx-auto mb-3">
               <Sparkles size={24} className="text-aria-accent-light" />
