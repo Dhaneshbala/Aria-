@@ -42,6 +42,11 @@ USER_STORES = (
     "learning_style.json",
     "knowledge_graph.json",
     "background_tasks.json",
+    # §14A: the stage-advancement gate reads one student's outcome statuses;
+    # a shared progress file would let one account's marks open another
+    # account's next stage.
+    "syllabus_progress.json",
+    "subject_streams.json",
 )
 # Whole-directory stores (moved, not renamed — chroma/notebooks live inside).
 USER_STORE_DIRS = ("knowledge_base", "notebooks")

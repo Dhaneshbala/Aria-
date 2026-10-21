@@ -21,6 +21,15 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+def _resolved_topic_ids() -> set[str]:
+    """Topic ids the configured student can actually see right now."""
+    return {t["id"] for t in mas.list_topics()}
+
+
+def _some_topic() -> str:
+    return min(_resolved_topic_ids())
+
+
 @pytest.fixture(autouse=True)
 def _no_llm(monkeypatch):
     """Force the deterministic fallback path in every test here (no Ollama)."""
@@ -33,34 +42,37 @@ def _no_llm(monkeypatch):
 
 
 def test_generate_registers_session(monkeypatch):
-    data = _run(mas.generate_set("quadratics", "selective", 3))
+    tid = _some_topic()
+    data = _run(mas.generate_set(tid, "selective", 3))
     assert data["source"] == "fallback"
     assert data["session_id"]
     sess = mas.get_session(data["session_id"])
     assert sess is not None
     assert sess["count"] == len(data["questions"]) == 3
-    assert sess["topic_id"] == "quadratics"
+    assert sess["topic_id"] == tid
     assert sess["tier"] == "selective"
 
 
 def test_record_session_result_scores_registered_set(monkeypatch):
-    data = _run(mas.generate_set("quadratics", "selective", 4))
-    before = mas.get_mastery().get("quadratics", {"attempts": 0, "correct": 0})
+    tid = _some_topic()
+    data = _run(mas.generate_set(tid, "selective", 4))
+    before = mas.get_mastery().get(tid, {"attempts": 0, "correct": 0})
 
     res = mas.record_session_result(data["session_id"], [True, False, True, True])
 
-    after = mas.get_mastery()["quadratics"]
+    after = mas.get_mastery()[tid]
     assert after["attempts"] - before["attempts"] == 4
     assert after["correct"] - before["correct"] == 3
     assert res["correct"] == 3
 
 
 def test_record_pads_and_trims_marks_to_real_set(monkeypatch):
-    data = _run(mas.generate_set("quadratics", "foundation", 3))
-    before = mas.get_mastery()["quadratics"]
+    tid = _some_topic()
+    data = _run(mas.generate_set(tid, "foundation", 3))
+    before = mas.get_mastery()[tid]
     # Lie outright: 50 marks claimed for a 3-question set → clamped to 3.
     mas.record_session_result(data["session_id"], [True] * 50)
-    after = mas.get_mastery()["quadratics"]
+    after = mas.get_mastery()[tid]
     # Only the three real set questions were counted, no more.
     assert after["attempts"] - before["attempts"] == 3
     assert after["correct"] - before["correct"] == 3
@@ -79,7 +91,7 @@ def test_submit_router_session_scores_and_unknown_400():
     client = TestClient(main.app)
     gen = client.post(
         "/api/maths/generate",
-        json={"topic_id": "quadratics", "tier": "selective", "count": 3},
+        json={"topic_id": _some_topic(), "tier": "selective", "count": 3},
     )
     assert gen.status_code == 200
     body = gen.json()

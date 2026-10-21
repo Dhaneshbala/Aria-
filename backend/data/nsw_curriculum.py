@@ -363,13 +363,43 @@ SUBJECT_CURRICULUM = {
 def get_curriculum_context(
     subject: str, stage: str = "Stage 4", topic: str = ""
 ) -> str:
-    """Build curriculum context string for worksheet generation prompts."""
-    curriculum = SUBJECT_CURRICULUM.get(subject, {})
-    stage_data = curriculum.get(stage, {})
+    """Build curriculum context string for worksheet generation prompts.
 
+    Detailed outcome/topic data only exists for Stage 4 & 5 (see the
+    tables above). Other stages still get the stage header so the LLM
+    knows the level; it must not be fed the wrong stage's topics.
+    """
+    curriculum = SUBJECT_CURRICULUM.get(subject, {})
+    stage_data = curriculum.get(stage) or {}
+
+    meta = NSW_STAGES.get(stage) or {}
+    if not meta:
+        try:
+            from services.nsw_curriculum_service import (
+                NSW_STAGES as _SERVICE_STAGES,
+            )
+
+            code = {
+                "Early Stage 1": "ES1",
+                "Stage 1": "S1",
+                "Stage 2": "S2",
+                "Stage 3": "S3",
+                "Stage 6": "S6",
+            }.get(stage)
+            if code:
+                meta = _SERVICE_STAGES.get(code) or {}
+        except Exception:
+            meta = {}
     lines = [
-        f"NSW {stage} ({NSW_STAGES.get(stage, {}).get('years', '?-?')} years, age {NSW_STAGES.get(stage, {}).get('age', '?-?')}):"
+        f"NSW {stage} ({meta.get('years', '?-?')} years, age {meta.get('ages') or meta.get('age', '?-?')}):"
     ]
+
+    if not stage_data:
+        lines.append(
+            "  (No curated outcome list for this stage in ARIA — teach to the "
+            "NSW syllabus for this stage and keep every question grade-locked.)"
+        )
+        return "\n".join(lines)
 
     if "outcomes" in stage_data:
         lines.append("Syllabus outcomes:")
@@ -397,8 +427,25 @@ def get_curriculum_context(
 
 
 def detect_stage(grade: str) -> str:
-    """Detect NSW stage from grade string."""
-    grade_lower = grade.lower()
-    if any(x in grade_lower for x in ["year 9", "year 10", "9", "10", "stage 5"]):
+    """Detect the NSW stage label from a grade string ('Year 7', 11, 'K').
+
+    Uses the complete K→ES1 … 11-12→S6 mapping from the curriculum
+    service — NOT the old caps-at-Stage-4/5 heuristic. Grades this
+    module has no curated content for (K-6, 11-12) still return their
+    correct stage label so prompts name the right level.
+    """
+    try:
+        from services.nsw_curriculum_service import (
+            NSW_STAGES,
+            get_curriculum_service,
+        )
+
+        code = get_curriculum_service().get_stage_for_grade(grade)
+        if code:
+            return NSW_STAGES.get(code, {}).get("name", code)
+    except Exception:
+        pass
+    grade_lower = str(grade or "").lower()
+    if any(x in grade_lower for x in ["year 9", "stage 5"]):
         return "Stage 5"
     return "Stage 4"

@@ -1,16 +1,26 @@
-"""
-Maths Accelerator — selective-level maths for North Sydney Boys standard.
+"""Maths Accelerator — stage-aware selective-school maths practice (§14A).
 
-Tiers:
-  • foundation — Stage 5.2 consolidation (speed + accuracy)
-  • selective  — Stage 5.3 exam style (multi-step, NESA verbs, traps)
-  • extension  — early Extension 1 bridge (proof-flavoured, harder)
+Banks for every NSW stage, resolution per account:
 
-Each generated question carries:
-  question, marks, solution_steps[], trap, shortcut, answer
+- The student's school grade resolves to a NSW stage (K→ES1 … 11-12→S6)
+  via ``stage_service``; ES1/S1 share the S1 bank (same early-numeracy
+  scope). A subject-level extension stream bumps the stage forward once,
+  per the product rule: Stage N extension ⇒ Stage N+1 material.
+- Within a bank: **Foundation** = fluency pace, **Selective** = exam
+  style (multi-step, NESA verbs, one deliberate trap).
+- **Extension** tier serves the NEXT stage's bank (Stage 5 student →
+  Stage 6 bank; Stage 6 student → Extension 1 bridge bank) and is GATED:
+  the student's maths outcomes at their current stage must all be
+  'confident' in the Syllabus tracker first. Admins bypass.
 
-Works offline: if the LLM is unavailable, deterministic fallback sets
-are returned so the UI + tests never break.
+Each generated question carries: question, marks, solution_steps[],
+trap, shortcut, answer. Works offline: if the LLM is unavailable,
+deterministic fallback sets are returned so the UI + tests never break.
+
+Note on outcome codes: codes are only filled where verified (the
+original Stage 5 bank kept its MA5-* codes). The other banks describe
+alignment in ``focus`` text instead — invented outcome codes are worse
+than none.
 """
 
 import json
@@ -76,112 +86,474 @@ def _save_mastery(data: dict) -> None:
 TIERS = {
     "foundation": {
         "name": "Foundation",
-        "desc": "Stage 5.2 — speed + accuracy, single method",
+        "desc": "Fluency pace — speed + accuracy, single method",
         "marks_hint": "1-2 marks each",
+        "tier_stage": "current",
     },
     "selective": {
         "name": "Selective",
-        "desc": "Stage 5.3 exam style — multi-step + traps",
+        "desc": "Exam style — multi-step, NESA verbs, one deliberate trap",
         "marks_hint": "2-4 marks each",
+        "tier_stage": "current",
     },
     "extension": {
         "name": "Extension",
-        "desc": "Early Ext 1 bridge — prove it, generalise it",
+        "desc": "Next stage's material — unlocks when your syllabus outcomes are confident",
         "marks_hint": "3-5 marks each",
+        "tier_stage": "next",
     },
 }
 
-# NSW Stage 4/5.3 topic map — what a selective student actually faces.
-MATHS_TOPICS = [
+READING_AGE = {
+    "ES1": "5-6 y.o.",
+    "S1": "6-8 y.o.",
+    "S2": "8-10 y.o.",
+    "S3": "10-12 y.o.",
+    "S4": "12-14 y.o.",
+    "S5": "14-16 y.o.",
+    "S6": "16-18 y.o.",
+}
+
+
+def _topic(
+    tid: str, name: str, code: str, prereq: str, focus: str, code_year: bool = True
+) -> dict:
+    return {
+        "id": tid,
+        "name": name,
+        "stage_code": code,
+        "stage": stage_label_for(code, code_year),
+        "prereq": prereq,
+        "focus": focus,
+    }
+
+
+def stage_label_for(code: str, with_years: bool = True) -> str:
+    from services.stage_service import stage_label, stage_years
+
+    label = stage_label(code)
+    return f"{label}{' · Years ' + str(stage_years(code)) if with_years and stage_years(code) else ''}"
+
+
+# ── Topic banks (by stage code) ─────────────────────────────────────────────
+# Stage 5 keeps the original verified-bank shape (codes included).
+
+TOPICS_S5 = [
     {
         "id": "quadratics",
         "name": "Quadratics",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-7NA", "MA5-8NA"],
         "prereq": "Expanding & factorising",
         "focus": "Factorise, complete square, quadratic formula, discriminant, worded max/min",
+        "outcomes": ["MA5-7NA", "MA5-8NA"],
     },
     {
         "id": "surds_indices",
         "name": "Surds & Indices",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-5NA", "MA5-6NA"],
         "prereq": "Index laws (integer)",
         "focus": "Simplify surds, rationalise denominator, fractional/negative indices",
+        "outcomes": ["MA5-5NA", "MA5-6NA"],
     },
     {
         "id": "simultaneous",
         "name": "Simultaneous Equations",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-7NA"],
         "prereq": "Linear graphs",
         "focus": "Elimination/substitution, linear+non-linear pairs, worded problems",
+        "outcomes": ["MA5-7NA"],
     },
     {
         "id": "inequalities",
         "name": "Inequalities & Regions",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-8NA"],
         "prereq": "Solving linear equations",
         "focus": "Solve + graph, compound regions, sign-flip traps",
+        "outcomes": ["MA5-8NA"],
     },
     {
         "id": "functions_graphs",
         "name": "Functions & Graphs",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-9NA"],
         "prereq": "Linear + quadratic graphs",
         "focus": "Parabola shifts, intercepts, axis of symmetry, sketch from equation",
+        "outcomes": ["MA5-9NA"],
     },
     {
         "id": "trig_advanced",
         "name": "Advanced Trigonometry",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-6MG"],
         "prereq": "SOHCAHTOA, Pythagoras",
         "focus": "Exact values, sine/cosine rule, bearings, 3D-ish worded drops",
-    },
-    {
-        "id": "polynomials_intro",
-        "name": "Polynomials (Intro)",
-        "stage": "Ext bridge",
-        "outcomes": ["MA-S1"],
-        "prereq": "Quadratics factorised",
-        "focus": "Cubic factor by grouping, remainder/factor theorem taste",
-    },
-    {
-        "id": "logarithms_intro",
-        "name": "Logarithms (Intro)",
-        "stage": "Ext bridge",
-        "outcomes": ["MA-S2"],
-        "prereq": "Indices fluent",
-        "focus": "Log = undo exponent, basic laws, solve 2^x = 24 style",
+        "outcomes": ["MA5-6MG"],
     },
     {
         "id": "circle_geometry",
         "name": "Circle Geometry Proofs",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-3MG"],
         "prereq": "Angle facts",
         "focus": "Angle in semicircle, cyclic quads, give-a-reason proofs",
+        "outcomes": ["MA5-3MG"],
     },
     {
         "id": "probability_advanced",
         "name": "Advanced Probability",
+        "stage_code": "S5",
         "stage": "Stage 5.3",
-        "outcomes": ["MA5-4SP"],
         "prereq": "Tree diagrams",
         "focus": "With/without replacement, Venn + conditional taste, expected value",
+        "outcomes": ["MA5-4SP"],
     },
 ]
 
+TOPICS_S4 = [
+    _topic(
+        "s4_integers",
+        "Computation with Integers",
+        "S4",
+        "Place value",
+        "Negative adds/subtracts/multiplies, order of operations with negatives, worded temperature/altitude",
+    ),
+    _topic(
+        "s4_fdp",
+        "Fractions, Decimals & Percentages",
+        "S4",
+        "Times tables",
+        "Four operations with fractions, percentage increase/decrease, recurring decimals taste",
+    ),
+    _topic(
+        "s4_ratios",
+        "Ratios & Rates",
+        "S4",
+        "Equivalent fractions",
+        "Simplify ratios, divide a quantity in a ratio, speed & unit-rate worded problems",
+    ),
+    _topic(
+        "s4_algebra",
+        "Algebraic Techniques",
+        "S4",
+        "Mental arithmetic",
+        "Substitute values, expand & factorise simple expressions, solve one-step-to-two-step linear equations",
+    ),
+    _topic(
+        "s4_linear",
+        "Linear Relationships",
+        "S4",
+        "Coordinates",
+        "Plot from a rule, gradient & intercepts, horizontal/vertical lines, distance on the plane",
+    ),
+    _topic(
+        "s4_pythag",
+        "Pythagoras & Measurement",
+        "S4",
+        "Squares & roots",
+        "Check right angles, find unknown sides, composite area, surface area of prisms",
+    ),
+    _topic(
+        "s4_stats",
+        "Single Variable Statistics",
+        "S4",
+        "Basic graphs",
+        "Mean/median/mode/range, stem-and-leaf, reading graphs without being misled",
+    ),
+]
 
-def list_topics() -> list[dict]:
-    return MATHS_TOPICS
+TOPICS_S3 = [
+    _topic(
+        "s3_operations",
+        "Operations & Worded Problems",
+        "S3",
+        "Times tables",
+        "Multi-digit + - × ÷, estimate then exact, order-of-operations taste, multi-step worded problems",
+    ),
+    _topic(
+        "s3_fractions",
+        "Fractions, Decimals & Percentages",
+        "S3",
+        "Sharing equally",
+        "Compare unlike-denominator fractions, fraction-of-a-collection, f↔d↔p conversions, % of an amount",
+    ),
+    _topic(
+        "s3_patterns",
+        "Patterns & Algebra",
+        "S3",
+        "Number facts",
+        "Order of operations, missing-number sentences, growing/shift patterns, find the rule",
+    ),
+    _topic(
+        "s3_area",
+        "Length, Perimeter & Area",
+        "S3",
+        "Using a ruler",
+        "Perimeter of composite shapes, area of rectangles & triangles, mm/cm/m conversions",
+    ),
+    _topic(
+        "s3_volume",
+        "Volume & Capacity",
+        "S3",
+        "Counting cubes",
+        "mL↔L, layer-counting volume of prisms, cm³ conversions",
+    ),
+    _topic(
+        "s3_geometry",
+        "Angles & 2D Shapes",
+        "S3",
+        "Shape names",
+        "Angle types & sizes, classify triangles/quadrilaterals, translations & reflections on grids",
+    ),
+    _topic(
+        "s3_stats",
+        "Statistics & Graphs",
+        "S3",
+        "Tally charts",
+        "Column/line/dot plots, choose the right graph for the data, median & range taste",
+    ),
+    _topic(
+        "s3_chance",
+        "Chance & Probability",
+        "S3",
+        "Fractions",
+        "List all outcomes, describe chance as fractions ('1 in 6'), expected vs observed results",
+    ),
+]
+
+TOPICS_S2 = [
+    _topic(
+        "s2_mental",
+        "Mental Addition & Subtraction",
+        "S2",
+        "Counting to 100",
+        "Partitioning, friendly numbers, two-digit + two-digit with regrouping, worded problems",
+    ),
+    _topic(
+        "s2_tables",
+        "Multiplication & Division Facts",
+        "S2",
+        "Skip counting",
+        "Tables to 10, sharing vs grouping, remainders taste, real-world equal groups",
+    ),
+    _topic(
+        "s2_fractions",
+        "Fractions Basics",
+        "S2",
+        "Halves & quarters",
+        "Halves/quarters/eighths, fraction of a collection, placing fractions on a number line",
+    ),
+    _topic(
+        "s2_time",
+        "Time & Calendars",
+        "S2",
+        "Counting minutes",
+        "o'clock → 5-minute times, elapsed time, reading calendars & months",
+    ),
+    _topic(
+        "s2_measure",
+        "Length, Area & Mass",
+        "S2",
+        "Comparing objects",
+        "cm and m, area by covering with square units, comparing kg/g",
+    ),
+    _topic(
+        "s2_chance",
+        "Data & Chance",
+        "S2",
+        "Sorting",
+        "Column graphs & pictographs, likely/unlikely experiments, simple fair/not-fair games",
+    ),
+]
+
+TOPICS_S1 = [
+    _topic(
+        "s1_counting",
+        "Counting & Place Value",
+        "S1",
+        "Recognising numbers",
+        "Count forwards/backwards past 100, teen numbers, tens & ones, compare bigger/smaller",
+    ),
+    _topic(
+        "s1_add_sub",
+        "Addition & Subtraction",
+        "S1",
+        "Counting on",
+        "Doubles & near doubles, friends of ten, fact families, simple worded stories",
+    ),
+    _topic(
+        "s1_patterns",
+        "Skip Counting & Patterns",
+        "S1",
+        "Counting",
+        "Count by 2s, 5s, 10s, growing patterns, find what comes next and why",
+    ),
+    _topic(
+        "s1_shapes",
+        "Shapes & Objects",
+        "S1",
+        "Everyday shapes",
+        "Name 2D shapes & 3D objects, sides/corners/faces, position words & simple maps",
+    ),
+    _topic(
+        "s1_measure",
+        "Hands-on Measurement",
+        "S1",
+        "Comparing sizes",
+        "Length with informal units, comparing masses by hefting, day & night time language",
+    ),
+    _topic(
+        "s1_chance",
+        "Chance Language",
+        "S1",
+        "Everyday events",
+        "Will happen / won't / might happen, ordering everyday events by likelihood",
+    ),
+]
+
+TOPICS_S6 = [
+    _topic(
+        "s6_functions",
+        "Functions & Graphs",
+        "S6",
+        "Quadratics & transformations",
+        "Transformations of curves, composite/inverse taste, sketching with parameters",
+    ),
+    _topic(
+        "s6_trig",
+        "Trigonometry & Radians",
+        "S6",
+        "Sine/cosine rules",
+        "Arc length & sectors in radians, exact values, ambiguous-case sine rule",
+    ),
+    _topic(
+        "s6_calculus",
+        "Differentiation",
+        "S6",
+        "Gradients & exponentials",
+        "First principles, chain/product/quotient rules, tangents, optimisation worded",
+    ),
+    _topic(
+        "s6_explog",
+        "Exponentials & Logarithms",
+        "S6",
+        "Index laws fluent",
+        "e and natural logs, exponential graphs, growth & decay modelling",
+    ),
+    _topic(
+        "s6_integration",
+        "Integration Basics",
+        "S6",
+        "Differentiation",
+        "Antiderivatives, definite integrals, areas under & between curves",
+    ),
+    _topic(
+        "s6_stats",
+        "Statistical Analysis",
+        "S6",
+        "Mean/SD taste",
+        "Data displays & summaries, normal distribution intro, expectation & fairness",
+    ),
+    _topic(
+        "s6_seq",
+        "Sequences & Finance",
+        "S6",
+        "Linear patterns",
+        "Arithmetic & geometric sums, compound interest, annuity-style applications",
+    ),
+    # Kept from the original Ext-bridge bank so existing mastery rows still resolve.
+    {
+        "id": "polynomials_intro",
+        "name": "Polynomials (Intro)",
+        "stage_code": "S6",
+        "stage": stage_label_for("S6"),
+        "prereq": "Quadratics factorised",
+        "focus": "Cubic factor by grouping, remainder/factor theorem taste",
+    },
+]
+
+TOPICS_EXT = [  # Extension 1 bridge — for students already at Stage 6
+    _topic(
+        "ext_proof",
+        "Proof & Inequalities",
+        "S6",
+        "Stage 6 Advanced confident",
+        "Prove identities/general statements, harder inequality arguments, justify every step",
+    ),
+    _topic(
+        "ext_comb",
+        "Permutations & Combinations",
+        "S6",
+        "Counting fluent",
+        "Counting with restrictions, arrangements & selections, binomial expansion intro",
+    ),
+    _topic(
+        "ext_trig",
+        "Advanced Trig Identities",
+        "S6",
+        "Radians fluent",
+        "Harder identities, compound-angle taste, exact-value derivations",
+    ),
+    _topic(
+        "ext_polys",
+        "Polynomials Deep Dive",
+        "S6",
+        "Factor theorem",
+        "Remainder/factor theorems, root multiplicity, roots-vs-coefficients reasoning",
+    ),
+    _topic(
+        "ext_calculus",
+        "Further Calculus",
+        "S6",
+        "Differentiation fluent",
+        "Inverse functions, related rates, harder applied differential problems",
+    ),
+]
+
+TOPIC_BANKS = {
+    "S1": TOPICS_S1,
+    "S2": TOPICS_S2,
+    "S3": TOPICS_S3,
+    "S4": TOPICS_S4,
+    "S5": TOPICS_S5,
+    "S6": TOPICS_S6,
+    "EXT": TOPICS_EXT,
+}
+
+# ES1 students share the S1 bank (same early-numeracy scope).
+_ES1_MERGES_INTO = "S1"
+
+ALL_TOPICS: list[dict] = [t for bank in TOPIC_BANKS.values() for t in bank]
 
 
 def get_topic(topic_id: str) -> dict | None:
-    return next((t for t in MATHS_TOPICS if t["id"] == topic_id), None)
+    return next((t for t in ALL_TOPICS if t["id"] == topic_id), None)
+
+
+def topic_bank(code: str) -> list[dict]:
+    return TOPIC_BANKS.get(_ES1_MERGES_INTO if code == "ES1" else code, [])
+
+
+# ── Stage resolution for THIS account ───────────────────────────────────────
+
+
+def _maths_stage() -> str:
+    from services.stage_service import effective_stage
+
+    return effective_stage("mathematics")
+
+
+def _next_bank_code(stage_code: str) -> str:
+    """The bank the Extension tier serves; 'EXT' beyond Stage 6 advanced."""
+    from services.stage_service import next_stage
+
+    nxt = next_stage(stage_code)
+    if stage_code == "S6":
+        return "EXT"
+    return nxt or "EXT"
 
 
 # ── Offline fallback bank (deterministic, exam-sharp) ────────────────────────
@@ -321,16 +693,19 @@ def _fallback_set(topic_id: str, tier: str, count: int) -> list[dict]:
 # ── LLM generation ───────────────────────────────────────────────────────────
 
 _TIER_STYLE = {
-    "foundation": "Stage 5.2 consolidation: single-method, fluency, 1-2 marks. NSW syllabus, 13-14 y.o. reading level.",
-    "selective": "Stage 5.3 selective-exam style: multi-step, NESA verbs (solve, justify, show), one deliberate trap per question, 2-4 marks with [n marks] shown.",
-    "extension": "Early Extension 1 bridge: prove/generalise/derive, one question should need insight beyond routine method, 3-5 marks.",
+    "foundation": "{stage} fluency focus: single-method, accuracy, 1-2 marks. NSW syllabus, {age} reading level.",
+    "selective": "{stage} exam style: multi-step, NESA verbs (solve, justify, explain, show), one deliberate trap per question, 2-4 marks with [n marks] shown, {age} reading level.",
+    "extension": "{stage} stretch: prove/generalise/derive, one question should need insight beyond routine method, 3-5 marks, {age} reading level.",
 }
 
 
 def _build_prompt(topic: dict, tier: str, count: int) -> str:
-    style = _TIER_STYLE.get(tier, _TIER_STYLE["selective"])
+    style = _TIER_STYLE.get(tier, _TIER_STYLE["selective"]).format(
+        stage=topic.get("stage", "current stage"),
+        age=READING_AGE.get(topic.get("stage_code", "S5"), "14-16 y.o."),
+    )
     return (
-        f"You are a senior NSW selective-school maths teacher writing a practice set.\n"
+        f"You are a senior NSW school maths teacher writing a practice set.\n"
         f"TOPIC: {topic['name']} ({topic['stage']}). Focus: {topic['focus']}\n"
         f"TIER: {tier} — {style}\n"
         f"COUNT: {count} questions.\n\n"
@@ -339,9 +714,11 @@ def _build_prompt(topic: dict, tier: str, count: int) -> str:
         f"Marks: <integer>\n"
         f"Solution: <step 1> | <step 2> | <step 3>\n"
         f"Trap: <one exam trap + how to avoid it>\n"
-        f"Shortcut: <fast selective-school method or check>\n"
+        f"Shortcut: <fast method or check>\n"
         f"Answer: <final boxed answer>\n\n"
         f"RULES: Australian curriculum. Every step shown, no skipped algebra. "
+        f"TONS of stage-appropriate language — keep numbers and contexts suitable "
+        f"for {READING_AGE.get(topic.get('stage_code', 'S5'), '14-16 y.o.')} students. "
         f"Vary numbers so answers differ. No citations, no URLs."
     )
 
@@ -396,6 +773,29 @@ def _parse_set(text: str) -> list[dict]:
     return out
 
 
+def _extension_gate() -> dict | None:
+    """None = allowed; else the 403-style error dict (§14A product rule)."""
+    from services import stage_service
+
+    stage = _maths_stage()
+    cov = stage_service.completion("mathematics", stage)
+    if stage_service.is_admin():
+        return None
+    if cov["total"] and not cov["complete"]:
+        return {
+            "error": {
+                "type": "stage_locked",
+                "message": (
+                    f"Extension unlocks when every {stage_service.stage_label(stage)} "
+                    f"maths outcome is confident ({cov['confident']}/{cov['total']}). "
+                    f"Tick them off in the Syllabus tracker first."
+                ),
+            },
+            "completion": cov,
+        }
+    return None
+
+
 async def generate_set(
     topic_id: str,
     tier: str = "selective",
@@ -407,6 +807,11 @@ async def generate_set(
         raise ValueError(f"Unknown topic: {topic_id}")
     tier = tier if tier in TIERS else "selective"
     count = max(1, min(10, int(count or 5)))
+
+    if TIERS[tier]["tier_stage"] == "next":
+        gate = _extension_gate()
+        if gate:
+            return gate
 
     if model is None:
         try:
@@ -423,7 +828,7 @@ async def generate_set(
         raw = await OllamaService().complete(
             model,
             _build_prompt(topic, tier, count),
-            system="You are a senior NSW selective-school maths teacher. Output ONLY the formatted questions.",
+            system="You are a senior NSW school maths teacher. Output ONLY the formatted questions.",
             think=False,
             context_window=2048,
             max_tokens=2200,
@@ -438,6 +843,7 @@ async def generate_set(
             return {
                 "topic_id": topic_id,
                 "topic": topic["name"],
+                "stage": topic["stage"],
                 "tier": tier,
                 "questions": parsed,
                 "source": "llm",
@@ -451,11 +857,53 @@ async def generate_set(
     return {
         "topic_id": topic_id,
         "topic": topic["name"],
+        "stage": topic["stage"],
         "tier": tier,
         "questions": fallback_qs,
         "source": "fallback",
         "session_id": register_session(topic_id, tier, fallback_qs),
     }
+
+
+def list_topics() -> list[dict]:
+    """Current stage's plain topic list (back-compat for simple callers)."""
+    return topic_bank(_maths_stage())
+
+
+def topics_response() -> dict:
+    """Everything the Maths Accelerator page renders, resolved per account."""
+    from services import stage_service
+
+    stage = _maths_stage()
+    bank_code = stage if stage != "ES1" else _ES1_MERGES_INTO
+    topics = topic_bank(bank_code)
+    ext_code = _next_bank_code(bank_code)
+    try:
+        top_id = topics[0]["id"]
+    except (IndexError, KeyError):
+        top_id = "quadratics"
+    response = {
+        "stage_code": bank_code,
+        "stage_label": stage_service.stage_label(bank_code),
+        "stage_years": stage_service.stage_years(bank_code),
+        "stream": stage_service.stream_for("mathematics"),
+        "topics": topics,
+        "tiers": TIERS,
+        "default_topic": top_id,
+    }
+    gate = _extension_gate()
+    response["extension_locked"] = bool(gate)
+    if gate:
+        response["extension_gate"] = gate
+    response["extension_stage_label"] = (
+        "Extension 1 bridge"
+        if ext_code == "EXT"
+        else stage_service.stage_label(ext_code or bank_code)
+    )
+    # Topics stay visible even when locked — the student sees what finishing
+    # unlocks; the hard gate is the generation endpoint (403).
+    response["extension_topics"] = TOPIC_BANKS.get(ext_code, [])
+    return response
 
 
 # ── Practice sessions (anti-spoofing) ───────────────────────────────────────
@@ -597,7 +1045,7 @@ def record_attempt(
 def get_mastery() -> dict:
     data = _load_mastery()
     out = {}
-    for t in MATHS_TOPICS:
+    for t in ALL_TOPICS:
         e = data.get(
             t["id"], {"attempts": 0, "correct": 0, "accuracy": 0, "by_tier": {}}
         )

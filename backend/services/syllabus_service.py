@@ -20,9 +20,10 @@ _LOCK = threading.RLock()
 
 
 def _data_file() -> Path:
-    from models.database import DATA_DIR
+    """Per-account progress file (§14A: the advance gate is per student)."""
+    from services.scoping import store_path
 
-    return DATA_DIR / "syllabus_progress.json"
+    return store_path("syllabus_progress.json")
 
 
 def _load() -> dict:
@@ -53,18 +54,10 @@ def _key(kla: str, stage: str, code: str) -> str:
 
 
 def student_stage() -> str:
-    """Stage for the configured student grade (defaults S4)."""
-    try:
-        from models.database import get_config
-        from services.nsw_curriculum_service import get_curriculum_service
+    """Stage for the configured student grade (→ stage_service, §14A)."""
+    from services.stage_service import student_stage as _student_stage
 
-        grade = get_config().get("student_grade", "Year 7")
-        stage = get_curriculum_service().get_stage_for_grade(grade)
-        if stage:
-            return stage
-    except Exception as e:
-        logger.debug("Stage lookup failed: %s", e)
-    return "S4"
+    return _student_stage()
 
 
 def set_status(kla: str, stage: str, code: str, status: str) -> dict:
@@ -98,22 +91,63 @@ def outcomes_with_status(kla: str, stage: str) -> list[dict]:
     ]
 
 
-def overview(stage: str | None = None) -> dict:
-    """Per-KLA coverage for a stage (defaults to the student's)."""
+def _stage_code(stage: str | None) -> str:
+    """Normalise a user-supplied stage ('S4', 'Stage 4', 'Early Stage 1')
+    to a known code; returns '' when unknown."""
+    raw = (stage or "").strip()
+    if not raw:
+        return ""
+    from services.stage_service import STAGE_ORDER
+
+    if raw in STAGE_ORDER:
+        return raw
+    if raw.lower() in ("early stage 1", "es1"):
+        return "ES1"
+    import re as _re
+
+    m = _re.match(r"(?i)^stage\s*([1-6])$", raw)
+    if m:
+        return f"S{m.group(1)}"
+    # Anything else is a GRADE ('Year 9', 11) — map it as one.
     from services.nsw_curriculum_service import get_curriculum_service
 
+    nsw = get_curriculum_service().get_stage_for_grade(raw)
+    if nsw in STAGE_ORDER:
+        return nsw
+    return ""
+
+
+def overview(stage: str | None = None) -> dict:
+    """Per-KLA coverage for a stage (defaults to the student's).
+
+    Details the caller's per-subject stream so the UI can show which
+    subject works above its base stage, plus what finishing unlocks.
+    """
+    from services.nsw_curriculum_service import get_curriculum_service
+    from services.stage_service import (
+        effective_stage,
+        stage_label,
+        stage_map,
+        stage_years,
+        stream_for,
+    )
+
     svc = get_curriculum_service()
-    stage = stage or student_stage()
+    code = _stage_code(stage)
+    if stage and not code:
+        return {"error": f"unknown stage: {stage}"}
+    stage = code or student_stage()
     klas = svc.get_klas() or {}
     saved = _load()["progress"]
     subjects = []
     for kla in sorted(klas):
         codes = svc.get_outcomes(kla, stage) or []
         counts = {"none": 0, "learning": 0, "confident": 0}
-        for code in codes:
-            st = saved.get(_key(kla, stage, code), {}).get("status", "none")
+        for out_code in codes:
+            st = saved.get(_key(kla, stage, out_code), {}).get("status", "none")
             counts[st if st in counts else "none"] += 1
         total = len(codes)
+        stream = stream_for(kla)
         subjects.append(
             {
                 "kla": kla,
@@ -125,6 +159,20 @@ def overview(stage: str | None = None) -> dict:
                 "confident": counts["confident"],
                 "learning": counts["learning"],
                 "pct": round(100 * counts["confident"] / total) if total else 0,
+                "stream": stream,
+                "effective_stage": effective_stage(kla),
+                "effective_label": stage_label(effective_stage(kla)),
+                "is_own_stage": effective_stage(kla) == stage,
             }
         )
-    return {"stage": stage, "subjects": subjects}
+    smap = stage_map()
+    return {
+        "stage": stage,
+        "stage_label": stage_label(stage),
+        "stage_years": stage_years(stage),
+        "subjects": subjects,
+        "student_stage": smap["student_stage"],
+        "stages": smap["stages"],
+        "streams": smap["streams"],
+        "is_admin": smap["is_admin"],
+    }

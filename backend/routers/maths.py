@@ -1,6 +1,7 @@
-"""Maths Accelerator API — selective-level practice sets + mastery."""
+"""Maths Accelerator API — stage-aware practice sets + mastery (§14A)."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from services import maths_accelerator_service as svc
@@ -28,12 +29,19 @@ class SubmitRequest(BaseModel):
 
 @router.get("/topics")
 async def topics():
-    return {"topics": svc.list_topics(), "tiers": svc.TIERS}
+    return svc.topics_response()
 
 
 @router.post("/generate")
 async def generate(req: GenerateRequest):
-    return await svc.generate_set(req.topic_id, req.tier, req.count)
+    try:
+        result = await svc.generate_set(req.topic_id, req.tier, req.count)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    err = result.get("error") if isinstance(result, dict) else None
+    if err and err.get("type") == "stage_locked":
+        return JSONResponse(status_code=403, content=result)
+    return result
 
 
 @router.post("/submit")
@@ -50,8 +58,6 @@ async def submit(req: SubmitRequest):
                 req.topic_id, req.tier, req.correct, req.total, req.mistakes
             )
     except ValueError as e:
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=400, detail=str(e)) from e
     # Auto-file maths mistakes in the mistake book
     try:

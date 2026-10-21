@@ -73,3 +73,18 @@ relevant tests — not from filenames.
   snapshot) look orphaned — candidates for deletion after backup.
 * One F401 lint warning in `idle_learner_service.py` (`Path` import) is
   pre-existing, unrelated to current changes.
+
+## Stage system (§14A, 2026-10)
+
+* In **accounts mode the grade is still shared**: `config.json` is app-wide
+  (not a per-account store), so `student_grade` set in Admin → Student
+  defines the *base* stage for every account on that server. Per-subject
+  advances (Extension streams) ARE per-account files, so two kids can work
+  at different stages per subject, but a grade change re-bases all of them.
+  Partitioning config per account is a deliberate follow-up, not a bug.
+* The Maths Accelerator's earliest two stages share one bank (an Early
+  Stage 1 student gets the Stage 1 numeracy set). Stage 6 "extension" is
+  an Extension 1 bridge bank — not full Ext 1/2 course coverage.
+* Outcome codes are only filled in where verified (the original Stage 5
+  bank's `MA5-*`). The stage 1–4 and 6 banks describe alignment in their
+  `focus` text; inventing official codes was worse than omitting them.

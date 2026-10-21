@@ -241,6 +241,7 @@ def test_maths_sessions_are_account_scoped(monkeypatch):
     register(client(), "tde_math_a")
     register(client(), "tde_math_b")
 
+    from services import maths_accelerator_service as mas
     from services.ollama_service import OllamaService
 
     async def _boom(_self, *_args, **_kwargs):
@@ -251,7 +252,7 @@ def test_maths_sessions_are_account_scoped(monkeypatch):
     c = client()
     r = c.post(
         "/api/maths/generate",
-        json={"topic_id": "quadratics", "tier": "selective"},
+        json={"topic_id": mas.list_topics()[0]["id"], "tier": "selective"},
         headers=hdr_for("tde_math_a"),
     )
     assert r.status_code == 200, r.text
