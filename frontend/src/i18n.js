@@ -1,16 +1,11 @@
 /**
- * §14B UI language — stage 1.
+ * UI language, homepage-chrome edition.
  *
- * The app UI (menus, buttons, labels) is translated for the highest-traffic
- * chrome first: login/register, onboarding, sidebar navigation, common
- * buttons and toasts. Heavy page content (chat replies, worksheets) is NOT
- * part of this system — teaching happens in the student's chosen teaching
- * language server-side.
- *
- * Adding a language: add a dictionary here + flip `ui_ready` on that
- * language in backend/data/country_registry.py LANGUAGES.
- *
- * Missing keys fall back to English, then the key itself.
+ * Maps the strings a student hits every day (login, onboarding, sidebar)
+ * to a language file. Everything else stays English until each page is
+ * added to the dictionary. Missing keys fall back to English, then the
+ * key itself. To add a language: add a dictionary here and turn on
+ * ui_ready for it in backend/data/country_registry.py.
  */
 
 const DICTIONARIES = {
@@ -28,8 +23,10 @@ const DICTIONARIES = {
     "Display name": "显示名称",
     optional: "可选",
     "Where do you study?": "你在哪里上学？",
+    "We match lessons, spelling and examples to your school's country.":
+      "我们会按你就读学校的国家来匹配课程、拼写和例子。",
     "Tuition language": "教学语言",
-    "Country & curriculum": "国家与课程",
+    Country: "国家",
     "Your chats, notes and progress stay private to your account.":
       "你的对话、笔记和学习进度仅保存在你的账号内。",
     "At least 10 characters with letters and digits.":
@@ -41,7 +38,6 @@ const DICTIONARIES = {
     "Welcome! Let's set you up": "欢迎！让我们开始设置",
     "What should we call you?": "我们怎么称呼你？",
     "Pick the subjects you study": "选择你学习的科目",
-    "Country & curriculum": "国家与课程",
     Continue: "继续",
     Finish: "完成",
     Back: "上一步",

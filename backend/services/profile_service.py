@@ -1,17 +1,12 @@
-"""Per-account country + language profile (§14B).
+"""Per-account country and teaching language.
 
-One small per-account file (``student_profile.json`` via Stage-2 store
-partitioning) holding the fields students themselves may choose:
+Small file per account (student_profile.json, one of the account-owned
+stores) with the two choices a student may make themselves: which
+country's curriculum they're studying, and what language they want to
+be taught in (defaults to the country's usual language).
 
-- ``country`` — which curriculum they are studying (registry: au/us/uk/
-  cn/intl). Drives grade labels, stage-band labels, curriculum name in
-  prompts, culture/currency/spelling hints.
-- ``language`` — the teaching language. Default follows the country.
-
-Read-through fallback: an account with no overlay inherits the base
-config (existing AU family accounts behave exactly as today, defaulting
-to NSW). The gate guarantees a username in accounts mode; local mode
-writes the base path for the family's single student.
+Accounts that never touched this get the base config, so the family's
+existing AU accounts behave exactly as they did before.
 """
 
 from __future__ import annotations
@@ -120,17 +115,19 @@ def get_config_raw() -> dict:
 
 
 def set_profile(fields: dict, username: str | None = None) -> dict:
-    """Validate + persist country/language choices. Writes the ACCOUNT's
-    own overlay (request scope) or the explicitly named account's file —
-    registration passes the fresh username because that request is not
-    authenticated and carries no scope."""
+    """Validate and save a set of choose-your-own profile fields.
+
+    Without a username this writes to the current request's account;
+    registration passes the username along because a sign-up request
+    isn't logged in yet. An empty language string means "back to the
+    country's default".
+    """
     overlay = dict(_load_overlay(username))
     changed = []
     for key in ("country", "language"):
         if key not in fields or fields[key] is None:
             continue
         if key == "language" and fields[key] == "":
-            # "Default" resets the choice so the country's default applies.
             if "language" in overlay:
                 overlay.pop("language")
                 changed.append(key)
@@ -143,8 +140,6 @@ def set_profile(fields: dict, username: str | None = None) -> dict:
         changed.append(key)
     if not changed:
         return {"error": "nothing to set (country, language)"}
-    # Country change resets an explicit language that matches the OLD
-    # country's default, so the new country's default applies cleanly.
     with _LOCK:
         _save_overlay(overlay, username)
     return {"ok": True, "changed": changed, **get_effective(username)}

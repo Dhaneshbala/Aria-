@@ -47,8 +47,8 @@ USER_STORES = (
     # account's next stage.
     "syllabus_progress.json",
     "subject_streams.json",
-    # §14B: country + teaching-language choices are per-account (a China
-    # student's curriculum must not leak into the AU family's accounts).
+    # Country + teaching language are per-account too (a China student's
+    # curriculum must not leak into the AU family's accounts).
     "student_profile.json",
 )
 # Whole-directory stores (moved, not renamed — chroma/notebooks live inside).

@@ -34,8 +34,8 @@ export default function Onboarding({ onComplete }) {
 
   const handleFinish = async () => {
     const finalName = name.trim() || 'Student'
-    // §14B — persist the account's country + teaching language too (non-fatal
-    // if the session can't write it; registration carries them anyway).
+    // Save the country + language too if we can (no harm if not; sign-up
+    // already carried them in the register request).
     try {
       await apiFetch('/api/v2/student/profile', {
         method: 'PUT',
@@ -90,7 +90,7 @@ export default function Onboarding({ onComplete }) {
             </div>
             <h2 className="text-[24px] font-normal text-aria-text mb-1">{t('Where do you study?')}</h2>
             <p className="text-xs text-aria-muted mb-6">
-              Your curriculum, labels, examples and teaching language follow your country.
+              {t("We match lessons, spelling and examples to your school's country.")}
             </p>
             <div className="text-left mb-6">
               <CountryLanguageFields

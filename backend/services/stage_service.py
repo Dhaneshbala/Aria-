@@ -95,9 +95,8 @@ def next_stage(code: str) -> str | None:
 
 
 def stage_label(code: str) -> str:
-    """Country-aware label for a stage band (§14B): 'Stage 4 · Years 7-8'
-    for NSW, 'Middle School · Grades 7-8' for the US, '初中 7-8年级' for a
-    China student, 'Key Stage 3 · Years 7-8' for England."""
+    """Band label in the account's country. NSW students see 'Stage 4',
+    a China student sees '初中 7-8年级', England shows key stages."""
     try:
         from services.profile_service import band_label_for
 
@@ -113,7 +112,7 @@ def stage_label(code: str) -> str:
 
 
 def stage_years(code: str) -> str | None:
-    """Year-range string for the band, from the country label if present."""
+    """Year-range string for the band, e.g. '7-8'."""
     try:
         from data.country_registry import band_years
         from services.profile_service import get_effective

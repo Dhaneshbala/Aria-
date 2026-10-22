@@ -1,4 +1,4 @@
-"""Student profile API (§14B) — country + teaching language, per account."""
+"""Student profile API: country + teaching language, per account."""
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -20,9 +20,8 @@ async def get_profile():
 
 @router.put("/profile")
 async def set_profile_fields(req: ProfileRequest):
-    """Write the ACCOUNT's own profile. Only country/language keys are read
-    from the JSON body — students cannot touch anything else. An empty
-    string for language resets it to the country's default."""
+    """Write the current account's profile. Only country/language are read
+    from the body. language: "" resets to the country's default."""
     if req.country is None and req.language is None:
         from fastapi.responses import JSONResponse
 

@@ -1174,10 +1174,9 @@ class StudyService:
         include_answers: bool = True,
         model: str = "gemma3:12b",
     ) -> str:
-        # §14B: country-aware worksheet generation. NSW/AU students get the
-        # curated NSW stage + outcome context; other countries get the named
-        # curriculum system + country-correct grade label instead (honest:
-        # no curated outcome lists outside NSW yet).
+        # NSW students get the curated stage + outcome context; other
+        # countries get their curriculum system named and a country-grade
+        # label instead (no curated outcome lists outside NSW yet).
         try:
             from services.profile_service import get_effective as _get_effective
 
@@ -1204,7 +1203,8 @@ class StudyService:
             teaching_ctx = (
                 f"CURRICULUM: {curriculum_system} ({profile.get('country_name')}).\n"
                 f"Teach strictly to {disp_grade} scope from that curriculum. "
-                "No curated outcome list for this country yet — align by curriculum system and grade.\n\n"
+                "There is no curated outcome list for this country yet, so "
+                "align by curriculum system and grade.\n\n"
             )
 
         # Split questions into three difficulty tiers

@@ -19,8 +19,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
-  // §14B — the new account's curriculum country + teaching language; the
-  // backend stores these on the account (per-account profile overlay).
+  // New accounts pick their country + teaching language right here
   const [country, setCountry] = useState('au')
   const [language, setLanguage] = useState('')
   const [busy, setBusy] = useState(false)

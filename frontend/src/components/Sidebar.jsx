@@ -44,7 +44,7 @@ function bottomNavFor(user) {
 }
 
 export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen: mobileOpenProp, setMobileOpen: setMobileOpenProp }) {
-  const { t } = useI18n() // re-renders when the UI language changes (§14B)
+  const { t } = useI18n() // re-render when the UI language changes
   const navigate = useNavigate()
   const location = useLocation()
   const { conversations, pinnedChats, newConversation, togglePin, setConversations, isStreaming, authUser } = useStore()

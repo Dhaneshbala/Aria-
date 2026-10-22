@@ -1,14 +1,10 @@
-/**
- * §14B — country + teaching-language control, per account.
+/** Country + language picker, shared by sign-up, onboarding and Admin.
  *
- * A reusable two-select widget bound to GET/PUT /api/v2/student/profile.
- * Used by the register flow (role: 'signup', writes nothing — the values
- * ride along in the register request body) and anywhere the logged-in
- * account edits their own profile (Admin → Student, onboarding).
- *
- * Changing country re-defaults the teaching language backend-side; the
- * "Default" language choice resets the overlay so the country's default
- * applies again.
+ * role="signup" just shows the selects and reports values upward (the
+ * register request carries them). role="own" loads the signed-in
+ * account's profile and PUTs changes straight away.
+ * Changing the country re-defaults the language on the server side;
+ * the "Auto" option removes an explicit language choice the same way.
  */
 
 import { useEffect, useState } from 'react'
@@ -25,7 +21,7 @@ const COUNTRIES = [
 ]
 
 const LANGUAGES = [
-  { code: '', label: 'Default (follow country)' },
+  { code: '', label: 'Auto (same as country)' },
   { code: 'en', label: 'English' },
   { code: 'zh-Hans', label: '中文（简体）' },
   { code: 'es', label: 'Español' },
@@ -71,7 +67,7 @@ export default function CountryLanguageFields({
       const p = await r.json()
       setProfile(p)
       if (p.language === 'zh-Hans') setUiLanguage('zh-Hans')
-      showToast(t('Saved') + ' — ' + (p.country_name || ''))
+      showToast(fields.country ? `Now teaching ${p.country_name} stuff` : t('Saved'))
       return p
     } catch (e) {
       showToast('Could not save: ' + e.message)
@@ -80,13 +76,13 @@ export default function CountryLanguageFields({
   }
 
   const selCls =
-    'rounded-xl border border-[color:var(--border)] bg-[color:var(--surface-2)] px-3 py-2 text-sm text-[color:var(--text)] focus:outline-none focus:ring-2 focus:ring-[color:var(--accent)]/40 w-full'
+    'mt-1 w-full bg-aria-bg border border-aria-border rounded-lg px-3 py-2 text-sm text-aria-text outline-none transition-colors focus:border-aria-accent focus:ring-2 focus:ring-aria-accent/25'
 
   return (
     <div className={compact ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-[color:var(--text-dim)]">
-          {t('Country & curriculum')}
+        <span className="text-[11px] text-aria-muted">
+          {t('Country')}
         </span>
         <select
           className={selCls}
@@ -103,7 +99,7 @@ export default function CountryLanguageFields({
         </select>
       </label>
       <label className="block">
-        <span className="mb-1 block text-xs font-medium text-[color:var(--text-dim)]">
+        <span className="text-[11px] text-aria-muted">
           {t('Tuition language')}
         </span>
         <select
@@ -121,7 +117,7 @@ export default function CountryLanguageFields({
         </select>
       </label>
       {role === 'own' && profile?.curriculum_system && (
-        <p className={'text-xs text-[color:var(--text-dim)] sm:col-span-2'}>
+        <p className="mt-1 text-[11px] text-aria-muted sm:col-span-2">
           {profile.curriculum_system} · {profile.grade_label}
         </p>
       )}

@@ -49,9 +49,9 @@ async def register(request: Request):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     credits.ensure_wallet(user["id"])
-    # §14B: new students can state their country + teaching language at
-    # sign-up (per-account profile). Invalid values are corrected to the
-    # defaults so registration never fails over a formatting slip.
+    # New students can state their country + teaching language at sign-up
+    # (per-account profile). Bad values just fall back to the defaults so
+    # sign-up never trips over a formatting slip.
     profile_fields = {
         k: str(body.get(k) or "").strip()
         for k in ("country", "language")

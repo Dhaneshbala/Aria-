@@ -1639,8 +1639,8 @@ def _build_system_prompt(
         grade = "Year 7"
         stage_code = "S4"
 
-    # §14B: country-aware profile — curriculum system, grade label and
-    # teaching language for THIS account (per-account overlay file).
+    # Country/language for this account; labels (grade_label, band name,
+    # curriculum system) come from the registry.
     try:
         from services.profile_service import get_effective as _get_effective
 
@@ -1709,9 +1709,8 @@ def _build_system_prompt(
 
     # ── NSW Curriculum Knowledge ───────────────────────────────────────────────
     # ARIA automatically knows the NSW syllabus for this student's stage.
-    # §14B: the curated NSW outcome data is the honest edge of the AU country
-    # option — for us/uk/cn/intl students the curriculum system is named in
-    # the prompts above, but there is no curated outcome list to cite yet.
+    # Curated outcome data is an NSW thing — for other countries the
+    # prompts above carry the curriculum name and grade lock instead.
     try:
         if country != "au":
             raise ValueError("no curated NSW outcome data for this country")

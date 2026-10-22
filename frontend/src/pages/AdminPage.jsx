@@ -457,8 +457,8 @@ export default function AdminPage() {
           Age auto-syncs to grade (Year {parseInt(String(config.student_grade || 'Year 7').replace(/\D/g, ''), 10) || 7} ≈ age {(parseInt(String(config.student_grade || 'Year 7').replace(/\D/g, ''), 10) || 7) + 6}).
           Changing grade re-customises all of ARIA — save below to apply.
         </p>
-        {/* §14B — country + tuition language for THIS account (per-account
-            profile; writes immediately on change, no Save needed). */}
+        {/* Country + language for the signed-in account (saves on change,
+            no Save button needed) */}
         <div className="mt-4">
           <CountryLanguageFields role="own" />
         </div>

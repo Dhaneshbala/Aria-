@@ -1,22 +1,15 @@
-"""Country curriculum registry (§14B).
+"""Curriculum registry for the countries ARIA can be set to.
 
-What ARIA supports beyond NSW/Australia, and how honestly:
+School years are stored one way everywhere (an Australia-style "Year N"
+or "Kindergarten", level 0-12) and get re-labelled for whichever country
+the account picked. Levels are close enough that this works for the
+systems below; each one only gets its own year naming, stage-band
+labels, currency and example hints in prompts.
 
-- **au — Australia (NSW)**: the home system. Full curated outcome lists
-  (``services/nsw_curriculum_service.py``), NSW stage labels, NESA-style
-  everything. This is what nothing else matches yet.
-- **us / uk / cn / intl**: first-class grade labels, stage-band labels,
-  currency/unit/example hints and prompt-level curriculum alignment ("US
-  Grade 8 — Common Core", "England national curriculum — Year 9", "中国
-  课程标准 — 八年级"). The curated NSW outcome lists do NOT apply to
-  these; prompts name the country's curriculum and the grade lock
-  carries over. Honest, useful, prompt-level only (documented).
-
-Canonical levels: 0 = first school year (Kindergarten / Reception /
-幼儿园大班), 1-12 = ordinary years. ``student_grade`` in config stays an
-Australia-style "Year N" string — the canonical level is parsed from it
-and RE-LABELLED for the account's country, so an England student set at
-level 3 sees "Year 3" and a US student at level 3 sees "Grade 3".
+au is the exception: that's the home system, with the full NSW syllabus
+data in services/nsw_curriculum_service.py. us/uk/cn/intl are labels
+and prompt-level teaching only, since their syllabuses aren't coded
+here.
 """
 
 from __future__ import annotations
@@ -170,9 +163,8 @@ def canonical_level(grade: str) -> int | None:
 
 
 def grade_label(country_code: str, grade: str) -> str:
-    """Country-correct label for the configured level, e.g.:
-    au/Year 7 → 'Year 7'; us/Year 7 → 'Grade 7'; cn/Year 7 → '七年级（初一）';
-    uk/Year 0 → 'Reception'."""
+    """Country-correct label for the configured level, e.g. au/Year 7
+    → 'Year 7', us → 'Grade 7', cn → '七年级（初一）', uk/Year 0 → 'Reception'."""
     cfg = country(country_code)
     level = canonical_level(grade)
     if level is None:

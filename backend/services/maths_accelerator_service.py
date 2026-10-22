@@ -129,28 +129,31 @@ def _topic(
 
 
 def stage_label_for(code: str, with_years: bool = True) -> str:
+    """Band label with the year range attached, e.g. 'Stage 4 · Years 7-8'.
+    Labels that carry their own range (China, US bands) come back as-is."""
     from services.stage_service import stage_label, stage_years
 
     label = stage_label(code)
-    years = stage_years(code) if with_years else None
-    return f"{label}{' · Years ' + str(years) if years and '·' not in label else ''}"
+    if not with_years:
+        return label
+    years = stage_years(code)
+    if years and "·" not in label:
+        return f"{label} · Years {years}"
+    return label
 
 
-def _curriculum_system() -> str:
-    try:
-        from services.profile_service import get_effective
-
-        return get_effective()["curriculum_system"]
-    except Exception:
-        return "NSW Syllabus (NESA)"
-
-
-def _teaching_language() -> str:
+def _country_bits() -> tuple:
+    """(language, country, examples, currency) for the practice-set prompt."""
     try:
         from services.profile_service import get_effective
 
         prof = get_effective()
-        return prof["language"], prof["country_name"], prof["examples_hint"], prof["currency"]
+        return (
+            prof["language"],
+            prof["country_name"],
+            prof["examples_hint"],
+            prof["currency"],
+        )
     except Exception:
         return "en", "Australia (NSW)", "Australian places, sports and prices", "AUD"
 
@@ -720,8 +723,13 @@ _TIER_STYLE = {
 
 
 def _build_prompt(topic: dict, tier: str, count: int) -> str:
-    lang, country_name, examples, currency = _teaching_language()
-    system_name = _curriculum_system()
+    lang, country_name, examples, currency = _country_bits()
+    try:
+        from services.profile_service import get_effective
+
+        system_name = get_effective()["curriculum_system"]
+    except Exception:
+        system_name = "NSW Syllabus (NESA)"
     lang_rule = (
         "Write every question, solution step and answer in Simplified "
         "Chinese, keeping key maths terms bilingual (English in brackets)."
@@ -732,14 +740,14 @@ def _build_prompt(topic: dict, tier: str, count: int) -> str:
         stage=topic.get("stage", "current stage"),
         age=READING_AGE.get(topic.get("stage_code", "S5"), "14-16 y.o."),
     )
-    # §14B: render the band label in the account's country convention so a
-    # China student sees 初中 labels inside the generated material too.
+    # The band label follows the account's country, so a China student
+    # also sees 初中-style labels in the material itself.
     try:
         stage_disp = stage_label_for(topic.get("stage_code", ""), with_years=False) or topic["stage"]
     except Exception:
         stage_disp = topic["stage"]
     return (
-        f"You are a experienced senior school maths teacher writing a practice set\n"
+        f"You are an experienced senior maths teacher writing a practice set\n"
         f"for a student studying under the {system_name} ({country_name}).\n"
         f"TOPIC: {topic['name']} ({stage_disp}). Focus: {topic['focus']}\n"
         f"TIER: {tier} — {style}\n"

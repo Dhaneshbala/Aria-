@@ -89,7 +89,7 @@ relevant tests — not from filenames.
   bank's `MA5-*`). The stage 1–4 and 6 banks describe alignment in their
   `focus` text; inventing official codes was worse than omitting them.
 
-## Country & language system (§14B, 2026-10-22)
+## Country & language system (§14B, 2026-10)
 
 What is fully real vs prompt-level, per student's own profile choice
 (`au / us / uk / cn / intl` + teaching language):

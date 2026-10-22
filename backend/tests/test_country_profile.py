@@ -1,23 +1,12 @@
-"""§14B — country curriculum registry + per-account profile tests.
+"""Country registry + per-account profile tests.
 
-Regression coverage for the "someone from China or America opens this"
-family of gaps:
-
-- the registry maps the shared canonical level to each country's own
-  grade labels (au/us/uk Year-vs-Grade names, 七年级（初一） for China,
-  Reception for England);
-- band (stage) labels render per country while AU keeps the exact NSW
-  names the §14A UI already ships (Stage 5 stays "Stage 5");
-- new accounts can declare country + teaching language at registration
-  (per-account overlay file — isolated between accounts);
-- PUT only accepts registry keys; unknown country/language → 400 and no
-  partial write;
-- a China account's stage map / maths accelerator labels render in the
-  China convention, while the family's AU account is untouched;
-- the chat system prompt names the account's curriculum system and
-  teaching language (and keeps the grade lock);
-- study generators' grade-lock line carries the country's system name;
-- accounts with no overlay keep the NSW defaults (family upgrade path).
+Covers the bits that would bite first if the country/language setup
+regressed: grade labels per country, band labels (Australia must keep
+the exact NSW names the syllabus UI uses), country + language picked at
+registration and stored per account, the validation on PUT, the
+country-aware stage map and maths labels, the tutor prompt naming the
+account's curriculum system and teaching language, and old accounts
+without a profile file still landing on NSW defaults.
 """
 
 from __future__ import annotations
