@@ -88,3 +88,41 @@ relevant tests — not from filenames.
 * Outcome codes are only filled in where verified (the original Stage 5
   bank's `MA5-*`). The stage 1–4 and 6 banks describe alignment in their
   `focus` text; inventing official codes was worse than omitting them.
+
+## Country & language system (§14B, 2026-10-22)
+
+What is fully real vs prompt-level, per student's own profile choice
+(`au / us / uk / cn / intl` + teaching language):
+
+* **Australia (NSW) is the only fully-sourced system**: curated outcome
+  lists, NSW stage names, NESA context injection in chat prompts. AU
+  accounts keep exactly the §14A behaviour (grade label "Year N", stage
+  labels "Stage N", "Early Stage 1").
+* **us / uk / cn / intl are first-class labels but prompt-level only**:
+  grade labels (Grade 7 / Year 7 / 七年级（初一） / Reception), stage-band
+  labels (middle-school / KS3 / 初中 / …), curriculum-system names
+  (Common Core, England national curriculum, 中国课程标准（人教版风格）),
+  currency + example + spelling hints in prompts. There is NO curated
+  outcome list for these systems; the LLM aligns by system name + hard
+  grade lock. That is honest prompt-level alignment, not a sourced
+  syllabus — flagged in-product rather than invented.
+* **Curriculum data honesty**: worksheet/chat NSW outcome context is
+  injected ONLY for `country=au`; all other countries explicitly tell
+  the model there is no curated outcome list yet.
+* **Teaching language**: per-account (default follows country, e.g.
+  cn → 中文（简体）). Chat replies in the language the student writes in
+  and teaches in their chosen language on request; maths worksheets
+  generate in the teaching language (Chinese keeps key terms bilingual).
+  Verified live: chat + lessons render in Simplified Chinese end-to-end.
+* **UI translation is stage-1 chrome only** (`frontend/src/i18n.js`,
+  en + zh-Hans): login/register, onboarding, sidebar/mobile nav, common
+  buttons. Page content, settings pages and toasts remain English —
+  adding a language = dictionary here + `ui_ready` in the registry.
+* Per-account profile file is `users/<name>/student_profile.json`
+  (Stage-2 partitioned, purged with the account). Base fallback: admin
+  can set family defaults `country`/`language` via Admin config — the
+  same shared-config limitation as §14A's grade applies to those bases.
+* Maths topic bank CONTENT is shared across countries (fractions are
+  fractions); only labels/prompts localize. Topic strings inside
+  generated material render country labels at generation time; static
+  bank metadata strings remain English.
