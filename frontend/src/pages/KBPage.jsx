@@ -80,7 +80,7 @@ export default function KBPage() {
         <div className="max-w-2xl mx-auto px-4 py-6">
           {/* Header */}
           <div className="flex items-center gap-3 mb-4">
-            <Database size={20} className="text-[#a496ff]" />
+            <Database size={20} className="text-[#E89B7E]" />
             <h1 className="text-xl font-semibold text-aria-text">Knowledge Base</h1>
             {stats && (
               <span className="text-xs text-aria-muted ml-auto">
@@ -93,7 +93,7 @@ export default function KBPage() {
           <div className="flex gap-2 mb-4">
             <button onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7c5cff] text-[#ffffff] text-xs font-semibold hover:bg-[#9080ff] transition-colors disabled:opacity-50">
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D97757] text-[#ffffff] text-xs font-semibold hover:bg-[#C15F3C] transition-colors disabled:opacity-50">
               {uploading ? <Loader size={14} className="animate-spin" /> : <Upload size={14} />}
               {uploading ? 'Uploading…' : 'Upload'}
             </button>
@@ -103,7 +103,7 @@ export default function KBPage() {
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-aria-muted" />
               <input value={search} onChange={e => handleSearch(e.target.value)}
                 placeholder="Search knowledge base…"
-                className="w-full pl-9 pr-3 py-2 bg-aria-surface border border-aria-border rounded-xl text-sm text-aria-text placeholder-[#5f6368] outline-none focus:border-[#7c5cff]" />
+                className="w-full pl-9 pr-3 py-2 bg-aria-surface border border-aria-border rounded-xl text-sm text-aria-text placeholder-[#8A8578] outline-none focus:border-[#D97757]" />
             </div>
           </div>
 
@@ -112,14 +112,14 @@ export default function KBPage() {
             <div className="flex gap-1.5 mb-4 overflow-x-auto pb-1">
               <button onClick={() => setActiveCollection(null)}
                 className={`shrink-0 text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                  !activeCollection ? 'bg-[#7c5cff]/15 border-[#7c5cff] text-[#a496ff]' : 'border-aria-border text-aria-muted hover:border-[#2f343d]'
+                  !activeCollection ? 'bg-[#D97757]/15 border-[#D97757] text-[#E89B7E]' : 'border-aria-border text-aria-muted hover:border-[#4A4642]'
                 }`}>
                 All
               </button>
               {collections.map(c => (
                 <button key={c.name || c} onClick={() => setActiveCollection(c.name || c)}
                   className={`shrink-0 text-xs px-3 py-1.5 rounded-full border transition-colors capitalize ${
-                    activeCollection === (c.name || c) ? 'bg-[#7c5cff]/15 border-[#7c5cff] text-[#a496ff]' : 'border-aria-border text-aria-muted hover:border-[#2f343d]'
+                    activeCollection === (c.name || c) ? 'bg-[#D97757]/15 border-[#D97757] text-[#E89B7E]' : 'border-aria-border text-aria-muted hover:border-[#4A4642]'
                   }`}>
                   {c.name || c}
                 </button>
@@ -134,9 +134,9 @@ export default function KBPage() {
             </div>
           ) : items.length === 0 ? (
             <div className="text-center py-12">
-              <FolderOpen size={40} className="text-[#1d2027] mx-auto mb-2" />
+              <FolderOpen size={40} className="text-[#302E2C] mx-auto mb-2" />
               <p className="text-sm text-aria-muted">{search ? 'No results' : 'No documents yet'}</p>
-              <p className="text-xs text-[#2f343d] mt-1">Upload PDFs, notes, or text files</p>
+              <p className="text-xs text-[#4A4642] mt-1">Upload PDFs, notes, or text files</p>
             </div>
           ) : (
             <div className="space-y-1.5">

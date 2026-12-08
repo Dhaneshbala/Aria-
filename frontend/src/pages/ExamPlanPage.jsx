@@ -3,6 +3,7 @@ import { createExamPlan, listExamPlans, deleteExamPlan, updateTodo, parseAssessm
 import { startTask, useBgTask } from '../services/tasks'
 import { useStore } from '../store'
 import { showToast } from '../components/Toast'
+import { ClipboardList, Zap } from 'lucide-react'
 
 function daysLeftLabel(plan) {
   const n = plan.days_left ?? 0
@@ -163,14 +164,14 @@ export default function ExamPlanPage() {
 
   return (
     <div className="w-full max-w-2xl mx-auto px-6 py-8">
-      <h1 className="text-2xl font-bold text-[#e8e8e8] mb-2">Exam Countdown</h1>
-      <p className="text-sm text-[#888] mb-8 text-center">Give an exam date. ARIA plans every day — weak topics first — as real todos.</p>
+      <h1 className="text-2xl font-bold text-[#F0EEE9] mb-2">Exam Countdown</h1>
+      <p className="text-sm text-[#8F8A80] mb-8 text-center">Give an exam date. ARIA plans every day — weak topics first — as real todos.</p>
 
       {/* New plan form */}
-      <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4 mb-6">
+      <div className="bg-[#262624] border border-aria-border rounded-2xl p-4 mb-6">
         {/* Assessment notification upload */}
-        <div className="mb-3 p-3 rounded-xl bg-[#12141a] border border-dashed border-[#2f343d]">
-          <p className="text-xs font-medium text-[#ccc] mb-1">Assessment notification <span className="text-[#888] font-normal">(optional — ARIA plans from what's actually in it)</span></p>
+        <div className="mb-3 p-3 rounded-xl bg-[#1A1918] border border-dashed border-[#4A4642]">
+          <p className="text-xs font-medium text-[#CCC8BF] mb-1">Assessment notification <span className="text-[#8F8A80] font-normal">(optional — ARIA plans from what's actually in it)</span></p>
           <div className="flex items-center gap-2">
             <input
               ref={fileRef}
@@ -182,18 +183,18 @@ export default function ExamPlanPage() {
             <button
               onClick={() => fileRef.current?.click()}
               disabled={parsing}
-              className="text-xs px-3 py-2 rounded-xl bg-[#24272e] hover:bg-[#2f343d] text-[#e8e8e8] disabled:opacity-50 transition-colors"
+              className="text-xs px-3 py-2 rounded-xl bg-[#3B3835] hover:bg-[#4A4642] text-[#F0EEE9] disabled:opacity-50 transition-colors"
             >
               {parsing ? 'Reading…' : notifName ? '↻ Replace file' : '📎 Upload notification (PDF / photo)'}
             </button>
-            {notifName && <span className="text-[11px] text-[#888] truncate flex-1">{notifName}</span>}
+            {notifName && <span className="text-[11px] text-[#8F8A80] truncate flex-1">{notifName}</span>}
             {notif && (
-              <button onClick={clearNotif} className="text-[11px] text-[#888] hover:text-red-400 shrink-0">Remove</button>
+              <button onClick={clearNotif} className="text-[11px] text-[#8F8A80] hover:text-red-400 shrink-0">Remove</button>
             )}
           </div>
           {notif && (
             <div className="mt-2 text-[11px] leading-relaxed">
-              {notif.summary && <p className="text-[#aaa] mb-1.5">📋 {notif.summary}</p>}
+              {notif.summary && <p className="text-[#A8A196] mb-1.5 inline-flex items-center gap-1"><ClipboardList size={11} className="shrink-0" />{notif.summary}</p>}
               {(notif.weighting || notif.task_type) && (
                 <div className="flex flex-wrap gap-1.5 mb-1.5">
                   {notif.weighting ? <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">{notif.weighting}% weighting</span> : null}
@@ -203,7 +204,7 @@ export default function ExamPlanPage() {
               {notif.topics?.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {notif.topics.map((t, i) => (
-                    <span key={i} className="px-2 py-1 rounded-full bg-[#7c5cff]/15 border border-[#7c5cff]/30 text-[#a496ff]">{t}</span>
+                    <span key={i} className="px-2 py-1 rounded-full bg-[#D97757]/15 border border-[#D97757]/30 text-[#E89B7E]">{t}</span>
                   ))}
                 </div>
               )}
@@ -215,24 +216,24 @@ export default function ExamPlanPage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input value={name} onChange={e => setName(e.target.value)} placeholder="Exam name (e.g. Maths Task 2)"
-            className="bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60" />
+            className="bg-[#1A1918] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60" />
           <input type="date" value={date} onChange={e => setDate(e.target.value)}
-            className="bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60" />
+            className="bg-[#1A1918] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60" />
           <input value={subjects} onChange={e => setSubjects(e.target.value)} placeholder="Subjects, comma separated"
-            className="bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60" />
+            className="bg-[#1A1918] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60" />
           <div className="flex items-center gap-2">
-            <span className="text-xs text-[#888]">Mins/day</span>
+            <span className="text-xs text-[#8F8A80]">Mins/day</span>
             <input type="number" min={15} max={180} step={15} value={mins} onChange={e => setMins(e.target.value)}
-              className="w-20 bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60" />
-            <span className="text-xs text-[#888] ml-2">Weight %</span>
+              className="w-20 bg-[#1A1918] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60" />
+            <span className="text-xs text-[#8F8A80] ml-2">Weight %</span>
             <input type="number" min={0} max={100} value={weighting} onChange={e => setWeighting(e.target.value)} placeholder="25"
-              className="w-16 bg-[#12141a] border border-aria-border rounded-xl px-2 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60" />
+              className="w-16 bg-[#1A1918] border border-aria-border rounded-xl px-2 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60" />
           </div>
           <input value={taskType} onChange={e => setTaskType(e.target.value)} placeholder="Task type (e.g. In-class test) — optional"
-            className="sm:col-span-2 bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60" />
+            className="sm:col-span-2 bg-[#1A1918] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60" />
         </div>
         <button onClick={create} disabled={busy}
-          className="mt-3 w-full text-sm py-2.5 rounded-xl bg-[#7c5cff] text-white hover:bg-[#6946f3] disabled:opacity-50 transition-colors">
+          className="mt-3 w-full text-sm py-2.5 rounded-xl bg-[#D97757] text-white hover:bg-[#C15F3C] disabled:opacity-50 transition-colors">
           {busy ? 'Planning…' : 'Build my countdown plan →'}
         </button>
       </div>
@@ -240,21 +241,21 @@ export default function ExamPlanPage() {
       {/* Plans */}
       <div className="space-y-3">
         {plans.length === 0 && (
-          <p className="text-xs text-[#888] text-center py-6">No exam plans yet — add your first exam above.</p>
+          <p className="text-xs text-[#8F8A80] text-center py-6">No exam plans yet — add your first exam above.</p>
         )}
         {plans.map(plan => {
           const done = plan.days.filter(d => d.completed).length
           const open = openId === plan.id
           return (
-            <div key={plan.id} className="bg-[#15171c] border border-aria-border rounded-2xl overflow-hidden">
+            <div key={plan.id} className="bg-[#262624] border border-aria-border rounded-2xl overflow-hidden">
               <button onClick={() => setOpenId(open ? null : plan.id)}
-                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-[#161616] transition-colors">
-                <span className="text-2xl font-bold text-[#7c5cff] min-w-[3rem]">{plan.days_left}</span>
+                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-[#1B1A19] transition-colors">
+                <span className="text-2xl font-bold text-[#D97757] min-w-[3rem]">{plan.days_left}</span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-semibold text-[#e8e8e8] truncate">{plan.exam_name}</span>
-                  <span className="block text-[11px] text-[#888]">{plan.exam_date} · {daysLeftLabel(plan)} · {done}/{plan.days.length} done</span>
+                  <span className="block text-sm font-semibold text-[#F0EEE9] truncate">{plan.exam_name}</span>
+                  <span className="block text-[11px] text-[#8F8A80]">{plan.exam_date} · {daysLeftLabel(plan)} · {done}/{plan.days.length} done</span>
                 </span>
-                <span className="text-xs text-[#888]">{open ? '▲' : '▼'}</span>
+                <span className="text-xs text-[#8F8A80]">{open ? '▲' : '▼'}</span>
               </button>
               {open && (
                 <div className="border-t border-aria-border px-4 py-2">
@@ -265,30 +266,30 @@ export default function ExamPlanPage() {
                     </div>
                   )}
                   {readiness[plan.id] && (
-                    <div className="mt-2 p-2.5 rounded-xl bg-[#12141a] border border-aria-border">
+                    <div className="mt-2 p-2.5 rounded-xl bg-[#1A1918] border border-aria-border">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[#aaa]">Readiness {readiness[plan.id].readiness}% · {readiness[plan.id].done}/{readiness[plan.id].total} days</span>
-                        <span className="text-[#888]">{readiness[plan.id].verdict}</span>
+                        <span className="text-[#A8A196]">Readiness {readiness[plan.id].readiness}% · {readiness[plan.id].done}/{readiness[plan.id].total} days</span>
+                        <span className="text-[#8F8A80]">{readiness[plan.id].verdict}</span>
                       </div>
-                      <div className="mt-1.5 h-1.5 rounded-full bg-[#24272e] overflow-hidden">
+                      <div className="mt-1.5 h-1.5 rounded-full bg-[#3B3835] overflow-hidden">
                         <div className={`h-1.5 rounded-full ${readiness[plan.id].readiness >= 85 ? 'bg-green-500' : readiness[plan.id].readiness >= 60 ? 'bg-blue-500' : readiness[plan.id].readiness >= 30 ? 'bg-amber-500' : 'bg-red-500'}`}
                           style={{ width: `${readiness[plan.id].readiness}%` }} />
                       </div>
                       {readiness[plan.id].weak_total > 0 && (
-                        <p className="mt-1 text-[10px] text-[#888]">Weak days: {readiness[plan.id].weak_done}/{readiness[plan.id].weak_total} cleared</p>
+                        <p className="mt-1 text-[10px] text-[#8F8A80]">Weak days: {readiness[plan.id].weak_done}/{readiness[plan.id].weak_total} cleared</p>
                       )}
                       <button onClick={() => buildPractice(plan)} disabled={practising === plan.id}
-                        className="mt-2 text-[11px] px-3 py-1.5 rounded-lg bg-[#7c5cff]/20 text-[#a496ff] hover:bg-[#7c5cff]/30 disabled:opacity-50">
-                        {practising === plan.id ? 'Building timed set…' : `⚡ Timed practice from notification topics (${practice[plan.id]?.timed_mins || 10} min)`}
+                        className="mt-2 text-[11px] px-3 py-1.5 rounded-lg bg-[#D97757]/20 text-[#E89B7E] hover:bg-[#D97757]/30 disabled:opacity-50">
+                        {practising === plan.id ? 'Building timed set…' : <>Timed practice from notification topics ({practice[plan.id]?.timed_mins || 10} min)</>}
                       </button>
                       {practice[plan.id]?.questions?.length > 0 && (
                         <div className="mt-2 space-y-1.5">
-                          <p className="text-[10px] text-[#888]">Topic: {practice[plan.id].topic} · {practice[plan.id].level}</p>
+                          <p className="text-[10px] text-[#8F8A80]">Topic: {practice[plan.id].topic} · {practice[plan.id].level}</p>
                           {practice[plan.id].questions.map((q, qi) => (
-                            <div key={qi} className="p-2 rounded-lg bg-[#0f1013] border border-aria-border text-[11px] text-[#aaa]">
-                              <span className="text-[#ccc]">Q{qi + 1}. {q.question}</span>
+                            <div key={qi} className="p-2 rounded-lg bg-[#1F1E1D] border border-aria-border text-[11px] text-[#A8A196]">
+                              <span className="text-[#CCC8BF]">Q{qi + 1}. {q.question}</span>
                               {q.options?.length > 0 && (
-                                <span className="block mt-1 text-[#888]">{q.options.map((o, oi) => `${'ABCD'[oi]}) ${o}`).join('  ')}</span>
+                                <span className="block mt-1 text-[#8F8A80]">{q.options.map((o, oi) => `${'ABCD'[oi]}) ${o}`).join('  ')}</span>
                               )}
                             </div>
                           ))}
@@ -298,14 +299,14 @@ export default function ExamPlanPage() {
                   )}
                   {plan.has_notification && (
                     <div className="py-1.5">
-                      <p className="text-[11px] text-[#a496ff]">📎 From assessment notification</p>
+                      <p className="text-[11px] text-[#E89B7E]">📎 From assessment notification</p>
                       {plan.assessment_summary && (
-                        <p className="text-[11px] text-[#aaa] leading-relaxed mt-0.5">{plan.assessment_summary}</p>
+                        <p className="text-[11px] text-[#A8A196] leading-relaxed mt-0.5">{plan.assessment_summary}</p>
                       )}
                       {(plan.assessment_topics?.length > 0) && (
                         <div className="flex flex-wrap gap-1 mt-1.5">
                           {plan.assessment_topics.map((t, i) => (
-                            <span key={i} className="px-2 py-0.5 rounded-full bg-[#7c5cff]/15 border border-[#7c5cff]/30 text-[10px] text-[#a496ff]">{t}</span>
+                            <span key={i} className="px-2 py-0.5 rounded-full bg-[#D97757]/15 border border-[#D97757]/30 text-[10px] text-[#E89B7E]">{t}</span>
                           ))}
                         </div>
                       )}
@@ -316,18 +317,18 @@ export default function ExamPlanPage() {
                   )}
                   {plan.days.map((d, i) => (
                     <button key={i} onClick={() => toggleDay(plan, d)}
-                      className="w-full flex items-center gap-2.5 py-2 border-b border-[#15171c] last:border-0 text-left">
-                      <span className={`w-4 h-4 rounded-full border flex-shrink-0 ${d.completed ? 'bg-green-500 border-green-500' : 'border-[#444]'}`}>
+                      className="w-full flex items-center gap-2.5 py-2 border-b border-[#262624] last:border-0 text-left">
+                      <span className={`w-4 h-4 rounded-full border flex-shrink-0 ${d.completed ? 'bg-green-500 border-green-500' : 'border-[#5C5851]'}`}>
                         {d.completed && <span className="block text-center text-[10px] leading-4 text-white">✓</span>}
                       </span>
                       <span className="flex-1 min-w-0">
-                        <span className={`block text-xs truncate ${d.completed ? 'line-through text-[#888]' : 'text-[#ccc]'}`}>{d.focus}</span>
-                        <span className="block text-[10px] text-[#888]">{d.date} · {d.minutes}m</span>
+                        <span className={`block text-xs truncate ${d.completed ? 'line-through text-[#8F8A80]' : 'text-[#CCC8BF]'}`}>{d.focus}</span>
+                        <span className="block text-[10px] text-[#8F8A80]">{d.date} · {d.minutes}m</span>
                       </span>
                     </button>
                   ))}
                   <button onClick={() => remove(plan.id)}
-                    className="my-2 text-[11px] text-[#888] hover:text-red-400 transition-colors">Delete plan</button>
+                    className="my-2 text-[11px] text-[#8F8A80] hover:text-red-400 transition-colors">Delete plan</button>
                 </div>
               )}
             </div>

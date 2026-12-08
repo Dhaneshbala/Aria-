@@ -37,6 +37,12 @@ def _deny_other(e: PermissionError) -> HTTPException:
     return HTTPException(403, "This conversation belongs to another account.")
 
 
+def _sse_error_frame(info: str) -> str:
+    import json as _json
+
+    return f"data: {_json.dumps({'type': 'error', 'content': f'ARIA hit an internal error while answering: {info}'})}\n\n"
+
+
 MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20 MB
 MAX_DOC_SIZE = 50 * 1024 * 1024  # 50 MB
 
@@ -51,6 +57,8 @@ async def chat(
     document: UploadFile | None = File(default=None),
     documents: list[UploadFile] | None = File(default=None),
     mode: str = Form(default="normal"),
+    temp: str = Form(default="false"),
+    kb_doc_ids: str = Form(default=""),
 ):
     # Input validation — prevent abuse / prompt injection via huge payloads
     if len(message) > 8000:
@@ -75,6 +83,9 @@ async def chat(
         raise _deny_other(PermissionError())
 
     config = get_config()
+    # Temp (incognito) chat: the stream runs exactly as normal but nothing is
+    # written — no turn record, no memory, no auto-title.
+    persist = str(temp).lower() not in ("true", "1", "yes")
 
     # ── Read image ────────────────────────────────────────────────────────────
     image_data = None
@@ -175,6 +186,9 @@ async def chat(
                 doc_text=doc_text,
                 config=config,
                 mode=mode,
+                persist=persist,
+                kb_doc_ids=[h.strip() for h in kb_doc_ids.split(",") if h.strip()]
+                or None,
             ):
                 # If user pressed Stop (AbortError), client disconnects
                 if await request.is_disconnected():
@@ -187,8 +201,14 @@ async def chat(
             _log.info("Stream cancelled for %s", conversation_id[:8])
             raise
         except Exception as e:
-            # Don't leak internal errors as 500 — orchestrator already yields error chunks
-            _log.debug("event_stream ended: %s", e)
+            # Orchestrator normally yields its own error chunks — but a crash
+            # between steps (e.g. retrieval, prompt build) would otherwise end
+            # the stream silently. Log loudly AND tell the user what happened.
+            _log.warning("event_stream failed: %s", e, exc_info=True)
+            try:
+                yield _sse_error_frame(str(e) or e.__class__.__name__)
+            except Exception:
+                pass
 
     return StreamingResponse(
         event_stream(),
@@ -204,6 +224,14 @@ async def chat(
 @router.get("/conversations")
 async def get_conversations(request: Request):
     return await mem_svc.get_conversations(user=_owner(request))
+
+
+@router.get("/skills")
+async def list_study_skills(request: Request):
+    """Study skills discoverable by the composer — front-matter only."""
+    from services.skills_service import list_skills
+
+    return {"skills": list_skills()}
 
 
 @router.get("/search")

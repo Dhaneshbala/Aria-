@@ -3,6 +3,7 @@
   dict({
     'data_dir': '…',
     'disk_free_gb': '…',
+    'memory_limit_gb': 8.0,
     'ollama': True,
     'status': 'ok',
     'version': '2.1.0',

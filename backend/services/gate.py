@@ -9,6 +9,9 @@
   (``/api/system*``, ``/api/backup*``, ``/api/agent*``) require the
   admin/superadmin role, and **mutating** calls on those paths require a
   fresh step-up (``POST /api/auth/admin/unlock``, 15-minute window).
+  The in-chat session grant (``/api/computer/grant``) and its status are
+  self-serve for every signed-in user, including admins; they are not an
+  admin setting change.
 
 Pure-ASGI middleware (BaseHTTPMiddleware would run handlers in a separate
 task and lose the user ContextVar). It stamps:
@@ -39,7 +42,7 @@ _ADMIN_PREFIXES = ("/api/admin", "/api/v2/admin")
 # and the agent's server-side terminal/file tools are the operator's
 # instruments — never a student's. Admin role required in accounts mode,
 # and mutations additionally need the step-up window.
-_OPERATOR_PREFIXES = ("/api/system", "/api/backup", "/api/agent")
+_OPERATOR_PREFIXES = ("/api/system", "/api/backup", "/api/agent", "/api/computer")
 
 
 def _err(status: int, type_: str, message: str) -> JSONResponse:
@@ -148,6 +151,17 @@ class GateMiddleware:
 
         is_admin_path = any(path.startswith(p) for p in _ADMIN_PREFIXES)
         is_operator_path = any(path.startswith(p) for p in _OPERATOR_PREFIXES)
+        # Carve-out: every signed-in user manages their OWN expiring session
+        # grant (the in-chat Allow card). This must apply to admins too:
+        # granting yourself a 2-hour computer session is not an admin setting
+        # change, and making it require a fresh admin step-up produced a
+        # confusing 403 when the user clicked "Allow full access".
+        # Enablement/restart/backup stay admin-only.
+        if is_operator_path and path.split("?")[0].rstrip("/") in (
+            "/api/computer/grant",
+            "/api/computer/status",
+        ):
+            is_operator_path = False
         mutating = scope.get("method", "GET").upper() not in (
             "GET",
             "HEAD",

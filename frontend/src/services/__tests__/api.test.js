@@ -7,7 +7,7 @@ describe('api with MSW', () => {
   it('reads the mocked health endpoint', async () => {
     const h = await getHealth()
     expect(h.ollama).toBe(true)
-    expect(h.model).toBe('gemma3:12b')
+    expect(h.model).toBe('qwen3.5:4b')
   })
 
   it('supports per-test overrides', async () => {

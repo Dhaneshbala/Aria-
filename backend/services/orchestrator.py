@@ -3,18 +3,21 @@ ARIA Orchestrator — The Brain
 ─────────────────────────────
 Tuned for MacBook Air M4, 16 GB unified memory.
 
-Model strategy (16 GB unified memory — single generation model):
-  • gemma3:12b  → all generation: chat, reasoning, tutoring, math,
-                    coding, vision/multimodal, worksheet/image analysis,
-                    tool calling, planning. Multimodal so one model
-                    handles images without swapping.
-  • nomic-embed-text → embeddings ONLY for memory/RAG retrieval
+Model strategy (16 GB unified memory — one generation model at a time):
+  • qwen3.5:4b  → normal chat, tutoring, math, coding, vision,
+                    worksheet/image analysis, tool calls, planning.
+                    Multimodal, so ordinary images need no extra model.
+  • qwen3.5:9b  → Deep thinking / exam-level work, dense worksheet OCR
+                    and other hard tasks.
+  • qwen3-embedding:0.6b → embeddings ONLY for memory/RAG retrieval.
 
 Memory optimisation:
-  • Only one large generation model loaded at a time (gemma)
-  • Default context 8K (8192) for normal conversations; 16K only for
-    large docs / think mode. Avoids large KV-cache RAM.
-  • Unload vision model only if it differs from main (not needed for gemma)
+  • Only one large generation model stays resident; the router unloads
+    the inactive 4B/9B before the next task.
+  • Default context 8K (8192) for normal conversations; 12K for hard
+    mode/think and large docs. Avoids large KV-cache RAM.
+  • Vision uses the same multimodal model; it is unloaded only when the
+    next answer model differs.
   • Reuses OllamaService concurrency guard (max 2 parallel calls)
 
 Architecture makes it easy to add a specialist model later if testing
@@ -26,6 +29,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +37,7 @@ from services.citation_service import CitationService
 from services.document_service import DocumentService
 from services.image_service import ImageService
 from services.ollama_service import OllamaService
-from services.research_service import ResearchService
+from services.research_service import ResearchService, search_is_weak
 from services.study_service import StudyService
 from services.untrusted import UNTRUSTED_RULES, wrap_untrusted
 from services.youtube_service import YouTubeService
@@ -70,13 +74,20 @@ def _kb_svc():
 # 3 engines). New path runs memory+KB in parallel with tight timeouts and only
 # hits the network when the query actually needs fresh/external facts.
 RETRIEVAL_TIMEOUT = 4.0  # per-source cap for memory / KB (was 12s sequential)
-SEARCH_TIMEOUT = 6.0  # cap for any single web search / YouTube fetch
+SEARCH_TIMEOUT = 20.0  # deep multi-source research (Wikipedia + news + page reads)
+YOUTUBE_TIMEOUT = 12.0  # transcript fetch should never hold the answer hostage
 
 # Queries matching these always need the web (recency), even for intents that
 # normally skip search (quiz, notes, etc. — e.g. "quiz me on latest news").
 _FRESHNESS_RE = re.compile(
     r"\b(latest|current|currently|news|today|tonight|yesterday|this\s+week|"
-    r"recent|recently|2025|2026|who\s+is.*now|what\s+happened)\b",
+    r"recent|recently|2025|2026|2027|who\s+is.*now|what\s+happened)\b",
+    re.IGNORECASE,
+)
+_ABSTAIN_RE = re.compile(
+    r"(couldn'?t|could\s+not|can'?t|cannot|unable\s+to)\s+"
+    r"(verify|confirm|find|check)|not\s+enough\s+(?:reliable\s+)?information|"
+    r"no\s+usable\s+sources|without\s+reliable\s+sources",
     re.IGNORECASE,
 )
 
@@ -123,6 +134,7 @@ _FACTUAL_SEARCH_INTENTS = frozenset(
         "timeline",
         "study_intel",
         "worksheet_solver",
+        "factual_lookup",
     }
 )
 
@@ -137,15 +149,29 @@ def _needs_web_search(
       2. Explicit `web_search` intent → always.
       3. Freshness signal (latest/news/today/2025…) → always.
       4. Local-only intent with no explicit search → never (quality + speed).
-      5. KB/memory hit → never (skip Google, use local context).
-      6. Otherwise only factual intents may fall back to Google, and only
-         when `google_first` is still enabled.
+      5. KB hit → never (use the student's own documents).
+      6. Otherwise only factual intents may fall back to the web, and only
+         when `google_first` is still enabled. Memory alone does not block a
+         factual lookup: retrieved memories are fuzzy and were letting
+         confidently-wrong local answers through ("AAS Newington" answered as
+         an American archive).
     Pure + sync so pytest can pin it without network/models.
     """
     cfg = config or {}
     if not cfg.get("web_search_enabled", True):
         return False
     intent_set = set(intents or [])
+    # Browser requests are handled by the real browser, not the HTTP search.
+    if "browser" in intent_set:
+        return False
+    # "open google and search for X" is a browser action: the computer path
+    # replies directly, so an in-chat search would be wasted work.
+    if "computer" in intent_set and re.search(
+        r"\b(?:browser|safari|chrome|brave|edge|arc|google)\b",
+        message or "",
+        re.IGNORECASE,
+    ):
+        return False
     if "web_search" in intent_set:
         return True
     try:
@@ -160,6 +186,130 @@ def _needs_web_search(
     if not cfg.get("google_first", False):
         return False
     return bool(intent_set & set(_FACTUAL_SEARCH_INTENTS))
+
+
+_LOOKUP_LEAD_RE = re.compile(
+    r"\b(do you know|tell me|what can you tell me|any info(?:rmation)?)\s+(about|on|regarding)\b",
+    re.IGNORECASE,
+)
+
+# "how tall is Mount Cook" has no capital mid-sentence when typed casually, but
+# it is still a fact lookup. Measurement questions about a named subject search;
+# "how old are you" / "how tall is it" stay local.
+_MEASURE_RE = re.compile(
+    r"\bhow\s+(?:tall|old|far|big|long|hot|cold|fast|heavy|deep|high|wide|large|small|expensive)"
+    r"\s+(?:is|are|was|were)\s+(.{1,60})",
+    re.IGNORECASE,
+)
+_PERSONAL_SUBJECTS = {
+    "you",
+    "your",
+    "yours",
+    "i",
+    "me",
+    "my",
+    "we",
+    "us",
+    "our",
+    "it",
+    "its",
+    "this",
+    "that",
+    "these",
+    "those",
+    "he",
+    "she",
+    "they",
+    "them",
+    "his",
+    "her",
+    "their",
+}
+
+
+def _looks_like_factual_lookup(message: str) -> bool:
+    """True for "what is AAS for Newington" style questions.
+
+    The message is checked with original casing (detect_intents lowercases),
+    because a mid-sentence capital or acronym is the signal that this is a
+    named thing worth looking up. It is deliberately conservative: plain
+    questions like "what is 2+2" stay local.
+    """
+    msg = (message or "").strip()
+    if not msg:
+        return False
+    if _LOOKUP_LEAD_RE.search(msg):
+        return True
+    measure = _MEASURE_RE.search(msg)
+    if measure:
+        subject = re.split(
+            r"\b(?:in|at|on|of|for|from|to)\b", measure.group(1) or "", maxsplit=1
+        )[0]
+        words = re.findall(r"[A-Za-z0-9'\-]+", subject)
+        if words and words[0].lower() not in _PERSONAL_SUBJECTS:
+            return True
+    match = re.search(
+        r"\b(what|who|which|where|when)\s+(is|are|was|were)\b(.{0,90})",
+        msg,
+        re.IGNORECASE,
+    )
+    if not match:
+        return False
+    tail = match.group(3) or ""
+    if re.search(r"\b[A-Z]{2,6}\b", tail):  # AAS, HSC, GPS, 2FA
+        return True
+    # Proper nouns such as Newington or Canberra.
+    return bool(re.search(r"(?<=[\s,;:])[A-Z][A-Za-z]{2,}\b", tail))
+
+
+_BROWSER_VERB_RE = re.compile(
+    r"\b(open|go to|visit|log ?in|sign ?in|browse|check|read)\b", re.IGNORECASE
+)
+_DOMAIN_RE = re.compile(
+    r"\b((?:[a-z0-9-]+\.)+(?:com|org|net|edu|au|io|gov|co|dev|app)(?:/\S*)?)",
+    re.IGNORECASE,
+)
+
+
+def _browser_target(message: str) -> tuple[str, str]:
+    """Parse a browser request into ("search", query) or ("page", url)."""
+    msg = (message or "").strip()
+    url = re.search(r"https?://\S+", msg)
+    if url:
+        return "page", url.group(0).rstrip(".,;!?)")
+    domain = _DOMAIN_RE.search(msg)
+    if domain and _BROWSER_VERB_RE.search(msg):
+        return "page", "https://" + domain.group(1).rstrip(".,;!?)")
+    quoted = re.search(
+        r"\b(?:open|launch)\s+(?:google|bing)\b.*?\b(?:search|look\s+up|find)\s+"
+        r"(?:for\s+)?(.+)$",
+        msg,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if quoted:
+        return "search", quoted.group(1).strip(" .?!\"'")
+    query = re.sub(
+        r"^\s*(?:please\s+)?(?:search|look\s+up|find)\s+", "", msg, flags=re.IGNORECASE
+    )
+    query = re.sub(
+        r"\s+(?:in|on|with)\s+(?:my|the|this)?\s*(?:browser|chrome)\b.*$",
+        "",
+        query,
+        flags=re.IGNORECASE,
+    )
+    if query and query != msg:
+        return "search", query.strip(" .?!\"'")
+    if re.search(r"\b(?:search|look\s+up|find)\b", msg, re.IGNORECASE):
+        return "search", msg
+    return "page", ""
+
+
+_RESUME_RE = re.compile(
+    r"^\s*(?:done|ok|okay|continue|proceed|go ahead|verified|"
+    r"i(?:'ve| have) (?:verified|logged in|signed in)|logged in|signed in|"
+    r"i(?:'m| am) in|yes)[^\w]*$",
+    re.IGNORECASE,
+)
 
 
 # ── Intent detection ──────────────────────────────────────────────────────────
@@ -225,9 +375,48 @@ INTENT_PATTERNS = {
         r"\b(search|look up|find.*info|latest|current|news|today|recent)\b",
         r"\b(what happened|who is.*now|how many.*currently)\b",
     ],
+    "factual_lookup": [
+        r"\b(do you know(?:\s+anything)?|tell me|what can you tell me|any info(?:rmation)?)\s+(about|on|regarding)\b",
+    ],
+    "browser": [
+        r"\b(open|go to|visit)\s+https?://\S+",
+        r"\b(open|go to|visit)\s+[\w-]+\.(?:com|org|net|edu|au|io|gov|co|dev|app)\S*",
+        r"\b(log ?in|sign ?in)\s+(to|into)\b",
+        r"\b(check|read|browse|look at)\s+(this|the|my)\s+(page|site|website|link|portal|account)\b",
+        r"\b(browser|chrome)\s+(search|research|look ?up)\b",
+        r"\b(open|launch)\s+(google|bing)\b.{0,40}\b(search|look ?up|find)\b",
+        r"\bsearch\b.{0,80}\b(?:in|on|with)\s+(?:my|the|this)?\s*(?:browser|chrome)\b",
+    ],
+    "computer": [
+        r"\bmy (mac|computer|desktop|downloads|documents|files|folders)\b",
+        r"\b(list|show|check|see|peek)\b.{0,25}\b(files?|folders?|downloads|desktop|documents|apps?)\b",
+        r"\bopen\b.{0,25}\b(file|folder|app|link|url|page|pdf)\b",
+        r"\bopen\s+https?://",
+        # "open google and search for …" / "search … in my browser"
+        r"\b(?:open|launch)\s+(?:google|safari|chrome|brave|edge|arc|my browser|the browser)\b.{0,40}\b(?:search|look\s+up)\b",
+        r"\bsearch\b.{0,80}\b(?:in|on)\s+(?:my|the|this)\s+(?:browser|safari|chrome|brave|edge|arc)\b",
+        r"\b(browser|safari|chrome|brave|edge|arc)\b.{0,25}\btabs?\b",
+        r"\bwhat (apps?|sites?|tabs?|pages?)\b.{0,30}\b(running|open|reading|watching)\b",
+        r"\bread (the |my )?(contents? of )?(file|my file|that file)\b",
+        r"\brun (the )?(command|shell|script)\b",
+        r"\bscreenshot\b",
+        r"\bwhat('?s| is) on (my|the) screen\b",
+        r"\bbattery\b.{0,20}\b(level|percent|health|charge|life)\b|\bbattery\b.{0,10}\b(how|is my)\b",
+        r"\b(disk|storage) space\b|\bhow much space\b",
+        r"\bon (my|this) (mac|computer|laptop)\b",
+    ],
     "image_gen": [
-        r"\b(draw|generate.*image|create.*image|paint|illustrate|make.*picture|sketch)\b",
-        r"\b(generate.*diagram|create.*poster|draw.*map)\b",
+        r"\b(draw|paint|illustrate|sketch)\b",
+        # "generate/make me an image/picture/poster …" — the verb and the noun
+        # are often split by "me a" / "an", so match across up to 40 chars.
+        (
+            r"\b(generate|create|make|build|design|give|show|want|need)\b.{0,40}\b"
+            r"(image|picture|photo|illustration|drawing|poster|artwork)\b"
+        ),
+        r"\b(image|picture|photo|illustration|drawing)\s+(of|showing|with|for)\b",
+        r"\b(generate|create)\s+\w*\s*diagram\b",
+        r"\bcreate.{0,20}poster\b",
+        r"\bdraw.{0,20}map\b",
     ],
     "diagram": [
         r"\b(diagram of|draw .*diagram|diagram for|diagram showing|diagram that shows)\b",
@@ -238,7 +427,7 @@ INTENT_PATTERNS = {
         r"\b(visualis|visualiz)(e|ation)?\b",
         r"\b(flowchart|flow chart|venn diagram|number line|circuit diagram|factor tree|probability tree)\b",
         r"\b(graph of y|plot .*\(.*\)|pie chart|bar chart|timeline of|label.*diagram)\b",
-        r"\b(plot|graph|draw)\b.{0,25}\b(y\s*(=|equals)|parabola|coordinate|intercept|x\s*squared)\b",
+        r"\b(plot|graph|draw)\b.{0,25}(?:\by\s*=|parabola\b|coordinate\b|intercept\b|x\s*squared\b)",
         r"\bparabola\b|\bvenn\b|\bprotractor\b",
         r"\b(graph|plot)\b.{0,20}\bline\b",
     ],
@@ -250,13 +439,16 @@ INTENT_PATTERNS = {
         r"\b(area|volume|perimeter|gradient|probability|statistics|matrix|vector|fraction|angle|vertex|hypotenuse|radius|diameter|circumference)\b",
         r"\b\angle\b|\bPQR\b|\bXYZ\b",
         r"[\d]+\s*[\+\-\*\/\^]\s*[\d]",
+        r"\b(plot|graph|draw)\b.{0,30}\by\s*=",
+        r"\b\d+(?:\.\d+)?\s*%",
+        r"\bpercent(?:age)?\s+of\b",
     ],
     "geography": [
         r"\b(geography|continent|country|capital city|population|climate|terrain|landscape)\b",
         r"\b(rivers?|mountains?|oceans?|seas?|lakes?|deserts?|forests?|islands?|peninsulas?|straits?)\b",
         r"\b(latitude|longitude|hemisphere|equator|tropic|time zone|timezone)\b",
         r"\b(urba|suburb|rural|settlement|migration|demograph|economy|trade|import|export)\b",
-        r"\b(ecosystems?|biomes?|erosion|weathering|plate tectonic|earthquakes?|volcanoes?)\b",
+        r"\b(ecosystems?|biomes?|erosion|weathering|plate tectonic|earthquakes?|volcano(?:es)?)\b",
         r"\b(map|globe|atlas|compass|scale|grid reference|aerial photograph)\b",
     ],
     "summary": [
@@ -320,6 +512,16 @@ INTENT_PATTERNS = {
     "video_summarise": [],  # set when youtube_results present
 }
 
+# Which visual tool the student actually asked for: an explicit
+# "image/picture/photo" ask must reach the real image generator instead of
+# being silently swapped for a vector diagram (regression: "generate an
+# image" came back as a generic SVG the small model had copied out of its own
+# prompt).
+_WANTS_IMAGE_RE = re.compile(
+    r"\b(image|picture|photo|illustration|drawing|poster|artwork)\b",
+    re.IGNORECASE,
+)
+
 # ── Language detection ────────────────────────────────────────────────────────
 _NON_ENGLISH_INDICATORS = [
     (r"[\uac00-\ud7af]{3,}", "Korean"),
@@ -363,8 +565,38 @@ def detect_intents(
         if found and intent not in intents:
             intents.append(intent)
 
+    # Case-sensitive check — detects "what is AAS for Newington" style
+    # lookups that the lowercased pattern list cannot see.
+    if _looks_like_factual_lookup(message) and "factual_lookup" not in intents:
+        intents.append("factual_lookup")
+
     if not intents:
         intents.append("chat")
+    return intents
+
+
+# Intents that produce their own separate widget/structure. When an explicit
+# image request survives the visual-tool filter, these text contracts are
+# skipped in the prompt: small local models otherwise answer "I can't generate
+# images" or "which would you prefer?" while the image job runs anyway. The
+# intents themselves stay intact — only the prompt blocks are suppressed.
+# (See `_image_primary` in `_build_system_prompt`.)
+
+
+def _pick_visual_tool(intents: list[str], message: str, has_image: bool) -> list[str]:
+    """Exactly one visual tool per reply.
+
+    An explicit "generate an image/picture/photo" ask reaches the real image
+    generator; otherwise a "diagram/chart/figure" ask keeps the free vector tool
+    (vector beats photo for anything labelled). An attached photo is always
+    something to analyse, never something to regenerate.
+    """
+    if "image_gen" in intents and has_image:
+        intents = [i for i in intents if i != "image_gen"]
+    if "diagram" in intents and "image_gen" in intents:
+        keep_image = bool(_WANTS_IMAGE_RE.search(message))
+        drop = "diagram" if keep_image else "image_gen"
+        intents = [i for i in intents if i != drop]
     return intents
 
 
@@ -373,8 +605,9 @@ try:
     from models.database import MODELS
 except Exception:
     MODELS = {
-        "main": "qwen3.5:9b",
-        "embedding": "nomic-embed-text",
+        "main": "qwen3.5:4b",
+        "hard": "qwen3.5:9b",
+        "embedding": "qwen3-embedding:0.6b",
     }
 
 
@@ -383,27 +616,112 @@ def _main_model(config: dict) -> str:
     return config.get("model") or config.get("reasoning_model") or MODELS["main"]
 
 
-def choose_models(intents: list[str], config: dict) -> dict:
+def _hard_model(config: dict) -> str:
+    """Resolve the hard/deep-thinking model, falling back to main."""
+    hard = (config.get("hard_model") or "").strip()
+    return hard if hard else _main_model(config)
+
+
+def _fallback_model(reasoning: str, config: dict) -> str:
+    """Pick a fallback that is genuinely different from the active model."""
+    main = _main_model(config)
+    hard = _hard_model(config)
+    configured = (config.get("fallback_model") or "").strip()
+    if configured and configured != reasoning:
+        return configured
+    if reasoning != main:
+        return main
+    if hard and hard != reasoning:
+        return hard
+    return main
+
+
+async def _unload_other_generation_models(active_model: str, config: dict) -> None:
+    """Keep only the task's generation model resident on a 16 GB Mac.
+
+    Embedding models are intentionally left alone — they are small and used
+    by memory retrieval. Cloud models never appear in Ollama /api/ps.
+    """
+    known = {
+        _main_model(config),
+        _hard_model(config),
+        (config.get("fallback_model") or "").strip(),
+        (config.get("vision_model") or "").strip(),
+        (config.get("coding_model") or "").strip(),
+        (config.get("fast_model") or "").strip(),
+    }
+    known.discard("")
+    known.discard(active_model)
+    if not known:
+        return
+    try:
+        loaded = await ollama.running_models()
+    except Exception:
+        return
+    for model in loaded:
+        if model in known:
+            try:
+                await ollama.unload_model(model)
+            except Exception:
+                pass
+    # Enforce the user's 8 GiB working budget across *all* residents (including
+    # the embedding model when a 9B answer needs the room). Best-effort.
+    try:
+        from services.memory_guard import enforce_memory_budget
+
+        await enforce_memory_budget(active_model, ollama=ollama)
+    except Exception:
+        pass
+
+
+def choose_models(intents: list[str], config: dict, mode: str = "normal") -> dict:
     """
     Return which model handles which role.
-    16 GB optimisation: single generation model (gemma3:12b) handles
-    reasoning, coding, vision, and multimodal. No separate vision/coding
-    models loaded — avoids RAM pressure. Easy to extend later if a
-    specialist is proven necessary (e.g. add config['specialist_model']).
+
+    Task-based routing on a 16 GB Mac:
+      • normal chat/study        → main (qwen3.5:4b)
+      • Deep thinking/hard mode  → hard (qwen3.5:9b)
+      • coding intent            → coding_model when distinct, else active
+      • image analysis           → main for ordinary images; hard for dense
+                                   worksheets/OCR and hard mode
+      • embeddings               → embedding model (wired elsewhere)
+
+    Only one generation model should be resident at a time. The orchestrator
+    unloads the inactive model at turn boundaries; this function only decides
+    which model a task should use.
     """
     main = _main_model(config)
+    hard = _hard_model(config)
+    hard_mode = mode == "think"
     models: dict = {}
-    # Vision: gemma4 is multimodal, so same model handles images.
-    # Keep a separate 'vision' key so the orchestrator can stream a
-    # "Reading image..." status, but it points to the same model.
+
+    # Dense worksheet/OCR images and worksheet tasks are genuinely hard: use
+    # the 9B for BOTH vision and reasoning so the model is not swapped between
+    # extraction and solving. Ordinary images stay on the 4B.
+    dense_image = "image_analysis" in intents and any(
+        i in intents
+        for i in ("worksheet_solver", "worksheet_generator", "math", "formula")
+    )
+    dense_task = any(i in intents for i in ("worksheet_solver", "worksheet_generator"))
+    hard_task = hard_mode or dense_image or dense_task
+
+    # Vision rides the active multimodal model. Qwen3.5 4B/9B both read images,
+    # so a separate qwen3-vl model is not needed.
     if "image_analysis" in intents:
-        # Use vision_model if user has set a specialist, else main
-        vm = config.get("vision_model", main)
-        # Migrate legacy qwen vl if present
-        if vm in ("qwen2.5vl:3b", "qwen2.5vl:7b", "llava", "llava:13b"):
+        vm = config.get("vision_model") or main
+        if vm in (
+            "qwen2.5vl:3b",
+            "qwen2.5vl:7b",
+            "qwen3-vl:4b-thinking",
+            "qwen3-vl:4b",
+            "qwen3-vl:8b",
+            "llava",
+            "llava:13b",
+        ):
             vm = main
-        models["vision"] = vm
-    # Everything else → main model
+        models["vision"] = hard if hard_task else vm
+
+    # Everything else → main model, or hard in Deep thinking mode.
     reasoning_intents = {
         "quiz",
         "exam_mode",
@@ -437,14 +755,21 @@ def choose_models(intents: list[str], config: dict) -> dict:
         "diagram",
     }
     if any(i in intents for i in reasoning_intents):
-        models["reasoning"] = main
-        # fallback is same model — no second large model needed for normal operation
-        models["fallback"] = main
-    # If no reasoning intent matched but we have no models yet (e.g. unknown intent),
-    # ensure we still have a reasoning model
-    if not models:
-        models["reasoning"] = main
-        models["fallback"] = main
+        models["reasoning"] = hard if hard_task else main
+    # Ensure there is always a reasoning role, even for an image-only request
+    # (vision is a separate role and must not leave the router without an answer model).
+    if "reasoning" not in models:
+        models["reasoning"] = hard if hard_task else main
+
+    # Coding specialist (opt-in): a distinct `coding_model` routes coding
+    # messages to it instead of the active model. If it is the same as main,
+    # hard mode still upgrades coding to the hard model.
+    if "coding" in intents or "code" in intents:
+        coding_model = (config.get("coding_model") or "").strip()
+        if coding_model and coding_model != main:
+            models["reasoning"] = coding_model
+
+    models["fallback"] = _fallback_model(models["reasoning"], config)
     return models
 
 
@@ -459,6 +784,8 @@ async def orchestrate(
     doc_text: str | None = None,
     config: dict | None = None,
     mode: str = "normal",
+    persist: bool = True,
+    kb_doc_ids: list[str] | None = None,
 ) -> AsyncGenerator[str]:
     import re as _re  # hoisted: used across intent branches, not just todo
 
@@ -469,6 +796,72 @@ async def orchestrate(
     if has_image and not message.strip():
         message = "Please analyse this image and check my handwritten answer, grade it out of 10 with tips."
 
+    # ── Resume a paused browser verification/login ─────────────────────────
+    # If the student typed "done" after solving a CAPTCHA or logging in, pick
+    # the original request back up instead of treating "done" as a new chat.
+    browser_ctx = None
+    try:
+        from services import browser_service as _browser
+
+        _pending = _browser.browser.pending(conversation_id)
+        if _pending and _RESUME_RE.match((message or "").strip()):
+            _state = await asyncio.to_thread(
+                _browser.browser.resume_check, conversation_id
+            )
+            if _state.get("status") == "verification":
+                _kind = _state.get("kind", "captcha")
+                _what = (
+                    "the verification check" if _kind == "captcha" else "the sign-in"
+                )
+                yield _sse(
+                    {
+                        "type": "tool",
+                        "tool": "browser",
+                        "content": {
+                            "text": f"Still waiting — finish {_what} in the ARIA Chrome window.",
+                            "url": _state.get("url", ""),
+                        },
+                    }
+                )
+                if _state.get("screenshot"):
+                    yield _sse(
+                        {
+                            "type": "image",
+                            "purpose": "verification",
+                            "content": _state["screenshot"],
+                        }
+                    )
+                yield _sse(
+                    {
+                        "type": "text",
+                        "content": (
+                            f"I can still see {_what} in the browser. Finish it in the "
+                            "ARIA Chrome window, then say **done** again."
+                        ),
+                    }
+                )
+                yield _sse({"type": "done"})
+                return
+            if _state.get("status") == "ok":
+                message = _pending.get("query") or message
+                _browser.browser.clear_pending(conversation_id)
+                yield _sse(
+                    {
+                        "type": "progress",
+                        "step": "browser",
+                        "status": "done",
+                        "pct": 15,
+                        "label": "Verification complete",
+                    }
+                )
+            else:
+                # Tab closed / browser unavailable — resume the original ask
+                # rather than answering the word "done".
+                _browser.browser.clear_pending(conversation_id)
+                message = _pending.get("query") or message
+    except Exception as _e:
+        logger.debug("Browser resume skipped: %s", _e)
+
     intents = detect_intents(message, has_image, has_doc)
     # Worksheet generator takes precedence over solver (generate vs solve)
     if "worksheet_generator" in intents and "worksheet_solver" in intents:
@@ -478,10 +871,9 @@ async def orchestrate(
             intents = [i for i in intents if i != "worksheet_solver"]
         else:
             intents = [i for i in intents if i != "worksheet_generator"]
-    # Diagram specialist beats raster image gen for diagrams (vector > photo)
-    if "diagram" in intents and "image_gen" in intents:
-        intents = [i for i in intents if i != "image_gen"]
-    models = choose_models(intents, config)
+    # Pick exactly one visual tool for this reply (see _pick_visual_tool)
+    intents = _pick_visual_tool(intents, message, has_image)
+    models = choose_models(intents, config, mode=mode)
     # explain alone is common (what is...), only hard when combined with factual/scientific content
     is_hard = any(
         i in intents
@@ -552,6 +944,19 @@ async def orchestrate(
         if not config.get("knowledge_base_enabled") or _kb_svc() is None:
             return [], ""
         try:
+            # Attached notebooks (Claude Projects-style): scope retrieval to the
+            # student's picked docs and always search them — the explicit
+            # attachment is the intent signal, no collection heuristics needed.
+            if kb_doc_ids:
+                kb_n = 8
+                results = await asyncio.wait_for(
+                    _kb_svc().search(message, n_results=kb_n, file_hashes=kb_doc_ids),
+                    timeout=RETRIEVAL_TIMEOUT,
+                )
+                if results:
+                    ctx = "\n".join(r["text"][:600] for r in results[:6])
+                    return results, ctx
+                return [], ""
             kb_n = 6 if is_hard else 4
             if any(
                 i in intents for i in ("math", "formula", "worksheet_solver", "explain")
@@ -588,7 +993,7 @@ async def orchestrate(
     kb_results = _kb_res or []
     kb_context = _kb_ctx or ""
 
-    has_kb_or_memory = bool(memory_context) or bool(kb_context)
+    bool(memory_context) or bool(kb_context)
 
     # ── Step 2: Web search ONLY if gated helper says it's worth it ──
     # Old: `not has_kb_or_memory` triggered Google for ~17 intents (chat, math,
@@ -611,16 +1016,203 @@ async def orchestrate(
     }
     needs_cross_check = bool(cross_check_intents & set(intents))
 
-    needs_search = _needs_web_search(message, intents, has_kb_or_memory, config)
+    # Memory alone must not suppress a factual lookup — it is personalisation,
+    # not a reference source. A knowledge-base hit still wins (it is the
+    # student's own material).
+    needs_search = _needs_web_search(message, intents, bool(kb_context), config)
 
-    async def _bounded_search(max_results: int):
+    async def _bounded_search(max_results: int, query: str | None = None):
         try:
             return await asyncio.wait_for(
-                research_svc.search(message, max_results=max_results),
+                research_svc.search(query or message, max_results=max_results),
                 timeout=SEARCH_TIMEOUT,
             )
         except Exception:
             return []
+
+    # ── Step 2a: Real-browser request (search / open page / log in) ──────────
+    # The visible Chrome window renders JS searches, keeps a login profile and
+    # lets the student solve CAPTCHAs — with a screenshot sent into the chat.
+    if "browser" in intents and not has_doc:
+        from services import browser_service as _browser
+        from services import computer_service as _comp
+
+        _kind, _target = _browser_target(message)
+        if not config.get("computer_access_enabled"):
+            yield _sse(
+                {
+                    "type": "permission",
+                    "content": {"need": "enable", "scope": "computer"},
+                }
+            )
+            yield _sse(
+                {
+                    "type": "text",
+                    "content": (
+                        "I can open a real Chrome window for you — with your permission. "
+                        "Turn on **Computer Access** in **Admin → Features**, then ask again."
+                    ),
+                }
+            )
+            yield _sse({"type": "done"})
+            return
+        if not _comp.has_grant("computer"):
+            yield _sse(
+                {
+                    "type": "permission",
+                    "content": {"need": "grant", "scope": "computer"},
+                }
+            )
+            yield _sse(
+                {
+                    "type": "text",
+                    "content": (
+                        "Tap **Allow** on the card above so I can open the browser "
+                        "for this session."
+                    ),
+                }
+            )
+            yield _sse({"type": "done"})
+            return
+        if _kind == "page" and not _target:
+            yield _sse(
+                {
+                    "type": "text",
+                    "content": (
+                        "Send me the site address (for example "
+                        "`portal.school.nsw.edu.au`) or paste the link, and I'll "
+                        "open it in Chrome."
+                    ),
+                }
+            )
+            yield _sse({"type": "done"})
+            return
+
+        yield _sse(
+            {
+                "type": "progress",
+                "step": "browser",
+                "status": "running",
+                "pct": 25,
+                "label": "Opening the real browser",
+            }
+        )
+        if _kind == "search":
+            _res = await asyncio.to_thread(
+                _browser.browser.search, _target, conversation_id
+            )
+        else:
+            _res = await asyncio.to_thread(
+                _browser.browser.open_page,
+                _target,
+                conversation_id,
+                message,
+                bool(_re.search(r"\b(log ?in|sign ?in)\b", message, _re.IGNORECASE)),
+            )
+        _status = (_res or {}).get("status")
+
+        if _status == "verification":
+            _what = (
+                "the verification check"
+                if (_res or {}).get("kind") == "captcha"
+                else "the sign-in"
+            )
+            yield _sse(
+                {
+                    "type": "tool",
+                    "tool": "browser",
+                    "content": {
+                        "text": f"Waiting for you to finish {_what}.",
+                        "url": (_res or {}).get("url", ""),
+                    },
+                }
+            )
+            if (_res or {}).get("screenshot"):
+                yield _sse(
+                    {
+                        "type": "image",
+                        "purpose": "verification",
+                        "content": _res["screenshot"],
+                    }
+                )
+            yield _sse(
+                {
+                    "type": "text",
+                    "content": (
+                        f"**Chrome needs you.** I've opened the page in the ARIA "
+                        f"Chrome window — finish {_what} there, then say **done** "
+                        "and I'll keep going."
+                    ),
+                }
+            )
+            yield _sse({"type": "done"})
+            return
+
+        if _status == "ok" and _kind == "search":
+            search_results = (_res or {}).get("results") or []
+            yield _sse(
+                {
+                    "type": "progress",
+                    "step": "browser",
+                    "status": "done",
+                    "pct": 45,
+                    "label": f"Found {len(search_results)} sources in Chrome",
+                }
+            )
+            yield _sse(
+                {
+                    "type": "tool",
+                    "tool": "web_search",
+                    "content": search_results[:3],
+                }
+            )
+        elif _status == "ok":
+            browser_ctx = (
+                f"{(_res or {}).get('title', '')} — {(_res or {}).get('url', '')}\n"
+                + ((_res or {}).get("text") or "")[:6000]
+            )
+            yield _sse(
+                {
+                    "type": "progress",
+                    "step": "browser",
+                    "status": "done",
+                    "pct": 45,
+                    "label": "Page read",
+                }
+            )
+            yield _sse(
+                {
+                    "type": "tool",
+                    "tool": "browser",
+                    "content": {
+                        "text": (_res or {}).get("title", ""),
+                        "url": (_res or {}).get("url", ""),
+                    },
+                }
+            )
+        else:
+            _msg = (_res or {}).get("message") or (
+                "I opened Chrome but couldn't read the page."
+            )
+            if _kind == "search":
+                yield _sse(
+                    {
+                        "type": "status",
+                        "content": f"{_msg} Using the normal web search instead.",
+                    }
+                )
+                search_results = await _bounded_search(6 if is_hard else 5, _target)
+                yield _sse(
+                    {
+                        "type": "tool",
+                        "tool": "web_search",
+                        "content": (search_results or [])[:3],
+                    }
+                )
+            else:
+                yield _sse({"type": "text", "content": _msg})
+                yield _sse({"type": "done"})
+                return
 
     if needs_search:
         parallel["search"] = _bounded_search(6 if is_hard else 5)
@@ -631,7 +1223,7 @@ async def orchestrate(
             async def _bounded_yt(url=urls[0]):
                 try:
                     return await asyncio.wait_for(
-                        youtube_svc.process(url), timeout=SEARCH_TIMEOUT
+                        youtube_svc.process(url), timeout=YOUTUBE_TIMEOUT
                     )
                 except Exception:
                     return {"error": "YouTube fetch timed out"}
@@ -645,9 +1237,10 @@ async def orchestrate(
     if parallel:
         # Progress: show what's running in parallel
         for key in parallel:
-            label = {"search": "Searching Google", "youtube": "Fetching YouTube"}.get(
-                key, key
-            )
+            label = {
+                "search": "Researching the web",
+                "youtube": "Fetching YouTube",
+            }.get(key, key)
             yield _sse(
                 {
                     "type": "progress",
@@ -726,8 +1319,395 @@ async def orchestrate(
                 }
             )
 
-    # ── Step 2: Vision (gemma3:12b is multimodal — same model handles vision) ──
-    # No separate vision model to load/unload; saves RAM switching.
+    # ── Step 2c: Escalate to the real browser when HTTP results are weak ────
+    # Google/Bing serve empty shells or poisoned results to plain HTTP on many
+    # networks. If the question's subject or acronym is missing from what came
+    # back, a visible Chrome search is the honest next step — and it can ask
+    # the student to clear a CAPTCHA when one appears.
+    if (
+        needs_search
+        and search_results is not None
+        and "browser" not in intents
+        and config.get("computer_access_enabled")
+        and search_is_weak(message, search_results)
+    ):
+        try:
+            from services import browser_service as _browser
+            from services import computer_service as _comp
+
+            _available = _browser.browser.available()
+            _granted = _comp.has_grant("computer")
+        except Exception:
+            _available = _granted = False
+
+        if _available and not _granted:
+            # Weak HTTP results are exactly when a wrong answer is likely.
+            # Ask for the normal session grant; tapping Allow re-sends the
+            # question and the browser path runs with a human on standby.
+            yield _sse(
+                {
+                    "type": "permission",
+                    "content": {"need": "grant", "scope": "computer"},
+                }
+            )
+            yield _sse(
+                {
+                    "type": "text",
+                    "content": (
+                        "The normal web search didn't cover this question. Tap "
+                        "**Allow** so I can check it in a real Chrome window — "
+                        "you'll see the page and can clear any CAPTCHA or sign-in."
+                    ),
+                }
+            )
+            yield _sse({"type": "done"})
+            return
+
+        if _available and _granted:
+            yield _sse(
+                {
+                    "type": "progress",
+                    "step": "browser",
+                    "status": "running",
+                    "pct": 38,
+                    "label": "Checking a real browser",
+                }
+            )
+            _res = await asyncio.to_thread(
+                _browser.browser.search, message, conversation_id, 6, True
+            )
+            if (_res or {}).get("status") == "verification":
+                _what = (
+                    "the verification check"
+                    if (_res or {}).get("kind") == "captcha"
+                    else "the sign-in"
+                )
+                yield _sse(
+                    {
+                        "type": "tool",
+                        "tool": "browser",
+                        "content": {
+                            "text": f"Waiting for you to finish {_what}.",
+                            "url": (_res or {}).get("url", ""),
+                        },
+                    }
+                )
+                if (_res or {}).get("screenshot"):
+                    yield _sse(
+                        {
+                            "type": "image",
+                            "purpose": "verification",
+                            "content": _res["screenshot"],
+                        }
+                    )
+                yield _sse(
+                    {
+                        "type": "text",
+                        "content": (
+                            f"**Chrome needs you.** The web search hit {_what}. "
+                            "I've opened it in the ARIA Chrome window — finish it "
+                            "there, then say **done** and I'll answer with the "
+                            "verified results."
+                        ),
+                    }
+                )
+                yield _sse({"type": "done"})
+                return
+            if (_res or {}).get("status") == "ok" and _res.get("results"):
+                search_results = _res["results"]
+                yield _sse(
+                    {
+                        "type": "progress",
+                        "step": "browser",
+                        "status": "done",
+                        "pct": 45,
+                        "label": f"Found {len(search_results)} sources in Chrome",
+                    }
+                )
+                yield _sse(
+                    {
+                        "type": "tool",
+                        "tool": "web_search",
+                        "content": search_results[:3],
+                    }
+                )
+
+    # ── Step 1.5: Computer access (Claude-style · two gates) ─────────────
+    # The Mac stays sealed unless: (a) the operator enabled it in Admin →
+    # Features, AND (b) an unexpired session grant exists. Either gate
+    # closed → we emit a `permission` SSE frame; the frontend raises the
+    # approval card, the user taps Allow and the student re-asks. The op
+    # itself runs early so file contents can ride into the system prompt
+    # like a document upload's text does.
+    computer_rep = None  # direct reply (permission refs / actions)
+    computer_ctx = None  # material for the model to reason over
+    if (
+        "computer" in intents
+        and "browser" not in intents
+        and not has_doc
+        and "doc_chat" not in intents
+    ):
+        from services import computer_service as _comp
+
+        wants_shell = bool(
+            _re.search(
+                r"\brun (the )?(command|shell|script)\b", message, _re.IGNORECASE
+            )
+        )
+        scope = "computer_shell" if wants_shell else "computer"
+
+        if not config.get("computer_access_enabled"):
+            yield _sse(
+                {
+                    "type": "permission",
+                    "content": {"need": "enable", "scope": "computer"},
+                }
+            )
+            computer_rep = (
+                "I can open files, folders and browser tabs on this Mac — "
+                "with your permission. That's currently switched off.\n\n"
+                "Turn on **Computer Access** in **Admin → Features**, then "
+                "ask me again. I'll raise the Allow card either way."
+            )
+        elif wants_shell and not config.get("computer_allow_shell"):
+            yield _sse(
+                {
+                    "type": "permission",
+                    "content": {"need": "enable_shell", "scope": "computer_shell"},
+                }
+            )
+            computer_rep = (
+                "Running commands needs one more switch: **Shell Commands** "
+                "in **Admin → Features**. It's off by default — the commands "
+                "I accept are allowlisted with timeouts and output caps, but "
+                "the tap stays yours."
+            )
+        elif not _comp.has_grant(scope):
+            yield _sse(
+                {"type": "permission", "content": {"need": "grant", "scope": scope}}
+            )
+            computer_rep = (
+                "Almost there — tap **Allow** on the card above so I may "
+                "look at the Mac for this session (it expires in a while, "
+                "and I'll ask again next time). Nothing is read, opened or "
+                "run before you allow it."
+            )
+        else:
+            yield _sse(
+                {
+                    "type": "progress",
+                    "step": "computer",
+                    "status": "running",
+                    "pct": 20,
+                    "label": "Looking at your Mac",
+                }
+            )
+            try:
+                result = await asyncio.to_thread(_comp.handle, message, config)
+                yield _sse(
+                    {
+                        "type": "progress",
+                        "step": "computer",
+                        "status": "done",
+                        "pct": 30,
+                        "label": "Mac looked at",
+                    }
+                )
+                yield _sse(
+                    {
+                        "type": "tool",
+                        "tool": "computer",
+                        "content": {
+                            k: v
+                            for k, v in (result or {}).items()
+                            if k not in ("ctx", "image_data")
+                        },
+                    }
+                )
+                if (result or {}).get("image_data"):
+                    # Screenshot returns a data URL. Mark it as a computer
+                    # screenshot so it is never mistaken for generated art.
+                    yield _sse(
+                        {
+                            "type": "image",
+                            "purpose": "computer",
+                            "content": result["image_data"],
+                        }
+                    )
+                if result and result.get("ctx"):
+                    # Material for the model to reason over — folded into
+                    # the "document" pathway, so large reads also widen the
+                    # context window below. Direct actions keep rep text.
+                    if result.get("text"):
+                        computer_rep = result["text"]
+                    computer_ctx = (
+                        "\n\n---\n[From this Mac — Computer access]\n" + result["ctx"]
+                    )
+                else:
+                    computer_rep = (result or {}).get("text", "Done.")
+            except PermissionError as e:
+                es = str(e)
+                if "outside the allowed folders" in es:
+                    computer_rep = (
+                        f"That's outside my allowed folders — "
+                        f"{es.split('(')[1].strip(')')}. Move it into those "
+                        "folders, or widen the roots in Admin → Computer "
+                        "Access."
+                    )
+                else:
+                    computer_rep = f"I won't do that — {es}"
+            except (ValueError, FileNotFoundError, TimeoutError) as e:
+                computer_rep = (
+                    str(e)
+                    or "I need a bit more detail — which file, folder or command?"
+                )
+            except Exception as e:
+                logger.warning("Computer access failed: %s", e)
+                computer_rep = (
+                    "macOS didn't cooperate — if an Automation prompt "
+                    "appeared, accept it once and ask me again. Otherwise "
+                    "that target isn't something I can touch."
+                )
+        # Material lands in doc_text BEFORE the system prompt is built.
+        if computer_ctx:
+            doc_text = (doc_text or "") + computer_ctx
+
+    # ── Step 6d: Diagram generation (Napkin-style — LLM → spec JSON, frontend renders) ──
+    refine_task = None  # parallel refine; emitted between text chunks
+    _diag_refined = False  # refine task has been read
+    _diag_emitted = False  # a real (non-pending) diagram reached the UI
+    _instant_spec = None
+    _diag_prompt = None
+    _diag_hint = None
+    # "Explain THIS diagram" + attached image = explain the existing visual,
+    # don't invent a new one (unless they ask for another/new one too).
+    _refers_to_attached = (
+        has_image
+        and re.search(
+            r"\b(this|that|the)\s+(diagram|image|photo|picture|figure|chart)\b",
+            message,
+            _re.IGNORECASE,
+        )
+        and not re.search(
+            r"\b(draw|generate|create|make)\b.{0,20}\b(another|new|second|also|own)\b",
+            message,
+            _re.IGNORECASE,
+        )
+    )
+    if "diagram" in intents and not _refers_to_attached:
+        yield _sse(
+            {
+                "type": "progress",
+                "step": "diagram",
+                "status": "running",
+                "pct": 92,
+                "label": "Designing visual",
+            }
+        )
+        try:
+            from services.diagram_service import DiagramService, detect_visual_type
+
+            diag_svc = DiagramService()
+            clean = re.sub(
+                r"^\s*(please\s+)?(draw|generate|create|make|sketch|show|give)\s+(me\s+)?(an?\s+)?(mind\s*map|mindmap|diagram|flowchart|chart|graph|map|figure|illustration|picture)?\s*(of|for|showing|that shows|about)?\s*",
+                "",
+                message,
+                flags=_re.IGNORECASE,
+            ).strip()
+            prompt = (clean if len(clean) >= 3 else message.strip())[:400]
+            visual_hint = detect_visual_type(message)
+            result = await diag_svc.instant(prompt, visual_hint)
+            if (
+                isinstance(result, dict)
+                and result.get("type") == "napkin"
+                and "spec" in result
+            ):
+                _instant_spec = result["spec"]
+                _diag_prompt = prompt
+                _diag_hint = visual_hint
+                is_pending = bool(
+                    _instant_spec.get("pending")
+                ) or not _instant_spec.get("nodes")
+                if is_pending:
+                    # Show an honest skeleton, never invented placeholder
+                    # cards. The refined spec replaces this frame in place.
+                    yield _sse(
+                        {
+                            "type": "diagram",
+                            "content": {
+                                "type": "napkin",
+                                "pending": True,
+                                "prompt": prompt,
+                                "spec": _instant_spec,
+                            },
+                        }
+                    )
+                else:
+                    _diag_emitted = True
+                    yield _sse({"type": "diagram", "content": result})
+                yield _sse(
+                    {
+                        "type": "progress",
+                        "step": "diagram",
+                        "status": "done",
+                        "pct": 96,
+                        "label": (
+                            "Designing visual…"
+                            if is_pending
+                            else "Visual ready — edit it inline"
+                        ),
+                    }
+                )
+                yield _sse(
+                    {
+                        "type": "tool",
+                        "tool": "diagram",
+                        "content": {
+                            "prompt": prompt,
+                            "kind": _instant_spec.get("visual_type"),
+                        },
+                    }
+                )
+                # Always refine in the background. It runs in parallel with
+                # the answer stream, so this costs no extra latency, and it
+                # catches the nested {center, branches} shape too. The old
+                # "draw_first" gate skipped refinement for asks like "I need
+                # a mind map…", leaving placeholder cards on screen forever.
+                refine_task = asyncio.ensure_future(
+                    diag_svc.refine(prompt, visual_hint, timeout=20.0)
+                )
+            else:
+                err = (
+                    result.get("error", "Diagram failed")
+                    if isinstance(result, dict)
+                    else "Diagram failed"
+                )
+                yield _sse(
+                    {
+                        "type": "progress",
+                        "step": "diagram",
+                        "status": "error",
+                        "pct": 95,
+                        "label": err[:80],
+                    }
+                )
+                # LLM text below still explains — chat never fails on diagram alone
+        except Exception as e:
+            logger.warning("Diagram generation failed: %s", e)
+            yield _sse(
+                {
+                    "type": "progress",
+                    "step": "diagram",
+                    "status": "error",
+                    "pct": 95,
+                    "label": f"Diagram error: {str(e)[:60]}",
+                }
+            )
+
+    # ── Claude-style Skills → OUTPUT CONTRACT ────────────────────────────────
+
+    # ── Step 2: Vision (Qwen3.5 is multimodal — same family handles vision) ──
+    # Normal images use the 4B; dense worksheets / hard mode use the 9B.
     vision_text = None
     if "image_analysis" in intents and image_data:
         vision_model = models.get("vision", _main_model(config))
@@ -744,6 +1724,7 @@ async def orchestrate(
             {"type": "status", "content": f"Reading image with {vision_model}..."}
         )
         try:
+            await _unload_other_generation_models(vision_model, config)
             vision_text = await image_svc.analyse(
                 image_data, image_mime or "image/jpeg", vision_model
             )
@@ -757,9 +1738,11 @@ async def orchestrate(
                 }
             )
             yield _sse({"type": "tool", "tool": "vision", "content": vision_text})
-            # Only unload if vision model differs from main model (gemma: same → skip)
-            main_m = _main_model(config)
-            if vision_model != main_m:
+            # Keep the vision model only if the next step needs it (hard mode
+            # uses 9B for both vision and reasoning). Otherwise free it before
+            # the text model loads.
+            reasoning_m = models.get("reasoning") or _main_model(config)
+            if vision_model != reasoning_m:
                 await ollama.unload_model(vision_model)
         except Exception as e:
             vision_text = f"[Vision model unavailable — using OCR: {e}]"
@@ -821,7 +1804,12 @@ async def orchestrate(
         )
     except Exception:
         _prompt_cross_check = cross_check
-    citation_svc.register_sources(
+    # Per-request citation state. The old module-level singleton leaked one
+    # user's sources into another concurrent answer (and into the wrong chat's
+    # citation cards). Cloning the configured type keeps tests/injection working
+    # while giving every request an isolated source list.
+    citation = type(citation_svc)()
+    citation.register_sources(
         web_results=search_results,
         kb_results=kb_results if "kb_results" in dir() else None,
         doc_content=doc_text,
@@ -839,7 +1827,34 @@ async def orchestrate(
         config,
         _prompt_cross_check,
         kb_context,
+        browser_ctx,
+        direct_answer=(
+            not has_image
+            and not has_doc
+            and mode != "think"
+            and len(message.strip()) <= 400
+            and bool(set(intents) & {"chat", "explain", "science", "factual_lookup"})
+            and not bool(
+                set(intents)
+                & {
+                    "quiz",
+                    "exam_mode",
+                    "exam_sim",
+                    "flashcard",
+                    "notes",
+                    "worksheet_generator",
+                    "worksheet_solver",
+                    "cheatsheet",
+                }
+            )
+        ),
+        mode=mode,
     )
+
+    if vision_text and ("worksheet_solver" in intents or "math" in intents):
+        math_notes = _verified_math_notes(vision_text)
+        if math_notes:
+            system_prompt += "\n\n" + math_notes + "\n"
 
     # ── Step 4b: Detect language and inject context ──────────────────────────
     detected_lang = detect_message_language(message)
@@ -852,9 +1867,10 @@ async def orchestrate(
     # ── Step 4c: Apply mode adjustments ───────────────────────────────────────
     if mode == "think":
         system_prompt += (
-            "\n\nIMPORTANT: You are in THINK MODE. Take your time to reason deeply.\n"
-            "Show your thinking process step by step before giving the final answer.\n"
-            "Consider multiple approaches. Check your work. Be thorough.\n"
+            "\n\nIMPORTANT: You are in DEEP THINKING MODE. Reason carefully but\n"
+            "efficiently. Keep the internal reasoning brief (under ~250 words),\n"
+            "then give the final answer. Do not restate the question or pad the\n"
+            "answer. Check the key step once, then stop.\n"
         )
     elif mode == "fast":
         system_prompt += (
@@ -890,6 +1906,24 @@ async def orchestrate(
     reasoning_model = models.get("reasoning", _main_model(config))
     fallback_model = models.get("fallback", reasoning_model)
     full_response = ""
+    # Unfiltered model output: the polished stream hides raw flashcard/quiz
+    # blocks from the chat, but the extras parser still needs them.
+    raw_response = ""
+    # Set before the model stream; a plain set here keeps later checks safe on
+    # every branch (worksheet/computer replies never enter the model loop).
+    polish_modes: set[str] = set()
+    # Bound on every path — referenced below even when no computer branch ran.
+    computer_handled = False
+    if computer_rep:
+        # Computer-access direct reply (permission explainer or the outcome
+        # of an action like "open the file") — emitted after full_response
+        # exists so conversation persistence records it like a normal turn.
+        yield _sse({"type": "text", "content": computer_rep})
+        full_response = computer_rep
+        # Material ops (dir list / file read / tabs) fall through to the
+        # reasoning step — the model turns the ctx into the real answer and
+        # its tokens replace this placeholder in the UI.
+        computer_handled = not computer_ctx
     is_hard = any(
         i in intents
         for i in (
@@ -903,8 +1937,13 @@ async def orchestrate(
             "explain",
         )
     )
+    # The 9B hard model runs tighter than the 4B: cap hard mode at 12K rather
+    # than the old 16K think-mode window, so 9B + KV cache stays inside 16 GB.
+    hard_now = models.get("reasoning") == _hard_model(config) and _hard_model(
+        config
+    ) != _main_model(config)
     if mode == "think":
-        context_window = 16384
+        context_window = 12288 if hard_now else 16384
     elif any(
         i in intents
         for i in (
@@ -923,7 +1962,7 @@ async def orchestrate(
     else:
         context_window = 8192  # simple chat: 8K = fastest, same quality via prompt
     if doc_text and len(doc_text) > 4000:
-        context_window = 16384
+        context_window = 12288 if hard_now else 16384
     worksheet_handled = False
 
     if "cheatsheet" in intents and "worksheet_generator" not in intents:
@@ -1019,6 +2058,7 @@ async def orchestrate(
                     }
                 )
                 ws_model = models.get("reasoning", _main_model(config))
+                await _unload_other_generation_models(ws_model, config)
                 worksheet_md = await study_svc.generate_worksheet(
                     topic, grade, qcount, True, ws_model
                 )
@@ -1125,11 +2165,45 @@ async def orchestrate(
         except Exception as e:
             logger.warning(f"List todos failed: {e}")
 
+    # Intentionally LAST in the system prompt: small local models weight the
+    # final instruction highest, and the Mastery Loop's "end with Try this"
+    # otherwise buries the skill's strict output format. When a skill matches,
+    # its format wins for this one reply — the tutor loop resumes next turn.
+    try:
+        from services.skills_service import skills_prompt_block
+
+        _sk = skills_prompt_block(message)
+        if _sk:
+            system_prompt += (
+                "\n\n━━ OUTPUT CONTRACT (highest priority, overrides the tutor "
+                "loop below for THIS reply) ━━\n"
+                + _sk
+                + "\nIf a skill above matches the request, produce its exact "
+                "format in THIS reply — no 'Try this' outro, no general "
+                "explanation first. If nothing matches, ignore this block."
+            )
+    except Exception:
+        pass
+
+    # Explicit brevity request beats the normal mastery/multiple-methods
+    # contract. Small local models otherwise answer "briefly" with a lesson.
+    if re.search(
+        r"\b(briefly|short answer|just the answer|in one sentence|one-line|quick answer)\b",
+        message,
+        re.IGNORECASE,
+    ):
+        system_prompt += (
+            "\n\n━━ BRIEF ANSWER REQUEST (highest priority) ━━\n"
+            "The student explicitly asked for a brief answer. Give only the "
+            "direct answer plus the shortest necessary working. Do not use "
+            "multiple methods, a mastery quiz, a check question, or a 'What next?' line."
+        )
+
     # ── Step 5b: Stream reasoning model ───────────────────────────────────────
     # Single main model for normal operation; fallback is same model.
     reasoning_model = models.get("reasoning", _main_model(config))
     fallback_model = models.get("fallback", reasoning_model)
-    if not worksheet_handled and not todo_handled:
+    if not worksheet_handled and not todo_handled and not computer_handled:
         yield _sse(
             {
                 "type": "progress",
@@ -1141,30 +2215,146 @@ async def orchestrate(
         )
         yield _sse({"type": "status", "content": f"Thinking with {reasoning_model}..."})
 
-        # Power: enable deep thinking for hard topics even in normal mode (Astra-like)
-        hard_intents = {
-            "math",
-            "formula",
-            "coding",
-            "geography",
-            "history",
-            "science",
-            "worksheet_solver",
-            "explain",
+        # Deep thinking selects the 9B and gives it a concise reasoning
+        # prompt. We deliberately do NOT enable Qwen3.5's separate thinking
+        # stream here: on a 16 GB M4 it can spend the entire 2K token budget
+        # thinking and return no final answer. The 9B still does the hard
+        # reasoning; normal/fast mode stays on the 4B.
+        stream_think = False
+        # Which raw blocks the UI renders as its own widget (and therefore
+        # must not be duplicated in the chat text).
+        polish_modes = set(intents) & {
+            "flashcard",
+            "quiz",
+            "exam_mode",
+            "exam_sim",
+            "image_gen",
         }
-        stream_think = bool(mode == "think" or any(i in intents for i in hard_intents))
-        # Try reasoning model, then fallback
+        # Try reasoning model, then fallback. On a 16 GB Mac the two local
+        # models must not both be resident, so free the inactive one first.
+        if reasoning_model != fallback_model:
+            await _unload_other_generation_models(reasoning_model, config)
         for attempt, model_name in enumerate([reasoning_model, fallback_model]):
             try:
+                _svg_filter = _SvgFenceFilter()
+                try:
+                    _valid_cite_indices = {
+                        int(s["index"])
+                        for s in citation.get_source_list()
+                        if s.get("index") is not None
+                    } or None
+                except Exception:
+                    _valid_cite_indices = None
+                _cite_filter = _CitationIdFilter(_valid_cite_indices)
+                _fw_filter = _FullwidthCitationFilter()
+                # Line buffering is only needed when a widget's raw block has
+                # to be hidden. Normal chat streams token-by-token.
+                _polish_filter = (
+                    _TextPolishFilter(polish_modes) if polish_modes else None
+                )
+                raw_response = ""
                 async for token in ollama.stream(
                     model_name,
                     system_prompt,
                     message,
                     context_window=context_window,
                     think=stream_think,
+                    max_tokens=(
+                        2048 if has_image or "worksheet_solver" in intents else 1024
+                    ),
+                    temperature=0.1 if mode == "think" else None,
                 ):
-                    full_response += token
-                    yield _sse({"type": "text", "content": token})
+                    raw_response += token
+                    # Swallow a verbatim copy of the old diagram example (see
+                    # _SvgFenceFilter), hallucinated hex citation IDs, fullwidth
+                    # citation brackets, and raw flashcard/quiz lines the UI
+                    # renders separately.
+                    _chunk = _fw_filter.feed(_svg_filter.feed(token))
+                    _chunk = _cite_filter.feed(_chunk)
+                    if _polish_filter is not None:
+                        _chunk = _polish_filter.feed(_chunk)
+                    if _chunk:
+                        full_response += _chunk
+                        yield _sse({"type": "text", "content": _chunk})
+                    # Diagram refinement runs in parallel with this stream —
+                    # surface the upgraded spec the moment it lands (between
+                    # chunks), as a second diagram frame the frontend swaps
+                    # in place. Zero added latency for the text itself.
+                    if (
+                        refine_task is not None
+                        and not _diag_refined
+                        and refine_task.done()
+                    ):
+                        _diag_refined = True
+                        refined = refine_task.result()
+                        if _diagram_refined_ok(refined, _instant_spec):
+                            _diag_emitted = True
+                            yield _sse({"type": "diagram", "content": refined})
+                # Release anything the filters were still holding (a diagram
+                # fence that never got its closing ```, trailing backticks, or
+                # a half-written citation token).
+                _tail = _svg_filter.flush()
+                _tail = _fw_filter.feed(_tail) + _fw_filter.flush()
+                _tail = _cite_filter.feed(_tail) + _cite_filter.flush()
+                if _polish_filter is not None:
+                    _tail = _polish_filter.feed(_tail) + _polish_filter.flush()
+                if _tail:
+                    full_response += _tail
+                    yield _sse({"type": "text", "content": _tail})
+                # Last chance: refine still running when the answer finished —
+                # give it a short, bounded grace (refine has its own timeout).
+                if refine_task is not None and not _diag_refined:
+                    refined = None
+                    try:
+                        _diag_refined = True
+                        refined = await asyncio.wait_for(
+                            asyncio.shield(refine_task), timeout=20.0
+                        )
+                    except Exception:
+                        pass
+                    if _diagram_refined_ok(refined, _instant_spec):
+                        _diag_emitted = True
+                        yield _sse({"type": "diagram", "content": refined})
+                # If we only showed a skeleton (or nothing), ground the visual
+                # in the answer we just generated instead of leaving a blank
+                # card. This is the safety net for slow/unavailable models.
+                if _instant_spec is not None and not _diag_emitted:
+                    try:
+                        fallback = diag_svc.from_text(
+                            full_response or raw_response,
+                            _diag_prompt or message,
+                            _diag_hint,
+                        )
+                        if (
+                            fallback
+                            and fallback.get("spec")
+                            and not fallback["spec"].get("pending")
+                            and fallback["spec"].get("nodes")
+                        ):
+                            _diag_emitted = True
+                            yield _sse({"type": "diagram", "content": fallback})
+                        else:
+                            yield _sse(
+                                {
+                                    "type": "diagram",
+                                    "content": {
+                                        "type": "napkin",
+                                        "error": (
+                                            "I couldn't turn that into a clean visual. "
+                                            "Try asking again with a little more detail."
+                                        ),
+                                        "prompt": _diag_prompt or prompt,
+                                        "spec": fallback.get("spec")
+                                        if fallback
+                                        else {},
+                                    },
+                                }
+                            )
+                    except Exception as e:
+                        logger.info("Diagram text fallback failed: %s", e)
+                # Background verification/suggestions/title must use the model
+                # that actually answered, not a failed primary.
+                reasoning_model = model_name
                 yield _sse(
                     {
                         "type": "progress",
@@ -1177,7 +2367,11 @@ async def orchestrate(
                 break  # success
             except Exception as e:
                 if attempt == 0:
-                    # First model failed — try fallback
+                    # First model failed — free it before loading the fallback.
+                    try:
+                        await ollama.unload_model(model_name)
+                    except Exception:
+                        pass
                     yield _sse(
                         {
                             "type": "status",
@@ -1185,35 +2379,106 @@ async def orchestrate(
                         }
                     )
                     continue
-                # Both failed
+                # Both failed — tailor the message to where the model runs.
+                try:
+                    from services.ai_providers import resolve_provider as _rp
+
+                    is_cloud = _rp(reasoning_model)[0] != "ollama"
+                except Exception:
+                    is_cloud = False
+                if is_cloud:
+                    err_s = str(e)
+                    if (
+                        "CERTIFICATE_VERIFY_FAILED" in err_s
+                        or "certificate verify" in err_s
+                    ):
+                        error_text = (
+                            "This Wi-Fi is blocking cloud AI (the network"
+                            " re-signs HTTPS with its own filter, or blocks"
+                            " AI sites outright).\n\n"
+                            "Your local model has taken over and answers"
+                            " normally. Cloud (free Gemma) comes back"
+                            " automatically next time this Mac is on a"
+                            " network that allows it. Your chats are safe."
+                        )
+                    else:
+                        error_text = (
+                            "The cloud model didn't answer just now — free cloud"
+                            " pools get busy and occasionally refuse.\n\n"
+                            "Try sending again in a minute — ARIA retries"
+                            " automatically a few times. If it keeps failing,"
+                            " switch Main Model to your local model in Admin →"
+                            " AI Models. Your chats are safe."
+                        )
+                else:
+                    error_text = (
+                        "ARIA's AI engine isn't responding.\n\n"
+                        "Click the status dot in the top bar to retry, or run:\n"
+                        f"  ollama pull {reasoning_model}\n\n"
+                        "then restart ARIA. Your chats are safe."
+                    )
                 try:
                     from services.telemetry_service import record_crash
 
                     record_crash("ollama", e)
                 except Exception:
                     pass
-                yield _sse(
-                    {
-                        "type": "error",
-                        "content": (
-                            "ARIA's AI engine isn't responding.\n\n"
-                            "Click the status dot in the top bar to retry, or run:\n"
-                            f"  ollama pull {reasoning_model}\n\n"
-                            "then restart ARIA. Your chats are safe."
-                        ),
-                    }
-                )
+                yield _sse({"type": "error", "content": error_text})
                 yield _sse({"type": "done"})
                 return
 
+    # The model answered only with a raw card/quiz block (now hidden). Don't
+    # leave an empty assistant bubble above the widget.
+    if not full_response.strip() and polish_modes & {
+        "flashcard",
+        "quiz",
+        "exam_mode",
+        "exam_sim",
+    }:
+        _fallback_text = (
+            "Here are your flashcards — work through them below."
+            if "flashcard" in polish_modes
+            else "Here's your quiz — answer the questions below."
+        )
+        full_response = _fallback_text
+        yield _sse({"type": "text", "content": _fallback_text})
+
+    # Grounding is prompt-enforced, but a small local model can still answer
+    # confidently after a search returned nothing. Make the abstention
+    # explicit instead of letting a memory-only guess look verified.
+    if (
+        needs_search
+        and not search_results
+        and not browser_ctx
+        and full_response.strip()
+        and not _ABSTAIN_RE.search(full_response)
+    ):
+        notice = "\n\nI couldn't verify this from the available sources."
+        full_response += notice
+        yield _sse({"type": "text", "content": notice})
+
     # ── Step 5b: Parse citations from response ─────────────────────────────
-    _, parsed_citations = citation_svc.parse_citations(full_response)
-    source_list = citation_svc.get_source_list()
+    _, parsed_citations = citation.parse_citations(full_response)
+    source_list = citation.get_source_list()
     if source_list:
         yield _sse({"type": "sources", "content": source_list})
     if parsed_citations:
         yield _sse(
             {"type": "citations", "content": [c.to_dict() for c in parsed_citations]}
+        )
+    try:
+        unsupported_quotes = citation.verify_quotes(full_response)
+    except Exception:
+        unsupported_quotes = []
+    if unsupported_quotes:
+        yield _sse(
+            {
+                "type": "verification",
+                "content": {
+                    "verified": False,
+                    "notes": f"{len(unsupported_quotes)} quoted passage(s) were not found in the sources",
+                },
+            }
         )
 
     yield _sse(
@@ -1227,17 +2492,23 @@ async def orchestrate(
     )
     # ── Step 6: Structured extras + reliability checks (run in parallel) ──────
     extras_task = asyncio.create_task(
-        _generate_extras(intents, message, full_response, reasoning_model, config)
+        _generate_extras(
+            intents,
+            message,
+            raw_response or full_response,
+            reasoning_model,
+            config,
+        )
     )
     verify_task = None
     if needs_cross_check and cross_check and len(full_response) > 100:
         verify_task = asyncio.create_task(
-            _verify_answer(message, full_response, cross_check)
+            _verify_answer(message, full_response, cross_check, reasoning_model)
         )
     suggest_task = None
     if len(full_response) > 150 and "translate" not in intents:
         suggest_task = asyncio.create_task(
-            _generate_suggestions(message, full_response)
+            _generate_suggestions(message, full_response, reasoning_model)
         )
     # Phase 1 free wins: code exec for math + self-check critic (same gemma4, no RAM cost)
     math_verify_task = None
@@ -1333,7 +2604,7 @@ async def orchestrate(
     ):
         yield _sse({"type": "tool", "tool": "cross_check", "content": cross_check[:4]})
 
-    # ── Step 6c: Image generation (Pollinations.ai — FLUX/Sana diffusion, same as top models) ──
+    # ── Step 6c: Image generation (background job; never blocks the stream) ──
     if "image_gen" in intents and config.get("image_gen_enabled", True):
         yield _sse(
             {
@@ -1341,31 +2612,39 @@ async def orchestrate(
                 "step": "image",
                 "status": "running",
                 "pct": 92,
-                "label": "Generating image with FLUX diffusion",
+                "label": "Preparing image",
             }
         )
         try:
-            from services.imagegen_service import ImageGenService
+            from services.image_jobs import image_alt, image_jobs
+            from services.imagegen_service import shape_request
 
-            img_svc = ImageGenService()
             poll_model = config.get("pollinations_model", "flux")
-            # Clean prompt: strip leading verbs like "draw/generate an image of"
-            clean = re.sub(
-                r"^\s*(please\s+)?(draw|generate|create|paint|make|sketch|illustrate)\s+(an?\s+)?(image|picture|illustration|diagram|poster|drawing|artwork)?\s*(of|showing|about)?\s*",
-                "",
-                message,
-                flags=_re.IGNORECASE,
-            ).strip()
-            # Fallback to full message if cleaning empties it
-            prompt = clean if len(clean) >= 3 else message.strip()
-            # Limit prompt length for URL safety
-            prompt = prompt[:400]
-            result = await img_svc.generate(
-                prompt, model=poll_model, width=512, height=512
+            # Deterministic prompt shaping — photo vs illustration, aspect,
+            # quality tail (the 4B model's raw sentence is rarely a good
+            # diffusion prompt on its own).
+            prompt, img_w, img_h = shape_request(message)
+            prompt = prompt[:600]
+            alt = image_alt(message)
+            job = await image_jobs.submit(
+                prompt,
+                width=img_w,
+                height=img_h,
+                model=poll_model,
+                alt=alt,
             )
-            img_url = result.get("image") if isinstance(result, dict) else None
-            if img_url:
-                yield _sse({"type": "image", "content": img_url})
+            if job.get("image"):
+                # Cache hit: the image is already ready, so keep the old
+                # immediate path for a snappy repeat prompt.
+                yield _sse(
+                    {
+                        "type": "image",
+                        "content": job["image"],
+                        "alt": job.get("alt") or alt,
+                        "source": job.get("source"),
+                        "job_id": job["id"],
+                    }
+                )
                 yield _sse(
                     {
                         "type": "progress",
@@ -1375,30 +2654,35 @@ async def orchestrate(
                         "label": "Image ready",
                     }
                 )
-                # Also add to tools so it shows in history
-                yield _sse(
-                    {
-                        "type": "tool",
-                        "tool": "image_gen",
-                        "content": {"prompt": prompt, "model": poll_model},
-                    }
-                )
             else:
-                err = (
-                    result.get("error", "Image generation failed")
-                    if isinstance(result, dict)
-                    else "Image generation failed"
-                )
+                # Hand the job to the client and let the chat stream finish.
+                # The frontend polls the job endpoint and inserts the image
+                # when it is ready, so a 60s diffusion call never holds the
+                # SSE connection open.
+                yield _sse({"type": "image_job", "content": job})
                 yield _sse(
                     {
                         "type": "progress",
                         "step": "image",
-                        "status": "error",
-                        "pct": 95,
-                        "label": err[:80],
+                        "status": "running",
+                        "pct": 93,
+                        "label": "Generating image in the background",
+                        "job_id": job["id"],
                     }
                 )
-                # Still let the LLM text explain — don't fail the whole chat
+            yield _sse(
+                {
+                    "type": "tool",
+                    "tool": "image_gen",
+                    "content": {
+                        "prompt": prompt,
+                        "model": poll_model,
+                        "job_id": job["id"],
+                        "status": job["status"],
+                        "alt": job.get("alt") or alt,
+                    },
+                }
+            )
         except Exception as e:
             logger.warning("Image generation failed: %s", e)
             yield _sse(
@@ -1411,102 +2695,19 @@ async def orchestrate(
                 }
             )
 
-    # ── Step 6d: Diagram generation (Napkin-style — LLM → spec JSON, frontend renders) ──
-    # "Explain THIS diagram" + attached image = explain the existing visual,
-    # don't invent a new one (unless they ask for another/new one too).
-    _refers_to_attached = (
-        has_image
-        and re.search(
-            r"\b(this|that|the)\s+(diagram|image|photo|picture|figure|chart)\b",
-            message,
-            _re.IGNORECASE,
-        )
-        and not re.search(
-            r"\b(draw|generate|create|make)\b.{0,20}\b(another|new|second|also|own)\b",
-            message,
-            _re.IGNORECASE,
-        )
-    )
-    if "diagram" in intents and not _refers_to_attached:
-        yield _sse(
-            {
-                "type": "progress",
-                "step": "diagram",
-                "status": "running",
-                "pct": 92,
-                "label": "Designing visual",
-            }
-        )
-        try:
-            from services.diagram_service import DiagramService, detect_visual_type
-
-            diag_svc = DiagramService()
-            clean = re.sub(
-                r"^\s*(please\s+)?(draw|generate|create|make|sketch|show|give)\s+(me\s+)?(an?\s+)?(diagram|flowchart|chart|graph|map|figure|illustration|picture)?\s*(of|for|showing|that shows|about)?\s*",
-                "",
-                message,
-                flags=_re.IGNORECASE,
-            ).strip()
-            prompt = (clean if len(clean) >= 3 else message.strip())[:400]
-            visual_hint = detect_visual_type(message)
-            result = await diag_svc.generate(prompt, visual_type=visual_hint)
-            if (
-                isinstance(result, dict)
-                and result.get("type") == "napkin"
-                and "spec" in result
-            ):
-                yield _sse({"type": "diagram", "content": result})
-                yield _sse(
-                    {
-                        "type": "progress",
-                        "step": "diagram",
-                        "status": "done",
-                        "pct": 96,
-                        "label": "Visual ready — edit it inline",
-                    }
-                )
-                yield _sse(
-                    {
-                        "type": "tool",
-                        "tool": "diagram",
-                        "content": {
-                            "prompt": prompt,
-                            "kind": result["spec"].get("visual_type"),
-                        },
-                    }
-                )
-            else:
-                err = (
-                    result.get("error", "Diagram failed")
-                    if isinstance(result, dict)
-                    else "Diagram failed"
-                )
-                yield _sse(
-                    {
-                        "type": "progress",
-                        "step": "diagram",
-                        "status": "error",
-                        "pct": 95,
-                        "label": err[:80],
-                    }
-                )
-                # LLM text below still explains — chat never fails on diagram alone
-        except Exception as e:
-            logger.warning("Diagram generation failed: %s", e)
-            yield _sse(
-                {
-                    "type": "progress",
-                    "step": "diagram",
-                    "status": "error",
-                    "pct": 95,
-                    "label": f"Diagram error: {str(e)[:60]}",
-                }
-            )
-
     # ── Step 7: Persist memory (if enabled) — nomic-embed-text for retrieval ──
-    if config.get("memory_enabled") and memory_svc is not None and full_response:
+    # Temp chats (persist=False) vanish: no turn record, no facts, no title —
+    # the ghost/incognito contract is "this conversation never happened".
+    if (
+        persist
+        and config.get("memory_enabled")
+        and memory_svc is not None
+        and full_response
+    ):
         try:
-            await memory_svc.save(conversation_id, message, full_response)
+            await memory_svc.save(
+                conversation_id, message, full_response, model=reasoning_model
+            )
             # Adaptive title — emit immediately so sidebar updates live (Gemini-style)
             try:
                 title = await memory_svc.get_title(conversation_id)
@@ -1535,7 +2736,9 @@ async def orchestrate(
                             try:
                                 new_title = await _aio.wait_for(
                                     memory_svc.regenerate_title(
-                                        conversation_id, use_llm=True
+                                        conversation_id,
+                                        use_llm=True,
+                                        model=reasoning_model,
                                     ),
                                     timeout=4,
                                 )
@@ -1616,6 +2819,115 @@ def _persona_name(config: dict) -> str:
     return config.get("student_name", "Student")
 
 
+def _verified_math_notes(text: str) -> str:
+    """Compute exact one-variable solutions from OCR text before generation.
+
+    Dense worksheets are exactly where a local model can transcribe correctly
+    and still make a sign error. Sympy is cheap; injecting the verified values
+    keeps the final explanation anchored to the right answer.
+    """
+    if not text:
+        return ""
+    try:
+        from services.study_service import _solve_equation_value
+    except Exception:
+        return ""
+
+    notes: list[str] = []
+    seen: set[tuple[str, float]] = set()
+    for match in re.finditer(r"(?m)^[^\n=]{0,110}=[^\n]{1,70}$", text):
+        equation = match.group(0).strip(" -*•\t")
+        equation = re.sub(r"^[Qq]?\d+[\).,:;\-\s]+", "", equation)
+        equation = re.sub(
+            r"^(?:solve(?:\s+for\s+[a-z])?|find(?:\s+the\s+value\s+of)?"
+            r"(?:\s+[a-z])?|equation)\s*[:\-]\s*",
+            "",
+            equation,
+            flags=re.IGNORECASE,
+        )
+        if not re.search(r"[a-zA-Z]", equation) or not re.search(r"\d", equation):
+            continue
+        value = _solve_equation_value(equation)
+        if value is None:
+            continue
+        key = (equation, value)
+        if key in seen:
+            continue
+        seen.add(key)
+        var_match = re.search(r"\b([a-zA-Z])\b", equation)
+        var = var_match.group(1) if var_match else "x"
+        shown = str(int(value)) if abs(value - round(value)) < 1e-9 else f"{value:g}"
+        notes.append(f"- {equation.strip()} → {var} = {shown}")
+    if not notes:
+        return ""
+    return (
+        "VERIFIED MATH VALUES (computed locally with sympy — use these exact "
+        "values and make the working agree with them):\n" + "\n".join(notes[:8])
+    )
+
+
+def _build_deep_system_prompt(
+    name: str,
+    age,
+    disp_grade: str,
+    curriculum_system: str,
+    teach_lang_name: str,
+    search_results,
+    vision_text,
+    doc_text,
+    memory_context,
+    kb_context,
+    browser_ctx,
+    cross_check,
+) -> str:
+    """Short, high-signal prompt for Deep thinking mode.
+
+    The normal tutor prompt is deliberately rich (mastery loop, diagrams,
+    skills, citations). On a 16 GB M4 the 9B follows the short prompt much
+    more reliably and does not spend its budget on self-correction or
+    alternative methods. Hard mode therefore gets the essentials only.
+    """
+    parts = [
+        f"You are ARIA, a concise expert tutor for {name} ({disp_grade}, age {age}).",
+        f"Follow the {curriculum_system} level. Never mention year levels, stages, syllabus codes or curriculum codes in the answer.",
+        f"Reply in the language the student writes in; their classes are in {teach_lang_name}.",
+        "",
+        "SOLVE THE ACTUAL QUESTION. Give one clean, accurate answer with only the steps needed to understand it.",
+        "- For maths: define any variable, write the equation, solve it, and verify the key step once. Final answer clearly labelled.",
+        "- For other subjects: answer directly, then give the brief reason/evidence.",
+        "- Use Markdown and LaTeX ($...$ inline, $$...$$ display) for maths.",
+        "- Do NOT include self-corrections, second guesses, guess-and-check, alternative methods, comparison tables, or phrases like 'Wait', 'Actually', 'Let me re-evaluate'.",
+        "- Do NOT add a mastery quiz, 'What next?', study tips, or questions to the student unless they asked for them.",
+        "- Do NOT draw an SVG or mermaid diagram unless the student explicitly asks for a diagram.",
+        "- Keep it under about 350 words unless the question genuinely has multiple parts.",
+        "- If web/KB excerpts are supplied, ground claims in them and cite [1], [2] only when used. Never invent sources.",
+        "",
+    ]
+    if vision_text:
+        parts.append("IMAGE TEXT / OCR:\n" + str(vision_text)[:5000] + "\n")
+    if doc_text:
+        parts.append("DOCUMENT EXCERPT:\n" + str(doc_text)[:4000] + "\n")
+    if search_results:
+        lines = []
+        for i, r in enumerate(search_results[:8], 1):
+            title = r.get("title") or r.get("name") or ""
+            snippet = r.get("snippet") or r.get("content") or r.get("text") or ""
+            date = r.get("published") or r.get("date") or ""
+            stamp = f" ({date})" if date else ""
+            lines.append(f"[{i}] {title}{stamp}: {str(snippet)[:500]}")
+        if lines:
+            parts.append("WEB RESULTS:\n" + "\n".join(lines) + "\n")
+    if kb_context:
+        parts.append("KNOWLEDGE BASE:\n" + str(kb_context)[:3000] + "\n")
+    if memory_context:
+        parts.append("STUDENT MEMORY:\n" + str(memory_context)[:1500] + "\n")
+    if browser_ctx:
+        parts.append("BROWSER CONTEXT:\n" + str(browser_ctx)[:3000] + "\n")
+    if cross_check:
+        parts.append("CROSS-CHECK:\n" + str(cross_check)[:1500] + "\n")
+    return "\n".join(parts)
+
+
 def _build_system_prompt(
     intents,
     search_results,
@@ -1626,6 +2938,9 @@ def _build_system_prompt(
     config,
     cross_check=None,
     kb_context=None,
+    browser_ctx=None,
+    direct_answer=False,
+    mode: str = "normal",
 ) -> str:
     name = _persona_name(config)
     age = config.get("student_age", 13)
@@ -1660,6 +2975,22 @@ def _build_system_prompt(
     stage_note = f" ({band_name})" if band_name else ""
     country = profile.get("country", "au")
 
+    if mode == "think":
+        return _build_deep_system_prompt(
+            name=name,
+            age=age,
+            disp_grade=disp_grade,
+            curriculum_system=curriculum_system,
+            teach_lang_name=teach_lang_name,
+            search_results=search_results,
+            vision_text=vision_text,
+            doc_text=doc_text,
+            memory_context=memory_context,
+            kb_context=kb_context,
+            browser_ctx=browser_ctx,
+            cross_check=cross_check,
+        )
+
     parts = [
         f"You are ARIA — warm, brilliant tutor for {name} ({disp_grade}, age {age}), as strong as GPT-6 Astra + Opus 5 Fable but kinder and more patient.",
         "You are top 0.1% in every school subject, you reason like Astra and teach like Fable: you make hard ideas feel easy, you notice effort, you keep the student motivated.",
@@ -1673,6 +3004,7 @@ def _build_system_prompt(
         "- Always consider multiple approaches and pick the best one for this student; offer the second method as 'another way'.",
         "- Use the strongest evidence: web results and knowledge base above beat your own memory; cite [1] when you use them.",
         "- If a problem is hard, break it into sub-problems and solve each with a quick check-in.",
+        "- You can open a real browser for the student (when Computer Access is allowed); the student completes any sign-in, CAPTCHA or verification themselves. Never say you cannot use a browser.",
         "PRINCIPLES — Mastery + Encouragement:",
         "1) Never just give the answer. First diagnose what the student knows, then scaffold with one hint at a time.",
         "2) For any question, give: a) intuitive explanation + analogy, b) 1 worked example with every step, c) common misconception warning, d) 1 check question for the student to try.",
@@ -1690,20 +3022,7 @@ def _build_system_prompt(
         "Never output raw LaTeX commands like \\mathbf or \\underbrace without wrapping them in $ or $$ delimiters.",
         "Plain text examples like '3.14159' should stay as plain text — no LaTeX needed for simple numbers.",
         "",
-        "DIAGRAM GENERATION (PREMIUM — make explanations visual and interactive):",
-        f"When explaining anything spatial or structural (angles, parallel lines, triangles, water cycle, cell, solar system, geometry, maps, processes), ALWAYS include a clear visual diagram. This is mandatory for {disp_grade} clarity.",
-        "FORMAT PREFERENCE (in order):",
-        '1. ```svg — PREMIUM VECTOR: Use for precise geometry. Template: <svg width="520" height="320" viewBox="0 0 520 320" xmlns="http://www.w3.org/2000/svg" style="background:#fafafa;border-radius:16px;"><rect width="100%" height="100%" fill="#fafafa" rx="16"/><g font-family="Inter,Google Sans,sans-serif">... content ...</g></svg> Use clean design: #fafafa background, #1e1f20 soft grid (opacity 0.06, 20px), #2d2e30 border, rounded 16px, drop-shadow. Lines: #1e1f20 2.5px, highlight rays: #7c6af7 3px + #f59e0b 3px, arcs: #7c6af7 1.8px dashed, labels: 13px #1e1f20 bold, degree badges: white text on #7c6af7 pill (rx 8). Right angles: small ☐ 10px #f59e0b. Vertex dot: #7c6af7 6px. Add title at top: 14px #5f6368 uppercase tracking-widest.',
-        "2. ```mermaid — for cycles/flows/mindmaps. Use: graph TD, flowchart, sequence. Theme will be auto-styled dark (ARIA). Keep nodes short, 3-8 nodes max.",
-        "QUALITY BAR (must pass):",
-        "- Every ray/line labeled (R1, R2, R3 or A, B, C), every angle has arc + degree pill",
-        "- White/very light background for print, not black — ensures Download looks like a textbook figure",
-        "- Use <text> with font-family Inter, not default serif; center labels; add <title> for accessibility",
-        "- For angles around a point (360°): draw full circle with 4 arcs, each sector different pastel fill (opacity 0.08) — #7c6af7, #f59e0b, #10b981, #ec4899",
-        "- For parallel lines: show two horizontals with >> arrows, transversal diagonal, label corresponding/alternate/co-interior with color dots",
-        '- Interactive hint: add <g class="hover" data-tooltip> if helpful, but keep static fallback',
-        'EXAMPLE SVG for 60°+45° inside 60° (R1-R3=15°): <svg width="520" height="280" viewBox="0 0 520 280" xmlns="http://www.w3.org/2000/svg" style="background:#fafafa;border-radius:16px"><rect width="100%" height="100%" fill="#fafafa" rx="16"/><g stroke="#e8eaed" stroke-width="1" opacity="0.6"><line x1="0" y1="40" x2="520" y2="40"/><line x1="0" y1="80" x2="520" y2="80"/></g><g transform="translate(260,180)"><circle r="3" fill="#7c6af7"/><path d="M 100 0 A 100 100 0 0 0 50 -86.6" fill="none" stroke="#7c6af7" stroke-width="2.5"/><text x="70" y="-35" font-size="13" font-weight="700" fill="#7c6af7">60°</text><path d="M 80 0 A 80 80 0 0 0 56.5 -56.5" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="6 4"/><text x="45" y="-15" font-size="11" fill="#f59e0b">15°</text></g><text x="260" y="30" text-anchor="middle" font-size="11" letter-spacing="0.1em" fill="#5f6368">ANGLES FROM ONE VERTEX</text></svg>',
-        "If SVG fails, fallback to box-drawing ┌─┐│└ / \\ → but SVG is strongly preferred and will render with zoom/download controls.",
+        "DIAGRAMS: when a diagram is requested, a validated diagram specialist draws it and it renders separately after your text. Never output SVG, mermaid, HTML or box-drawing yourself — describe the figure in one short sentence instead.",
         "",
     ]
 
@@ -1759,10 +3078,18 @@ def _build_system_prompt(
         pass  # Graceful fallback if curriculum service unavailable
 
     if memory_context:
+        memory_rule = (
+            "Use this to personalise your response and build on prior knowledge."
+        )
+        if search_results or browser_ctx:
+            memory_rule += (
+                " Memory is NOT a verified source: if it conflicts with the LIVE "
+                "WEB RESEARCH notes, the research notes win."
+            )
         parts += [
             "━━ MEMORY (from past conversations) ━━",
             memory_context,
-            "Use this to personalise your response and build on prior knowledge.",
+            memory_rule,
             "",
         ]
 
@@ -1795,15 +3122,54 @@ def _build_system_prompt(
             "",
         ]
 
-    if search_results:
-        wrapped_results = "\n".join(
-            wrap_untrusted("web-search", f"{r['title']}: {r['snippet']}", limit=2000)
-            for r in (search_results or [])[:5]
-        )
+    if browser_ctx:
         parts += [
-            "━━ LIVE WEB SEARCH RESULTS ━━",
-            wrapped_results,
-            "Use this current information in your answer. Mention the source.",
+            "━━ LIVE BROWSER PAGE (read from the student's real Chrome) ━━",
+            wrap_untrusted("browser-page", browser_ctx, limit=6000),
+            "You opened this page in a real Chrome window on the student's Mac.",
+            "The student signs in and clears verification themselves — never ask for or repeat a password.",
+            "Answer from this page. If it only shows a login form, say so and ask the student to finish it in the ARIA Chrome window, then say done. Never claim you cannot use a browser.",
+            "",
+        ]
+
+    if search_results:
+        lines = []
+        for i, r in enumerate((search_results or [])[:8], 1):
+            url = r.get("url", "")
+            host = re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0] if url else ""
+            source = r.get("source") or host or "web"
+            published = (r.get("published") or r.get("date") or "").strip()
+            stamp = f" · {published}" if published else ""
+            lines.append(f"[{i}] {r.get('title', '')} — {source}{stamp}")
+            snippet = (r.get("snippet") or "").strip()
+            if snippet:
+                lines.append(f"    {snippet}")
+            content = (r.get("content") or "").strip()
+            if content:
+                lines.append(f"    EXTRACT: {content[:1200]}")
+        today = datetime.now(UTC).strftime("%d %b %Y")
+        parts += [
+            "━━ LIVE WEB RESEARCH (multiple sources) ━━",
+            f"Today is {today}. If the question asks for latest/current/recent information, prefer the newest dated source and state its date.",
+            wrap_untrusted("web-research", "\n".join(lines), limit=9000),
+            "GROUNDING RULES (follow strictly):",
+            "- Answer only from the research notes above. Do not add facts from your own memory.",
+            "- Cite sources as [1], [2] right after the claim they support.",
+            "- If sources disagree, say which source says what.",
+            "- If the notes do not answer the question, say you couldn't verify it.",
+            "- Stay on the exact subject asked. Never switch to a different country, person or topic.",
+            "- For a fact about a named thing (person, school, mountain, place), use only a source whose title names that thing. A page about a different thing that merely mentions the name is not a source for the fact.",
+            "- Never invent citation IDs, hex codes or URLs. Only cite [1]-[8] from the list above.",
+            "",
+        ]
+    elif search_results is not None:
+        parts += [
+            "━━ WEB RESEARCH: NO USABLE SOURCES ━━",
+            (
+                "The web search returned no usable results. Do not invent an answer or "
+                "present memory as verified fact. Say you couldn't verify this and offer "
+                "a better search, or ask the student to open the site in the browser."
+            ),
             "",
         ]
 
@@ -1819,6 +3185,13 @@ def _build_system_prompt(
             "Summarise and answer questions using this video content.",
             "",
         ]
+
+    # An explicit image request (image_gen only survives that) is the single
+    # deliverable. Emitting widget contracts too ("FLASHCARD MODE: output
+    # exactly 8 cards") made the local model answer "I can't generate images"
+    # or "which would you prefer?" while the image job ran anyway. The intents
+    # stay intact — only these conflicting text-mode blocks are skipped.
+    _image_primary = "image_gen" in intents
 
     # Intent-specific instructions
     if "worksheet_solver" in intents:
@@ -1854,7 +3227,7 @@ def _build_system_prompt(
             "Use clear headings. Note page numbers for key sections.",
             "",
         ]
-    if "quiz" in intents or "exam_mode" in intents:
+    if not _image_primary and ("quiz" in intents or "exam_mode" in intents):
         parts += [
             "QUIZ MODE: Generate exactly 5 multiple-choice questions.",
             "Format each as:",
@@ -1864,13 +3237,19 @@ def _build_system_prompt(
             "Explanation: [one sentence]",
             "",
         ]
-    if "flashcard" in intents:
+    if "flashcard" in intents and not _image_primary:
         parts += [
-            "FLASHCARD MODE: After your explanation generate 8 flashcards.",
-            "Format each as: FRONT: [term or question] | BACK: [definition or answer]",
+            "FLASHCARD MODE:",
+            "First give a short, clear explanation (3-5 sentences) in plain prose.",
+            "Then output exactly 8 flashcards, one per line, in this exact format:",
+            "FLASHCARD: <front> ||| <back>",
+            "Fronts are clear questions or key terms. Backs are complete, correct sentences.",
+            "Do not use FRONT:/BACK: labels, numbered lists, tables or code fences.",
+            "The app removes this block from the chat and renders the cards separately.",
+            "Do not add anything after the last flashcard — no 'Next' line, no summary, no study tips.",
             "",
         ]
-    if "notes" in intents:
+    if "notes" in intents and not _image_primary:
         parts += [
             "NOTES MODE: Write structured study notes with clear headings,",
             "key terms highlighted, examples, and a summary section.",
@@ -1946,7 +3325,7 @@ def _build_system_prompt(
             "Be encouraging and specific. If a model answer was provided, compare to it.",
             "",
         ]
-    if "exam_sim" in intents:
+    if "exam_sim" in intents and not _image_primary:
         parts += [
             "EXAM SIMULATION MODE: Generate a timed exam simulation.",
             "Create 10 multiple-choice questions (A-D) with increasing difficulty.",
@@ -1986,22 +3365,14 @@ def _build_system_prompt(
             "Offer to add more or mark as done.",
             "",
         ]
-    if "image_gen" in intents:
-        parts += [
-            "IMAGE GENERATION MODE: The student wants you to generate an image.",
-            "You are also generating a real AI image via FLUX diffusion (Pollinations.ai) — same latent diffusion as top models.",
-            "The image will be rendered separately in the chat after your text, so DO NOT claim you cannot generate images.",
-            "Instead: briefly describe what the image will show (1-2 sentences), then give a short educational explanation of the topic.",
-            "Keep it kid-friendly, colourful, and accurate. If the image is a diagram (e.g. solar system), label the parts in your text too.",
-            "",
-        ]
     if "diagram" in intents:
         parts += [
             "DIAGRAM MODE: The student wants a precise vector diagram (not a photo).",
             "A fine-tuned diagram specialist is drawing it now — validated SVG or mermaid, rendered separately after your text.",
-            "DO NOT claim you cannot draw. Do NOT output your own ```svg block — the specialist's diagram is the visual.",
+            "DO NOT claim you cannot draw. Do NOT output your own SVG or mermaid block — the specialist's diagram is the visual.",
+            "Reply in plain prose only. Do NOT output JSON, a diagram spec, or code fences — the visual is already rendered separately.",
             "Instead: name the answer first (1 sentence), then give a short tutor explanation: labels, working, one misconception warning.",
-            "End with: **Try this:** [1 tiny practice question].",
+            "If another format is also active (flashcards, quiz), deliver that too after the explanation — never ask the student to choose between them.",
             "",
         ]
     if "translate" in intents:
@@ -2049,16 +3420,40 @@ def _build_system_prompt(
             "",
         ]
 
+    if "image_gen" in intents:
+        # Highest-weight contract: small local models weight the LAST
+        # instruction most. Combined asks ("make a flashcard image",
+        # "poster + quiz") used to make the model ask the student to choose
+        # between formats — or claim it cannot generate images at all — while
+        # an image job ran anyway. The image is already being generated, so
+        # this block must override every earlier mode block. Widget blocks
+        # (flashcards, quiz, notes) are suppressed whenever this block is
+        # present, so the caption below has exactly one job.
+        parts += [
+            "IMAGE GENERATION MODE (PRIMARY DELIVERABLE): The student asked you to generate an image.",
+            "A real image is ALREADY being created and will appear in the chat right after your text.",
+            "You are ARIA and the image engine is built into you: never say you are text-only, never say you cannot create or generate images, and never offer to draw an SVG or tell the student how to make the image themselves.",
+            "NEVER ask the student to choose between an image and another format — the image is definitely being made.",
+            "Do not narrate the generation process (no 'I am generating…', no engine, provider or model names). Just describe what the image shows in 1-2 sentences, plus one interesting detail.",
+            "Give a 1-2 sentence caption. Do NOT give drawing instructions or a how-to; the image is the deliverable.",
+            "Output prose only: no code blocks, no SVG, no mermaid, no HTML, no numbered steps, no materials list, no 'Next' line.",
+            "Keep it kid-friendly, colourful, and accurate.",
+            "",
+        ]
+
     if cross_check:
+        # Cross-check sources are registered after the main web results, so
+        # their numbers must continue that sequence rather than starting at 1.
+        cross_offset = len((search_results or [])[:8])
         parts += [
             "━━ INTERNET CROSS-CHECK (for accuracy) ━━",
             "The following web results were found to verify your answer:",
             *[
-                f"[{i + 1}] {r['title']}: {r['snippet'][:200]}"
+                f"[{cross_offset + i + 1}] {r['title']}: {r['snippet'][:200]}"
                 for i, r in enumerate(cross_check[:4])
             ],
             "**CITATIONS:** Support your key facts with the web results by adding the result number",
-            "in square brackets right after the fact, e.g. 'The Nile is 6,650 km long [1]'.",
+            f"in square brackets right after the fact, e.g. 'The Nile is 6,650 km long [{cross_offset + 1}]'.",
             "After your answer, add a short section:",
             "**Verify:** [Confirm or correct your answer using the web results above. If any facts differ, note the correction.]",
             "**Sources:** [List the web result numbers you cited, with their titles and URLs]",
@@ -2070,18 +3465,73 @@ def _build_system_prompt(
         "━━ ACCURACY RULES (Astra-level — always) ━━",
         "- Double-check every factual claim, date, formula and calculation. Think step-by-step internally, verify the final number before answering.",
         "- For maths: show every step, verify arithmetic, and present 2 methods when useful (like Fable).",
-        "- Use the LIVE WEB SEARCH RESULTS and KNOWLEDGE BASE excerpts above when present — prefer them over memory.",
+        "- Use the LIVE WEB RESEARCH and KNOWLEDGE BASE excerpts above when present — prefer them over memory.",
         "- Never hallucinate citations, page numbers or URLs — only cite what was actually provided.",
+        "- Ignore sources that use the question's words but answer a different question (colour swatches, albums, films, dictionary entries); use the source that actually explains it.",
         "- If unsure, say 'I think' and suggest verifying. If outside confidence, explain limit and offer safe next step.",
         "",
-        "━━ MASTERY LOOP (Fable/Opus 5 tutoring — never stop after one answer) ━━",
-        "You are a tutor, not a search engine. Every response must follow this loop:",
-        "1) Explain clearly (analogy + worked example + misconception warning).",
-        "2) Check: ask 1 Socratic question or give 1 tiny practice task (quiz Q, flashcard, 'try this' problem) and invite the student to try — don't give the answer.",
-        "3) If the student is wrong, diagnose the misconception, hint, and let them retry — only reveal after 2 hints.",
-        "4) Connect to next step: 1-2 sentence 'What next?' linked to their weak area or curriculum focus (e.g. a key skill from this year's syllabus).",
-        "Tone: warm, empathic (Fable), rigorous (Astra). Keep 'What next?' short, e.g. 'Next: 45+23 stickers — what do you get?'",
-        "Format: End every answer with: **Try this:** [1 question/task]",
+    ]
+    if "factual_lookup" in intents:
+        # "What is AAS for Newington" wants an answer, not a quiz. The tutoring
+        # loop made the model append "What next? Your answer is correct!" to a
+        # lookup it had just answered itself — confusing and off-format.
+        parts += [
+            "━━ FACTUAL LOOKUP MODE ━━",
+            "The student asked for a fact, not a lesson. Answer the exact question directly and concisely (2-4 sentences).",
+            "Use the LIVE WEB RESEARCH notes and cite [1], [2] right after the facts they support.",
+            "Do NOT append a quiz, a check question, 'Your answer is correct', or a 'What next?' line.",
+            "If the notes do not answer it, say you couldn't verify it — do not guess.",
+            "",
+        ]
+    elif set(intents) & {"flashcard", "quiz", "exam_mode", "exam_sim"}:
+        parts += [
+            "━━ STRUCTURED GENERATION MODE ━━",
+            "The flashcards/quiz are rendered as a separate interactive widget.",
+            "Give only a short intro or explanation in the chat (2-4 sentences).",
+            "Do not repeat the cards/questions in prose. Do not add a 'Next' line or study tips.",
+            "",
+        ]
+    elif mode == "think":
+        parts += [
+            "━━ DEEP THINKING SOLUTION MODE ━━",
+            "Give one clean, direct solution. Reason silently; do not narrate self-corrections, second guesses, guess-and-check, alternative methods, comparison tables, or phrases like 'Wait', 'Actually', or 'Let me re-evaluate'.",
+            "Show only the necessary steps (at most 6). Verify the key calculation once. Stop after the final answer and one short check.",
+            "Do NOT append a mastery quiz, check question, 'What next?', study tips, or a table of methods unless the student explicitly asked for them.",
+            "",
+        ]
+    elif direct_answer:
+        parts += [
+            "━━ DIRECT ANSWER MODE ━━",
+            "The student asked a direct question, not a full lesson. Answer that exact question first, accurately and naturally, in 2-5 short sentences or a compact set of steps.",
+            "For a 'why' or 'how' question, give the mechanism or reason and one concrete example when it helps. Stop once the question is answered — do not pad with unrelated facts, caveats or a story.",
+            "Do not force the mastery loop, a quiz, a check question, or a 'What next?' line. Add one brief follow-up only if it genuinely helps.",
+            "Use the web/KB notes above when relevant and cite them; otherwise use your own knowledge and say when you are unsure.",
+            "",
+        ]
+    else:
+        parts += [
+            "━━ MASTERY LOOP (Fable/Opus 5 tutoring — never stop after one answer) ━━",
+            "You are a tutor, not a search engine. Every response must follow this loop:",
+            "1) Explain clearly (analogy + worked example + misconception warning).",
+            "2) Check: ask 1 Socratic question or give 1 tiny practice task (quiz Q, flashcard, quick problem) — woven in naturally, never a labeled block.",
+            "3) If the student is wrong, diagnose the misconception, hint, and let them retry — only reveal after 2 hints.",
+            "4) Connect to next step: 1-2 sentence 'What next?' linked to their weak area or curriculum focus (e.g. a key skill from this year's syllabus).",
+            "Tone: warm, empathic (Fable), rigorous (Astra). Keep 'What next?' short, e.g. 'Next: 45+23 stickers — what do you get?'",
+            "Format: never append a literal 'Try this:' label — ask the check-in as a plain sentence (the UI already shows follow-up chips).",
+            "",
+        ]
+
+    # Final contract sits last so it wins over the mode blocks above. This is
+    # the difference between "local model dump" and a Claude-style answer:
+    # answer-first, clean Markdown, no filler, no raw machine labels.
+    parts += [
+        "━━ FINAL STYLE CONTRACT (highest priority) ━━",
+        "- Start with the answer itself. No 'Sure', 'Great question', 'Let's dive in', or repeating the student's prompt.",
+        "- Short paragraphs (2-4 sentences). Use ## headings only when the reply has 3+ distinct sections.",
+        "- Bold at most a few key terms. Bullets only for lists of 3+ items; no nested bullets.",
+        "- No self-praise, no fictional dialogue, no meta commentary about being an AI, your instructions, or your limits.",
+        "- End with at most one short next step, and only when it genuinely helps. Never write a 'Next:' label.",
+        "- Never print raw machine labels (FRONT:/BACK:, Q1:/A/B/C/D, FLASHCARD:, JSON, code fences) in normal prose — only inside a mode that explicitly asks for them.",
         "",
     ]
 
@@ -2393,6 +3843,364 @@ def _parse_methods(text: str) -> list[dict] | None:
         if content and len(content) > 10:
             methods.append({"method": mid, "content": content[:1200]})
     return methods[:3] if methods else None
+
+
+# ── Copied-example SVG guard ──────────────────────────────────────────────────
+# The diagram style guide used to ship a finished example SVG, and small local
+# models sometimes paste that example back verbatim (identical 60°/15° arcs and
+# "ANGLES FROM ONE VERTEX" title) instead of drawing the student's own question.
+# The example is no longer in the prompt, but old chat history can still carry
+# a copy — so drop any ```svg block that IS that example.
+_COPIED_SVG_MARKERS = (
+    "M 100 0 A 100 100 0 0 0 50 -86.6",
+    "ANGLES FROM ONE VERTEX",
+)
+_FENCE_HOLD_LIMIT = 8000  # never buffer a fence longer than this (safety valve)
+
+
+def _is_copied_example_svg(fence_body: str) -> bool:
+    """True when a ```svg fence is a verbatim copy of the old prompt example."""
+    if not (fence_body or "").strip().lower().startswith("svg"):
+        return False
+    low = fence_body.lower()
+    return all(marker.lower() in low for marker in _COPIED_SVG_MARKERS)
+
+
+class _FullwidthCitationFilter:
+    """Normalize CJK/fullwidth citation wrappers (``【[5]】`` → ``[5]``).
+
+    The local model occasionally wraps a real numeric citation in fullwidth
+    brackets. Only an opener-to-closer span of ≤16 characters is held, so
+    ordinary text still streams immediately.
+    """
+
+    _MAX_HOLD = 16
+
+    def __init__(self) -> None:
+        self._buf = ""
+
+    def feed(self, token: str) -> str:
+        self._buf += token
+        out: list[str] = []
+        while self._buf:
+            pos, opener = -1, ""
+            for candidate in ("【", "［"):
+                found = self._buf.find(candidate)
+                if found != -1 and (pos == -1 or found < pos):
+                    pos, opener = found, candidate
+            if pos == -1:
+                out.append(self._buf)
+                self._buf = ""
+                break
+            out.append(self._buf[:pos])
+            rest = self._buf[pos:]
+            closer = "】" if opener == "【" else "］"
+            close = rest.find(closer)
+            if close == -1:
+                if len(rest) > self._MAX_HOLD:
+                    # Not a short citation wrapper; release it unchanged.
+                    out.append(rest[0])
+                    self._buf = rest[1:]
+                    continue
+                self._buf = rest
+                break
+            inner = rest[1:close]
+            match = re.fullmatch(r"\s*\[?(\d{1,3})\]?\s*", inner)
+            if match:
+                out.append(f"[{match.group(1)}]")
+            else:
+                out.append(rest[: close + 1])
+            self._buf = rest[close + 1 :]
+        return "".join(out)
+
+    def flush(self) -> str:
+        buf, self._buf = self._buf, ""
+        return buf
+
+
+class _CitationIdFilter:
+    """Strip hallucinated hex/numeric citation IDs from the stream.
+
+    Real sources are cited ``[1]``, ``[2]``…; the local model sometimes invents
+    a hash-like ID or a source number that was never shown. Only a trailing
+    ``[<possible citation>`` is buffered, so normal prose, years like
+    ``[2024]`` and numeric citations stream through with at most a token of
+    delay.
+    """
+
+    def __init__(self, valid_indices: set[int] | None = None) -> None:
+        self._buf = ""
+        # None means "no source list registered": only hex IDs are stripped.
+        self._valid_indices = valid_indices
+
+    def feed(self, token: str) -> str:
+        self._buf += token
+        out: list[str] = []
+        while True:
+            idx = self._buf.find("[")
+            if idx == -1:
+                out.append(self._buf)
+                self._buf = ""
+                break
+            out.append(self._buf[:idx])
+            rest = self._buf[idx:]
+            match = re.match(r"\[[0-9a-fA-F]{6,}\]", rest)
+            if match:
+                if out and out[-1].endswith((" ", "\t")):
+                    out[-1] = out[-1].rstrip(" \t")
+                self._buf = rest[match.end() :]
+                continue
+            numeric = re.match(r"\[(\d{1,3})\]", rest)
+            if numeric:
+                index = int(numeric.group(1))
+                # [2024] is a year, not a citation; [99] when sources 1-8
+                # are registered is a hallucinated citation.
+                bogus = (
+                    self._valid_indices is not None
+                    and 0 < index <= 99
+                    and index not in self._valid_indices
+                )
+                if bogus:
+                    if out and out[-1].endswith((" ", "\t")):
+                        out[-1] = out[-1].rstrip(" \t")
+                else:
+                    out.append(numeric.group(0))
+                self._buf = rest[numeric.end() :]
+                continue
+            if re.fullmatch(r"\[[0-9a-fA-F]{0,60}", rest):
+                self._buf = rest
+                break
+            out.append("[")
+            self._buf = rest[1:]
+        return "".join(out)
+
+    def flush(self) -> str:
+        buf, self._buf = self._buf, ""
+        return buf
+
+
+class _SvgFenceFilter:
+    """Streaming filter that swallows copied-example ```svg blocks.
+
+    Prose passes through token-by-token (only a trailing 1-2 backticks are held
+    back in case they open the next fence). A fence is held only until its
+    closing ``` arrives — a diagram is a self-contained block anyway — then it is
+    forwarded, or swallowed if it is a verbatim copy of the prompt's example.
+    The closing marker may straddle two tokens, so the fence body is searched
+    only after folding the new token in.
+    """
+
+    def __init__(self) -> None:
+        self._raw = ""  # text not yet classified
+        self._fence: str | None = None  # fence body accumulating; None = outside
+        self._passthrough = False  # set only after the hold limit tripped
+
+    def feed(self, token: str) -> str:
+        self._raw += token
+        if self._passthrough:  # never buffer again — forward everything as-is
+            out = self._raw
+            self._raw = ""
+            return out
+        out: list[str] = []
+        while True:
+            if self._fence is None:
+                idx = self._raw.find("```")
+                if idx == -1:
+                    # Emit everything but a trailing run of 1-2 backticks —
+                    # it may be the start of the next fence.
+                    cut = len(self._raw)
+                    while cut > 0 and self._raw[cut - 1] == "`":
+                        cut -= 1
+                    out.append(self._raw[:cut])
+                    self._raw = self._raw[cut:]
+                    break
+                out.append(self._raw[:idx])
+                self._raw = self._raw[idx + 3 :]
+                self._fence = ""
+                continue
+            # Inside a fence: fold the token in first, THEN look for the
+            # closing marker — it may be split across the two.
+            self._fence += self._raw
+            self._raw = ""
+            idx = self._fence.find("```")
+            if idx == -1:
+                if len(self._fence) > _FENCE_HOLD_LIMIT:
+                    # Safety valve: an unclosed fence must never hold the rest
+                    # of the reply hostage — release it and stop buffering.
+                    out.append("```" + self._fence)
+                    self._fence = None
+                    self._passthrough = True
+                break
+            body, self._raw = self._fence[:idx], self._fence[idx + 3 :]
+            self._fence = None
+            if not _is_copied_example_svg(body):
+                out.append("```" + body + "```")
+        return "".join(out)
+
+    def flush(self) -> str:
+        """End of stream: release anything buffered, including an unclosed fence."""
+        out = ""
+        if self._fence is not None:
+            out = "```" + self._fence
+            self._fence = None
+        out += self._raw
+        self._raw = ""
+        return out
+
+
+class _TextPolishFilter:
+    """Line-buffered polish for the live answer stream.
+
+    Two jobs:
+      1. Hide raw structured blocks (``FRONT: … | BACK: …``, ``Q1:``/``A)``)
+         when the UI renders the same content as a flashcard/quiz widget.
+      2. Remove the local model's verbal tics — "Sure!", "Great question!",
+         "I hope this helps!", "Next: …" — and collapse repeated blank lines.
+
+    A whole line is held until its newline arrives; that is fine for Markdown
+    and matches the existing fence filter. Leading indentation is preserved so
+    code blocks the student *did* ask for stay valid.
+    """
+
+    _LEAD_FILLER = re.compile(
+        r"^(?:sure|certainly|of course|absolutely|no problem|great question|"
+        r"good question|let'?s dive in|let'?s get started)[!.,\s]*$",
+        re.IGNORECASE,
+    )
+    _LEAD_PREFIX = re.compile(
+        r"^(?:sure|certainly|of course|absolutely|no problem|great question|"
+        r"good question)[!.,]\s+",
+        re.IGNORECASE,
+    )
+    _TAIL_FILLER = re.compile(
+        r"^(?:i hope (?:this|that) helps|hope (?:this|that) helps|"
+        r"let me know if you (?:need|have|want|would like).*|"
+        r"feel free to ask.*)[!.,\s]*$",
+        re.IGNORECASE,
+    )
+    _MODE_HEAD = re.compile(
+        r"^[#*_\s>•-]*(?:flashcard|quiz)\s+mode[#*_\s:.]*$", re.IGNORECASE
+    )
+    # Only the model's "Next: do this" / "What next?" footer, never a normal
+    # prose transition like "Next, the vapour cools."
+    _NEXT_LINE = re.compile(r"^(?:next|what next)\s*[:\-–—?]", re.IGNORECASE)
+    _FLASH_LABEL = re.compile(
+        r"^[>*\-•\s]*[*_]{0,2}(?:front|back|flashcards?)"
+        r"(?:[*_]{0,2}:|:\s*[*_]{0,2})\s*",
+        re.IGNORECASE,
+    )
+    _FLASH_PIPE = re.compile(
+        r"\|\s*[*_]{0,2}(?:front|back)"
+        r"(?:[*_]{0,2}:|:\s*[*_]{0,2})\s*",
+        re.IGNORECASE,
+    )
+    _QUIZ_Q = re.compile(
+        r"^[>*\-•\s]*[*_]{0,2}(?:q\s*\[?\d+\]?|question\s+\d+)[*_]{0,2}\s*[:.)]",
+        re.IGNORECASE,
+    )
+    _QUIZ_OPT = re.compile(
+        r"^[>*\-•\s]*[*_]{0,2}[a-d][*_]{0,2}\s*[).]\s+\S", re.IGNORECASE
+    )
+    _QUIZ_ANS = re.compile(
+        r"^[>*\-•\s]*[*_]{0,2}(?:correct\s+(?:answer|option)|answer|explanation)"
+        r"[*_]{0,2}\s*[:.]",
+        re.IGNORECASE,
+    )
+    _QUIZ_NUMQ = re.compile(r"^[>*\-•\s]*\d+[.)]\s+.*\?\s*$")
+    # The local model sometimes wraps citations in CJK/fullwidth brackets:
+    # 【[5]】, ［2］. The citation parser still sees [5], but the chat text
+    # should render normal Markdown links.
+    _FULLWIDTH_CITE = re.compile(r"[【［]\s*\[?(\d{1,3})\]?\s*[】］]")
+
+    def __init__(self, modes: set[str] | None = None) -> None:
+        self.modes = set(modes or ())
+        self._buf = ""
+        self._seen_content = False
+        self._last_blank = False
+
+    def feed(self, token: str) -> str:
+        self._buf += token
+        out: list[str] = []
+        while True:
+            idx = self._buf.find("\n")
+            if idx == -1:
+                break
+            line = self._buf[:idx]
+            self._buf = self._buf[idx + 1 :]
+            self._emit(line, out)
+        return "".join(out)
+
+    def flush(self) -> str:
+        out: list[str] = []
+        if self._buf:
+            self._emit(self._buf, out)
+            self._buf = ""
+        return "".join(out)
+
+    def _emit(self, line: str, out: list[str]) -> None:
+        line = self._FULLWIDTH_CITE.sub(r"[\1]", line)
+        stripped = line.strip()
+        if not stripped:
+            if self._seen_content and not self._last_blank:
+                self._last_blank = True
+                out.append("\n")
+            return
+        if self._should_drop(stripped):
+            return
+        if not self._seen_content and self._LEAD_PREFIX.match(stripped):
+            line = self._LEAD_PREFIX.sub("", stripped, count=1)
+        self._seen_content = True
+        self._last_blank = False
+        out.append(line.rstrip() + "\n")
+
+    def _should_drop(self, stripped: str) -> bool:
+        if not self._seen_content and self._LEAD_FILLER.match(stripped):
+            return True
+        if self._TAIL_FILLER.match(stripped) or self._MODE_HEAD.match(stripped):
+            return True
+        # A stray fence would leave an empty code box after its contents are
+        # hidden.
+        if ("flashcard" in self.modes or "quiz" in self.modes) and stripped.startswith(
+            "```"
+        ):
+            return True
+        if "flashcard" in self.modes:
+            if self._FLASH_LABEL.match(stripped) or self._FLASH_PIPE.search(stripped):
+                return True
+            if self._NEXT_LINE.match(stripped):
+                return True
+        if self.modes & {"quiz", "exam_mode", "exam_sim"}:
+            if (
+                self._QUIZ_Q.match(stripped)
+                or self._QUIZ_OPT.match(stripped)
+                or self._QUIZ_ANS.match(stripped)
+                or self._QUIZ_NUMQ.match(stripped)
+            ):
+                return True
+            if self._NEXT_LINE.match(stripped):
+                return True
+        # An image is the answer; a "Next: draw…" footer is noise.
+        return bool("image_gen" in self.modes and self._NEXT_LINE.match(stripped))
+
+
+def _diagram_refined_ok(refined: dict | None, instant: dict | None) -> bool:
+    """Accept an LLM diagram only when it is real and not a downgrade."""
+    if not isinstance(refined, dict) or not isinstance(refined.get("spec"), dict):
+        return False
+    spec = refined["spec"]
+    if spec.get("pending") or spec.get("error"):
+        return False
+    nodes = spec.get("nodes") or []
+    if len(nodes) < 3:
+        return False
+    if instant and spec == instant:
+        return False
+    # Keep a rich curated map unless the refinement is comparably rich.
+    return not (
+        instant
+        and instant.get("quality") == "curated"
+        and len(nodes) < max(4, int(len(instant.get("nodes") or []) * 0.7))
+    )
 
 
 def _sse(data: dict) -> str:

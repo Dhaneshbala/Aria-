@@ -9,7 +9,11 @@ from services.ollama_service import OllamaService
 try:
     from models.database import MODELS
 except Exception:
-    MODELS = {"main": "gemma3:12b", "embedding": "nomic-embed-text"}
+    MODELS = {
+        "main": "qwen3.5:4b",
+        "hard": "qwen3.5:9b",
+        "embedding": "qwen3-embedding:0.6b",
+    }
 from services.document_service import DocumentService
 from services.memory_service import MemoryService
 from services.study_service import StudyService

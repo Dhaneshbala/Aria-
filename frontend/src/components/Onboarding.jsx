@@ -61,7 +61,7 @@ export default function Onboarding({ onComplete }) {
       <div className="w-full max-w-md">
         {step === 0 && (
           <div className="text-center">
-            <div className="w-16 h-16 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(124,92,255,0.28)]">
+            <div className="w-16 h-16 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(217, 119, 87,0.28)]">
               <BrandMark size={34} />
             </div>
             <h1 className="text-[28px] font-normal text-aria-text mb-2">Welcome to {BRAND.product}</h1>
@@ -72,7 +72,7 @@ export default function Onboarding({ onComplete }) {
               aria-label="Your name"
               onChange={e => setName(e.target.value)}
               placeholder="What's your name?"
-              className="w-full px-4 py-3 bg-aria-surface border border-aria-border rounded-xl text-aria-text placeholder-[#5f6368] outline-none focus:border-aria-accent text-center text-lg"
+              className="w-full px-4 py-3 bg-aria-surface border border-aria-border rounded-xl text-aria-text placeholder-[#8A8578] outline-none focus:border-aria-accent text-center text-lg"
               ref={el => { if (el) el.focus() }}
               onKeyDown={e => e.key === 'Enter' && setStep(1)}
             />
@@ -94,7 +94,7 @@ export default function Onboarding({ onComplete }) {
             </p>
             <div className="text-left mb-6">
               <CountryLanguageFields
-                role="signup"
+                mode="signup"
                 country={country}
                 language={language}
                 onChange={({ country: c, language: l }) => {
@@ -126,7 +126,7 @@ export default function Onboarding({ onComplete }) {
                   className={`px-4 py-2 rounded-full text-sm border transition-all ${
                     selectedSubjects.includes(s)
                       ? 'bg-aria-accent/15 border-aria-accent/60 text-aria-accent-light'
-                      : 'bg-aria-surface border-aria-border text-aria-muted hover:border-[#2f343d]'
+                      : 'bg-aria-surface border-aria-border text-aria-muted hover:border-[#4A4642]'
                   }`}>
                   {s}
                 </button>

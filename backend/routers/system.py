@@ -61,6 +61,7 @@ async def diagnostics():
     cfg = get_config()
     wanted = [
         ("main", cfg.get("model") or cfg.get("reasoning_model")),
+        ("hard", cfg.get("hard_model")),
         ("embedding", cfg.get("embedding_model")),
     ]
     missing = []

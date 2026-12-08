@@ -122,6 +122,78 @@ class TestCitationAccuracy:
         _, cites = cs.parse_citations("Nothing [99] here")
         assert cites == []
 
+    def test_sanitize_removes_only_unknown_citation_markers(self):
+        cs = self._sources()
+        assert cs.sanitize_text("Plants use light [1], not [99].") == (
+            "Plants use light [1], not."
+        )
+
+    def test_sanitize_keeps_brackets_when_no_sources(self):
+        cs = CitationService()
+        assert cs.sanitize_text("The array is [1, 2, 3].") == "The array is [1, 2, 3]."
+
+    def test_citation_coverage_counts_known_and_unknown(self):
+        cs = self._sources()
+        assert cs.citation_coverage("A [1], B [3], C [99].") == {
+            "cited": 2,
+            "unknown": 1,
+            "sources": 5,
+        }
+
+    def test_quote_verification_flags_fabricated_quotes(self):
+        cs = CitationService()
+        cs.register_sources(
+            web_results=[
+                {
+                    "title": "Source",
+                    "url": "https://example.com",
+                    "snippet": "The water cycle moves water through evaporation and rain.",
+                }
+            ]
+        )
+        assert (
+            cs.verify_quotes("It says “moves water through evaporation and rain” here.")
+            == []
+        )
+        assert cs.verify_quotes(
+            "It says “a completely invented sentence about the moon” here."
+        )
+
+    def test_quote_verification_uses_fetched_page_content(self):
+        cs = CitationService()
+        cs.register_sources(
+            web_results=[
+                {
+                    "title": "Source",
+                    "url": "https://example.com",
+                    "snippet": "short snippet",
+                    "content": "Photosynthesis converts light energy into chemical energy.",
+                }
+            ]
+        )
+        assert (
+            cs.verify_quotes(
+                "The page says “converts light energy into chemical energy” exactly."
+            )
+            == []
+        )
+
+    def test_source_date_is_preserved(self):
+        cs = CitationService()
+        cs.register_sources(
+            web_results=[
+                {
+                    "title": "News",
+                    "url": "https://example.com",
+                    "snippet": "s",
+                    "published": "2026-12-04",
+                }
+            ]
+        )
+        assert cs.get_source_list()[0]["date"] == "2026-12-04"
+        _, cites = cs.parse_citations("See [1]")
+        assert cites[0].to_dict()["source_date"] == "2026-12-04"
+
     def test_build_footer_formats(self):
         cs = self._sources()
         footer = cs.build_citation_footer()

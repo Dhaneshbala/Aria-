@@ -31,6 +31,10 @@ export const useStore = create((set, get) => ({
   conversationId: null,
   messages: [],
   isStreaming: false,
+  // Claude-style permission flow — ARIA asked to touch the Mac and awaits
+  // the operator's Allow; the pending message is kept so Allow can re-send.
+  permissionNeeded: null, // {need:'enable'|'enable_shell'|'grant', scope}
+  pendingPermissionText: '',
   currentIntents: [],
   progress: null, // {pct, label, step, status}
   progressSteps: [], // array of {step, label, status}
@@ -40,14 +44,15 @@ export const useStore = create((set, get) => ({
 
   setGameProgress: (data) => set({ gameProgress: data }),
 
-  // Config — single main model (gemma) + nomic for embeddings
+  // Config — 4B normal, 9B hard, one resident text model at a time
   config: {
-    model: 'gemma3:12b',
-    reasoning_model: 'gemma3:12b',
-    vision_model: 'gemma3:12b',
-    fallback_model: 'gemma3:12b',
-    coding_model: 'gemma3:12b',
-    embedding_model: 'nomic-embed-text',
+    model: 'qwen3.5:4b',
+    reasoning_model: 'qwen3.5:4b',
+    hard_model: 'qwen3.5:9b',
+    vision_model: 'qwen3.5:4b',
+    fallback_model: 'qwen3.5:9b',
+    coding_model: 'qwen3.5:4b',
+    embedding_model: 'qwen3-embedding:0.6b',
     student_name: 'Student',
     student_age: 13,
   },
@@ -88,6 +93,16 @@ export const useStore = create((set, get) => ({
     }
     // Load cached messages for new conversation
     const cached = id ? getCachedMsgs(id) : []
+    // Adoption (first send on the welcome screen / temp chats): the stream
+    // ran with conversationId='' so nothing was cached under the new id —
+    // swapping the empty cache in would silently DROP the transcript the
+    // user just watched. Keep the live messages; they become this
+    // conversation's transcript and fill its cache.
+    if (id && !cached.length && messages.length) {
+      saveMsgCache(id, messages)
+      set({ conversationId: id })
+      return
+    }
     set({ conversationId: id, messages: cached })
   },
   setMessages: (msgs) => {
@@ -183,4 +198,15 @@ export const useStore = create((set, get) => ({
   authUser: null,
   setAuth: (user) => set({ authUser: user, authReady: true }),
   clearAuth: () => set({ authUser: null, authReady: true }),
+
+  // ── Claude-style artifacts & temp chat ────────────────────────────────────
+  // activeArtifact: { messageId, kind, title, extras } — auto-opens the side
+  // panel when structured content arrives (quiz/flashcards/mindmap/…).
+  activeArtifact: null,
+  artifactOpen: false,
+  openArtifact: (artifact) => set({ activeArtifact: artifact, artifactOpen: true }),
+  closeArtifact: () => set({ artifactOpen: false }),
+  // Temp chat: streamed like normal but nothing is saved or remembered.
+  tempMode: false,
+  setTempMode: (v) => set({ tempMode: !!v }),
 }))

@@ -166,9 +166,13 @@ def test_exam_plans_are_partitioned_per_account(monkeypatch):
     exa, exb = hdr_for("tde_exa"), hdr_for("tde_exb")
     c = client()
 
+    # Relative date: a hardcoded one rots into "exam_date is in the past".
+    from datetime import date, timedelta
+
+    exam_date = (date.today() + timedelta(days=30)).isoformat()
     r = c.post(
         "/api/study/exam-plan",
-        json={"exam_date": "2026-11-20", "subjects": ["Maths", "Science"]},
+        json={"exam_date": exam_date, "subjects": ["Maths", "Science"]},
         headers=exa,
     )
     assert r.status_code == 200, r.text

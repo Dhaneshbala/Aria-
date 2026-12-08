@@ -3,28 +3,46 @@
 @tailwind utilities;
 
 :root {
-  /* ARIA dark palette — deep, cool, violet-forward */
-  --aria-bg: #0f1013;
-  --aria-surface: #15171c;
-  --aria-surface-variant: #1d2027;
-  --aria-border: #24272e;
-  --aria-border-light: #2f343d;
-  --aria-accent: #7c5cff;
-  --aria-accent-purple: #7c5cff;
-  --aria-glow: rgba(124, 92, 255, 0.14);
-  --aria-cyan: #22d3ee;
-  --aria-gradient: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(124,92,255,0.10), transparent 60%),
-                   radial-gradient(ellipse 60% 40% at 90% 10%, rgba(34,211,238,0.05), transparent 50%);
+  /* ARIA Claude palette — warm charcoal, cream text, terracotta accent */
+  --aria-bg: #1F1E1D;
+  --aria-surface: #262624;
+  --aria-surface-variant: #302E2C;
+  --aria-border: #3B3835;
+  --aria-border-light: #4A4642;
+  --aria-accent: #D97757;
+  --aria-accent-purple: #D97757;
+  --aria-glow: rgba(217, 119, 87, 0.14);
+  --aria-cyan: #E4B586;
+  --aria-gradient: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(217, 119, 87,0.10), transparent 60%),
+                   radial-gradient(ellipse 60% 40% at 90% 10%, rgba(228, 181, 134,0.05), transparent 50%);
 }
 
 * { box-sizing: border-box; }
 
 body {
   background: var(--aria-bg);
-  color: #e3e3e3;
+  color: #F0EEE9;
   font-family: 'Google Sans', 'Inter', system-ui, sans-serif;
   overflow: hidden;
   height: 100vh;
+}
+
+/* ── Claude-style serif headings (ui-serif = "New York" on macOS) ─────────── */
+h1, h2 {
+  font-family: 'Copernicus', ui-serif, Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+.prose h1, .prose h2, .prose h3,
+.font-serif-display {
+  font-family: 'Copernicus', ui-serif, Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.01em;
+}
+
+/* Warm text selection */
+::selection {
+  background: rgba(217, 119, 87, 0.30);
+  color: #FAF9F5;
 }
 
 #root { height: 100vh; width: 100vw; display: flex; }
@@ -39,25 +57,22 @@ body {
   height: 64px;
 }
 
-/* Brand gradient — violet → sky → cyan */
+/* Brand text — Claude uses solid cream headings, not gradient fills */
 .evolve-gradient-text {
-  background: linear-gradient(92deg, #a496ff 0%, #7c5cff 32%, #38bdf8 68%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  background: none;
+  color: #F5F1E8;
+  -webkit-text-fill-color: currentColor;
 }
 /* Legacy aliases — older components still reference these names */
 .gemini-gradient-text {
-  background: linear-gradient(92deg, #a496ff 0%, #7c5cff 32%, #38bdf8 68%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  background: none;
+  color: #F5F1E8;
+  -webkit-text-fill-color: currentColor;
 }
 .gemini-gradient-text-alt {
-  background: linear-gradient(92deg, #a496ff 0%, #7c5cff 50%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  background: none;
+  color: #F5F1E8;
+  -webkit-text-fill-color: currentColor;
 }
 
 /* Pages fill main — 0 black space (targeted, not nuclear) */
@@ -69,7 +84,7 @@ main {
   width: 100%;
 }
 
-/* Gemini pill input — #1e1f20 surface, 28px radius */
+/* Gemini pill input — #2A2827 surface, 28px radius */
 .gemini-pill-input {
   background: var(--aria-surface);
   border: 1px solid var(--aria-border);
@@ -77,9 +92,14 @@ main {
   box-shadow: 0 1px 6px rgba(0,0,0,0.15);
 }
 .gemini-pill-input:focus-within {
-  background: #1d2027;
-  border-color: #3c4250;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+  background: #2A2827;
+  border-color: rgba(217, 119, 87, 0.45);   /* warm focus — Claude's pill brighten */
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+}
+/* The pill border IS the focus indicator for the composer textarea —
+   no extra keyboard outline rectangle inside the pill. */
+.gemini-pill-input textarea:focus-visible {
+  outline: none;
 }
 
 /* Gemini suggestion chip */
@@ -99,9 +119,9 @@ main {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(ellipse at 20% 50%, rgba(124, 92, 255, 0.06) 0%, transparent 60%),
-              radial-gradient(ellipse at 85% 15%, rgba(34, 211, 238, 0.045) 0%, transparent 55%),
-              radial-gradient(ellipse at 50% 80%, rgba(124, 92, 255, 0.03) 0%, transparent 50%);
+  background: radial-gradient(ellipse at 20% 50%, rgba(217, 119, 87, 0.06) 0%, transparent 60%),
+              radial-gradient(ellipse at 85% 15%, rgba(228, 181, 134, 0.045) 0%, transparent 55%),
+              radial-gradient(ellipse at 50% 80%, rgba(217, 119, 87, 0.03) 0%, transparent 50%);
   pointer-events: none;
 }
 
@@ -115,56 +135,76 @@ main {
 
 .glass-hover:hover {
   background: rgba(29, 32, 39, 0.85);
-  border-color: rgba(124, 92, 255, 0.2);
+  border-color: rgba(217, 119, 87, 0.2);
 }
 
 /* Accent glow */
 .glow {
-  box-shadow: 0 0 20px var(--aria-glow), 0 0 40px rgba(124, 92, 255, 0.05);
+  box-shadow: 0 0 20px var(--aria-glow), 0 0 40px rgba(217, 119, 87, 0.05);
 }
 
 .glow-text {
-  text-shadow: 0 0 20px rgba(124, 92, 255, 0.3);
+  text-shadow: 0 0 20px rgba(217, 119, 87, 0.3);
 }
 
 /* Gradient accent button */
 .btn-accent {
-  background: linear-gradient(135deg, #7c5cff, #6946f3);
+  background: linear-gradient(135deg, #D97757, #C15F3C);
   transition: all 0.2s;
 }
 .btn-accent:hover {
-  background: linear-gradient(135deg, #9080ff, #7c5cff);
-  box-shadow: 0 4px 15px rgba(124, 92, 255, 0.3);
+  background: linear-gradient(135deg, #E89B7E, #D97757);
+  box-shadow: 0 4px 15px rgba(217, 119, 87, 0.3);
+}
+
+/* Primary coral buttons are pill-shaped everywhere (Claude style) */
+button[class*="bg-[#D97757]"] {
+  border-radius: 9999px !important;
+}
+
+/* Claude-style thinking shimmer — a quiet warm sweep across muted text.
+   Used for the single-line activity indicator while ARIA works. */
+@keyframes aria-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.shimmer-text {
+  background: linear-gradient(90deg, #8F8A80 30%, #F0EEE9 50%, #8F8A80 70%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: aria-shimmer 2.2s linear infinite;
 }
 
 /* Scrollbars */
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2f343d; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #454b57; }
+::-webkit-scrollbar-thumb { background: #4A4642; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #5C5851; }
 
 /* Markdown prose */
 .prose { max-width: none; }
-.prose h1, .prose h2, .prose h3 { color: #e8e8e8; margin-top: 1rem; margin-bottom: 0.5rem; }
+.prose h1, .prose h2, .prose h3 { color: #F0EEE9; margin-top: 1rem; margin-bottom: 0.5rem; }
 .prose p { margin-bottom: 0.75rem; line-height: 1.7; }
 .prose ul, .prose ol { padding-left: 1.5rem; margin-bottom: 0.75rem; }
 .prose li { margin-bottom: 0.25rem; }
-.prose code { background: #1d2027; padding: 0.1rem 0.3rem; border-radius: 3px; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
-.prose pre { background: #12141a; border: 1px solid var(--aria-border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin-bottom: 0.75rem; }
+.prose code { background: #302E2C; padding: 0.1rem 0.3rem; border-radius: 3px; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+.prose pre { background: #1A1918; border: 1px solid var(--aria-border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin-bottom: 0.75rem; }
 .prose pre code { background: none; padding: 0; }
-.prose blockquote { border-left: 3px solid #7c5cff; padding-left: 1rem; color: #aaa; }
+.prose blockquote { border-left: 3px solid #D97757; padding-left: 1rem; color: #A8A196; }
 .prose table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
-.prose th { background: #171a20; padding: 0.5rem 1rem; border: 1px solid var(--aria-border); text-align: left; }
+.prose th { background: #252422; padding: 0.5rem 1rem; border: 1px solid var(--aria-border); text-align: left; }
 .prose td { padding: 0.5rem 1rem; border: 1px solid var(--aria-border); }
-.prose a { color: #7c5cff; }
+.prose a { color: #D97757; }
 .prose strong { color: #fff; }
 
 /* Streaming cursor */
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-.cursor::after { content: '\258C'; animation: blink 0.8s infinite; color: #7c5cff; }
+.cursor::after { content: '\258C'; animation: blink 0.8s infinite; color: #D97757; }
 
 /* Mind map connections */
-.mindmap-line { stroke: #7c5cff; stroke-width: 1.5; opacity: 0.6; }
+.mindmap-line { stroke: #D97757; stroke-width: 1.5; opacity: 0.6; }
 
 /* Page transitions */
 .page-enter { animation: fadeSlideIn 0.25s ease; }
@@ -188,8 +228,8 @@ main {
 
 /* Pulse glow for active elements */
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 8px rgba(124, 92, 255, 0.2); }
-  50% { box-shadow: 0 0 20px rgba(124, 92, 255, 0.4); }
+  0%, 100% { box-shadow: 0 0 8px rgba(217, 119, 87, 0.2); }
+  50% { box-shadow: 0 0 20px rgba(217, 119, 87, 0.4); }
 }
 .pulse-glow {
   animation: pulseGlow 2s infinite;
@@ -197,7 +237,7 @@ main {
 
 /* Spinner utility */
 .spinner {
-  @apply w-8 h-8 border-2 border-[#7c5cff] border-t-transparent rounded-full animate-spin;
+  @apply w-8 h-8 border-2 border-[#D97757] border-t-transparent rounded-full animate-spin;
 }
 
 /* Input style */
@@ -206,8 +246,8 @@ main {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .input-style:focus {
-  border-color: rgba(124, 92, 255, 0.5);
-  box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.1);
+  border-color: rgba(217, 119, 87, 0.5);
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.1);
 }
 
 /* Card hover glow */
@@ -215,8 +255,8 @@ main {
   transition: all 0.2s ease;
 }
 .card-glow:hover {
-  border-color: rgba(124, 92, 255, 0.3);
-  box-shadow: 0 0 15px rgba(124, 92, 255, 0.08);
+  border-color: rgba(217, 119, 87, 0.3);
+  box-shadow: 0 0 15px rgba(217, 119, 87, 0.08);
 }
 
 /* Responsive sidebar */
@@ -228,7 +268,7 @@ main {
 
 /* ── Accessibility: visible keyboard focus ───────────────────────────────── */
 :focus-visible {
-  outline: 2px solid #a496ff;
+  outline: 2px solid #E89B7E;
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -265,13 +305,13 @@ html.aria-contrast,
 .aria-contrast select {
   color: #ffffff !important;
 }
-.aria-contrast .text-\[\#555\],
-.aria-contrast .text-\[\#444\],
-.aria-contrast .text-\[\#333\] {
+.aria-contrast .text-\[\#6E6A62\],
+.aria-contrast .text-\[\#5C5851\],
+.aria-contrast .text-\[\#45423C\] {
   opacity: 0.95 !important;
 }
 .aria-contrast div,
 .aria-contrast section,
 .aria-contrast aside {
-  border-color: #555 !important;
+  border-color: #6E6A62 !important;
 }

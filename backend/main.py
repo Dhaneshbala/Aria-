@@ -22,6 +22,7 @@ from routers import (
     agent_router,
     auth_router,
     chat_router,
+    computer_router,
     diagram_router,
     docs_router,
     imagegen_router,
@@ -91,25 +92,39 @@ async def _lifespan(app: FastAPI):
         start_idle_learner()
     except Exception as e:
         logging.getLogger(__name__).debug("Idle learner not started: %s", e)
+    # UI-entered provider keys (Admin → AI Keys) apply process-wide here —
+    # no restart needed from that point on.
+    try:
+        from services.secrets_store import apply_to_settings
+
+        n = apply_to_settings()
+        if n:
+            logging.getLogger(__name__).info(
+                "secrets.json: %d provider key setting(s) applied", n
+            )
+    except Exception as e:
+        logging.getLogger(__name__).debug("Secrets apply failed: %s", e)
     try:
         import asyncio as _aio
 
         from models.database import MODELS as _M
         from services.ollama_service import OllamaService
 
-        async def _warm_nomic():
+        async def _warm_embed():
             try:
                 await _aio.wait_for(
                     OllamaService().embed(
-                        _M.get("embedding", "nomic-embed-text"), "warmup ok"
+                        _M.get("embedding", "qwen3-embedding:0.6b"), "warmup ok"
                     ),
                     timeout=65,
                 )
-                logging.getLogger(__name__).info("nomic warmup ok")
+                logging.getLogger(__name__).info(
+                    "embed warmup ok (%s)", _M.get("embedding")
+                )
             except Exception as e:
-                logging.getLogger(__name__).debug("nomic warmup failed: %s", e)
+                logging.getLogger(__name__).debug("embed warmup failed: %s", e)
 
-        _aio.create_task(_warm_nomic())
+        _aio.create_task(_warm_embed())
     except Exception as e:
         logging.getLogger(__name__).debug("Warmup scheduling failed: %s", e)
     yield
@@ -263,6 +278,7 @@ for router in [
     voice_router,
     admin_router,
     agent_router,
+    computer_router,
     v2_router,
     auth_router,
     adminapi_router,
@@ -301,11 +317,18 @@ async def health():
     except Exception as e:
         logging.getLogger(__name__).debug("Health ollama check failed: %s", e)
         ollama_ok = False
+    try:
+        from services.memory_guard import limit_gib
+
+        memory_limit_gb = limit_gib()
+    except Exception:
+        memory_limit_gb = 8.0
     return {
         "status": "ok",
         "version": "2.1.0",
         "ollama": ollama_ok,
         "disk_free_gb": free_gb,
+        "memory_limit_gb": memory_limit_gb,
         "data_dir": str(DATA_DIR),
     }
 

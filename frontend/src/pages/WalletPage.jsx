@@ -35,12 +35,12 @@ export default function WalletPage() {
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
-          <WalletIcon size={20} className="text-[#7c5cff]" />
-          <h1 className="text-lg font-semibold text-[#e8e8e8]">Wallet</h1>
+          <WalletIcon size={20} className="text-[#D97757]" />
+          <h1 className="text-lg font-semibold text-[#F0EEE9]">Wallet</h1>
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-1.5 text-xs text-[#9aa0a6] hover:text-[#e8e8e8] transition-colors"
+          className="flex items-center gap-1.5 text-xs text-[#9C968A] hover:text-[#F0EEE9] transition-colors"
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
         </button>
@@ -52,35 +52,35 @@ export default function WalletPage() {
 
       {wallet && (
         <>
-          <div className="bg-[#12141a] border border-aria-border rounded-xl p-5 mb-4">
-            <p className="text-[11px] text-[#888] mb-1">Balance</p>
-            <p className="text-3xl font-semibold text-[#e8e8e8]">{fmt(wallet.balance_usd)}</p>
-            <p className="text-[10px] text-[#666] mt-2">{wallet.payments_note}</p>
+          <div className="bg-[#1A1918] border border-aria-border rounded-xl p-5 mb-4">
+            <p className="text-[11px] text-[#8F8A80] mb-1">Balance</p>
+            <p className="text-3xl font-semibold text-[#F0EEE9]">{fmt(wallet.balance_usd)}</p>
+            <p className="text-[10px] text-[#8A8578] mt-2">{wallet.payments_note}</p>
           </div>
 
-          <h2 className="text-xs text-[#888] font-semibold mb-2">Recent ledger entries</h2>
+          <h2 className="text-xs text-[#8F8A80] font-semibold mb-2">Recent ledger entries</h2>
           {wallet.history?.length ? (
-            <div className="bg-[#12141a] border border-aria-border rounded-xl divide-y divide-[#222]">
+            <div className="bg-[#1A1918] border border-aria-border rounded-xl divide-y divide-[#2E2C2A]">
               {wallet.history.map((h, i) => (
                 <div key={i} className="flex items-center justify-between px-4 py-3">
                   <div className="min-w-0">
-                    <p className="text-xs text-[#e8e8e8]">{KIND_LABEL[h.kind] || h.kind}</p>
-                    <p className="text-[10px] text-[#777] truncate mt-0.5">{h.reason}</p>
-                    <p className="text-[10px] text-[#555]">{h.ts}</p>
+                    <p className="text-xs text-[#F0EEE9]">{KIND_LABEL[h.kind] || h.kind}</p>
+                    <p className="text-[10px] text-[#84807A] truncate mt-0.5">{h.reason}</p>
+                    <p className="text-[10px] text-[#6E6A62]">{h.ts}</p>
                   </div>
                   <div className="text-right shrink-0 ml-4">
                     <p className={`text-xs font-semibold ${h.delta_usd < 0 ? 'text-red-400' : 'text-green-400'}`}>
                       {h.delta_usd < 0 ? '−' : '+'}{fmt(Math.abs(h.delta_usd))}
                     </p>
-                    <p className="text-[10px] text-[#666]">→ {fmt(h.balance_usd)}</p>
+                    <p className="text-[10px] text-[#8A8578]">→ {fmt(h.balance_usd)}</p>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="bg-[#12141a] border border-aria-border rounded-xl p-6 text-center">
-              <p className="text-xs text-[#888]">No ledger entries yet — your balance is $0.</p>
-              <p className="text-[10px] text-[#555] mt-1">
+            <div className="bg-[#1A1918] border border-aria-border rounded-xl p-6 text-center">
+              <p className="text-xs text-[#8F8A80]">No ledger entries yet — your balance is $0.</p>
+              <p className="text-[10px] text-[#6E6A62] mt-1">
                 Cloud models consume credit. Local models are always free.
               </p>
             </div>

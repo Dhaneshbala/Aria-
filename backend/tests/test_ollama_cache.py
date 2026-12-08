@@ -9,6 +9,9 @@ import services.ollama_service as oll
 
 
 class _FakeResp:
+    # ollama_service checks for a 501 (missing JSON mode) before parsing
+    status_code = 200
+
     def __init__(self, content):
         self._content = content
 
@@ -66,6 +69,23 @@ async def test_good_reply_cached_and_served(monkeypatch):
     # Second call hits cache even if the model would now go blank
     _patch(monkeypatch, "")
     assert await svc.complete("m", "prompt-good", max_tokens=8) == "hello world"
+
+
+async def test_complete_sends_json_schema(monkeypatch):
+    captured = {}
+
+    class _CaptureClient(_FakeClient):
+        async def post(self, *a, **k):
+            captured["payload"] = k.get("json")
+            return _FakeResp('{"cards":[]}')
+
+    oll._CACHE.clear()
+    monkeypatch.setattr(oll.httpx, "AsyncClient", _CaptureClient)
+    svc = oll.OllamaService()
+    schema = {"type": "object", "properties": {"cards": {"type": "array"}}}
+    out = await svc.complete("m", "schema-prompt", think=False, json_schema=schema)
+    assert out == '{"cards":[]}'
+    assert captured["payload"]["format"] == schema
 
 
 async def test_stale_blank_in_cache_is_ignored(monkeypatch):

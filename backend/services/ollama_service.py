@@ -43,10 +43,11 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 if OLLAMA_URL.endswith(("/api/generate", "/api/chat")):
     OLLAMA_URL = OLLAMA_URL.rsplit("/api", 1)[0]
 
-# ── 16 GB optimisation: single main model (gemma3:12b) + nomic-embed-text  ──
-# Avoid loading multiple large generation models at once. Keep context modest
-# (8K default) to reduce KV-cache RAM; allow 16K only for large docs.
-# gemma3 is multimodal — handles text, coding, vision, and tool calling.
+# ── 16 GB optimisation: one Qwen3.5 text model at a time + embedding ──────
+# Normal work uses qwen3.5:4b; Deep thinking swaps to qwen3.5:9b and the
+# inactive model is unloaded. Keep context modest (8K default) to reduce
+# KV-cache RAM; allow more only for hard mode/large docs. Qwen3.5 is
+# multimodal, so the same model handles text, coding, vision and tool calls.
 #
 # KEEP_ALIVE: how long a model stays in RAM after use. Shorter frees the
 # ~8 GB sooner on pressured Macs (OLLAMA_KEEP_ALIVE=2m in tight setups);
@@ -72,8 +73,9 @@ try:
     assert "main" in MODELS and "embedding" in MODELS
 except Exception:
     MODELS = {
-        "main": "gemma3:12b",
-        "embedding": "nomic-embed-text",
+        "main": "qwen3.5:4b",
+        "hard": "qwen3.5:9b",
+        "embedding": "qwen3-embedding:0.6b",
     }
 
 # Cloud-vs-local routing (explicit `anthropic:` prefix only; see ai_providers.py)
@@ -83,6 +85,17 @@ except Exception:
 
     def _resolve_provider(model):
         return ("ollama", model)
+
+
+def _is_compat(provider) -> bool:
+    """True for any registry OpenAI-compatible vendor (openrouter, google,
+    nvidia, poolside — see OPENAI_COMPAT_PROVIDERS)."""
+    try:
+        from services.ai_providers import OPENAI_COMPAT_PROVIDERS
+
+        return provider in OPENAI_COMPAT_PROVIDERS
+    except Exception:
+        return provider in ("openrouter", "google", "nvidia", "poolside")
 
 
 TIMEOUT = 300.0
@@ -105,6 +118,9 @@ _CACHE_FILE = _CACHE_DIR / "cache.json"
 _EMBED_CACHE_FILE = _CACHE_DIR / "embed_cache.json"
 _CACHE: dict = {}
 _EMBED_CACHE: dict = {}
+# Models whose Ollama build returns 501 for `format` (structured output).
+# Remember them so every quiz/flashcard call does not pay a failed round-trip.
+_NO_STRUCTURED: set[str] = set()
 CACHE_TTL_SEC = 300
 _CACHE_LOCK = _threading.Lock()
 
@@ -264,9 +280,15 @@ class OllamaService:
         message: str,
         context_window: int = 8192,
         timeout: float = TIMEOUT,
-        think: bool | None = False,
+        think: bool | str | None = False,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> AsyncGenerator[str]:
         options = {**M4_OPTIONS, "num_ctx": context_window}
+        if max_tokens:
+            options["num_predict"] = max_tokens
+        if temperature is not None:
+            options["temperature"] = temperature
         payload = {
             "model": model,
             "messages": [
@@ -280,7 +302,7 @@ class OllamaService:
         if think:
             # think=True 400s on non-thinking models — send only if supported
             if await _model_supports_thinking(model):
-                payload["think"] = True
+                payload["think"] = think
         elif think is not None:
             payload["think"] = think  # False is accepted by all models
         # Explicit cloud routing (`anthropic:` prefix) — opt-in via env only
@@ -289,6 +311,14 @@ class OllamaService:
             from services.ai_providers import AnthropicProvider
 
             async for delta in AnthropicProvider().stream(
+                cloud_model, system, message, max_tokens=2048
+            ):
+                yield delta
+            return
+        if provider == "openrouter" or _is_compat(provider):
+            from services.ai_providers import OpenAICompatProvider
+
+            async for delta in OpenAICompatProvider(vendor=provider).stream(
                 cloud_model, system, message, max_tokens=2048
             ):
                 yield delta
@@ -358,11 +388,17 @@ class OllamaService:
         model: str,
         context_window: int = 8192,
         timeout: float = TIMEOUT,
-        think: bool | None = False,
+        think: bool | str | None = False,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> AsyncGenerator[str]:
         """Stream a chat completion for an explicit message list
         (system + user + optional earlier turns) — used by notebook chat."""
         options = {**M4_OPTIONS, "num_ctx": context_window}
+        if max_tokens:
+            options["num_predict"] = max_tokens
+        if temperature is not None:
+            options["temperature"] = temperature
         payload = {
             "model": model,
             "messages": messages,
@@ -373,7 +409,7 @@ class OllamaService:
         if think:
             # think=True 400s on non-thinking models — send only if supported
             if await _model_supports_thinking(model):
-                payload["think"] = True
+                payload["think"] = think
         elif think is not None:
             payload["think"] = think  # False is accepted by all models
         acquired = False
@@ -443,26 +479,35 @@ class OllamaService:
         timeout: float = TIMEOUT,
         think: bool | None = None,
         json_mode: bool = False,
+        json_schema: dict | None = None,
         context_window: int = 8192,
+        temperature: float | None = None,
+        use_cache: bool = True,
     ) -> str:
         """Non-streaming completion — returns the full, uncut response.
         Uses /api/chat with stream=False so structured output (JSON, lists)
         is never truncated mid-token like the streaming path can be.
         think=False disables gemma-style reasoning (fast, structured tasks);
         json_mode=True constrains the model to emit valid JSON only;
+        json_schema constrains decoding to a specific JSON Schema (Ollama);
         context_window raises num_ctx for prompts with large system messages
         (8192 default, 16384 max for large docs). No larger than needed."""
         # Check cache (5-min TTL, same params = same output) — hashlib stable across restarts
         import hashlib as _hashlib
+        import json as _json_key
 
+        _schema_key = (
+            _json_key.dumps(json_schema, sort_keys=True) if json_schema else ""
+        )
         _key_raw = (
-            f"{system}\n{prompt}\n{max_tokens}\n{think}\n{json_mode}\n{context_window}"
+            f"{system}\n{prompt}\n{max_tokens}\n{think}\n{json_mode}\n"
+            f"{_schema_key}\n{context_window}\n{temperature}"
         )
         cache_key = (
             f"complete:{_ns()}{model}:"
             f"{_hashlib.sha256(_key_raw.encode()).hexdigest()[:16]}"
         )
-        cached = _CACHE.get(cache_key)
+        cached = _CACHE.get(cache_key) if use_cache else None
         if (
             cached
             and (_time.time() - cached[1] < CACHE_TTL_SEC)
@@ -485,8 +530,20 @@ class OllamaService:
                 max_tokens=max_tokens,
                 timeout=min(timeout, 120.0),
             )
+        if provider == "openrouter" or _is_compat(provider):
+            from services.ai_providers import OpenAICompatProvider
+
+            return await OpenAICompatProvider(vendor=provider).complete(
+                cloud_model,
+                prompt,
+                system=system,
+                max_tokens=max_tokens,
+                timeout=min(timeout, 120.0),
+            )
 
         options = {**M4_OPTIONS, "num_predict": max_tokens, "num_ctx": context_window}
+        if temperature is not None:
+            options["temperature"] = temperature
         payload = {
             "model": model,
             "messages": [
@@ -500,11 +557,12 @@ class OllamaService:
         if think:
             # think=True 400s on non-thinking models — send only if supported
             if await _model_supports_thinking(model):
-                payload["think"] = True
+                payload["think"] = think
         elif think is not None:
             payload["think"] = think  # False is accepted by all models
-        if json_mode:
-            payload["format"] = "json"
+        wants_structured = bool(json_schema or json_mode)
+        if wants_structured and model not in _NO_STRUCTURED:
+            payload["format"] = json_schema or "json"
         acquired = False
         await _acquire_slot()
         acquired = True
@@ -514,18 +572,28 @@ class OllamaService:
                 timeout=timeout, base_url=OLLAMA_URL
             ) as client:
                 r = await client.post("/api/chat", json=payload)
+                if r.status_code == 501 and wants_structured:
+                    # Some Ollama builds/compat layers don't implement structured
+                    # `format` (501). Degrade to a plain call and remember the
+                    # model so future calls skip the failed round-trip; the
+                    # study parsers tolerate fences/minor malformed JSON.
+                    _NO_STRUCTURED.add(model)
+                    payload.pop("format", None)
+                    r = await client.post("/api/chat", json=payload)
                 r.raise_for_status()
                 body = r.json()
                 resp = body.get("message", {}).get("content", "")
                 # Never cache blank replies (cold-model "" etc.) — caching
                 # them poisons the key for the full TTL (GH: flashcards 0-card bug)
-                if str(resp).strip():
+                if use_cache and str(resp).strip():
                     _CACHE[cache_key] = (resp, _time.time())
                     # LRU prune if too large
                     if len(_CACHE) > 200:
                         oldest = min(_CACHE, key=lambda k: _CACHE[k][1])
                         del _CACHE[oldest]
                     _save_cache()
+                elif not use_cache:
+                    pass
                 else:
                     logger.warning("Blank reply from %s — not caching", model)
                 _record_usage(
@@ -656,6 +724,29 @@ class OllamaService:
         except Exception as e:
             logger.error("Failed to pull model %s: %s", model, e)
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
+
+    async def running_models(self) -> set[str]:
+        """Return model names currently resident in RAM (Ollama /api/ps)."""
+        return {
+            str(m.get("name") or m.get("model") or "")
+            for m in await self.running_models_detail()
+            if m.get("name") or m.get("model")
+        }
+
+    async def running_models_detail(self) -> list[dict]:
+        """Resident models with sizes, for the memory budget guard."""
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                r = await client.get(f"{OLLAMA_URL}/api/ps")
+                if r.status_code == 200:
+                    return [
+                        m
+                        for m in r.json().get("models", [])
+                        if m.get("name") or m.get("model")
+                    ]
+        except Exception as e:
+            logger.debug("Could not list running models: %s", e)
+        return []
 
     async def list_models(self) -> list[dict]:
         try:

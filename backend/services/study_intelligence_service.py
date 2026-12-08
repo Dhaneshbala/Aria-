@@ -18,7 +18,7 @@ memory_svc = MemoryService()
 class StudyIntelligence:
     # ── Difficulty Adjustment ─────────────────────────────────────────────────
 
-    async def get_difficulty(self, topic: str, model: str = "gemma3:12b") -> str:
+    async def get_difficulty(self, topic: str, model: str = "qwen3.5:4b") -> str:
         """Determine appropriate difficulty level based on student profile."""
         profile = await memory_svc.get_profile()
         subjects = profile.get("subjects", {})
@@ -41,7 +41,7 @@ class StudyIntelligence:
         return "medium"
 
     async def adjust_explanation(
-        self, explanation: str, difficulty: str, model: str = "gemma3:12b"
+        self, explanation: str, difficulty: str, model: str = "qwen3.5:4b"
     ) -> str:
         """Adjust explanation complexity based on difficulty level."""
         if difficulty == "medium":
@@ -152,7 +152,7 @@ class StudyIntelligence:
     # ── School Curriculum Mode ────────────────────────────────────────────────
 
     async def get_curriculum_context(
-        self, subject: str, model: str = "gemma3:12b"
+        self, subject: str, model: str = "qwen3.5:4b"
     ) -> str:
         """Generate context about what's typically covered in this subject."""
         system = (

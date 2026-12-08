@@ -1,0 +1,421 @@
+[
+  {
+    "id": "maths-percent-basic",
+    "category": "maths",
+    "prompt": "What is 15% of 80?",
+    "expect_intents": ["math"],
+    "forbid_intents": ["web_search", "browser"],
+    "expect_visual": null,
+    "notes": "Simple percentage must stay local and must not trigger a browser."
+  },
+  {
+    "id": "maths-percent-brief",
+    "category": "maths",
+    "prompt": "What is 15% of 80? Answer briefly.",
+    "expect_intents": ["math"],
+    "forbid_intents": ["web_search", "browser"],
+    "expect_visual": null,
+    "notes": "Brevity must not add a browser/search detour."
+  },
+  {
+    "id": "maths-linear-equation",
+    "category": "maths",
+    "prompt": "Solve 2x + 3 = 11",
+    "expect_intents": ["math"],
+    "forbid_intents": ["web_search"],
+    "expect_visual": null
+  },
+  {
+    "id": "maths-quadratic",
+    "category": "maths",
+    "prompt": "Solve x^2 - 5x + 6 = 0",
+    "expect_intents": ["math"],
+    "forbid_intents": ["web_search"],
+    "expect_visual": null
+  },
+  {
+    "id": "maths-geometry",
+    "category": "maths",
+    "prompt": "Find the area of a circle with radius 4 cm.",
+    "expect_intents": ["math"],
+    "forbid_intents": ["web_search"],
+    "expect_visual": null
+  },
+  {
+    "id": "maths-graph",
+    "category": "maths",
+    "prompt": "Plot y = 2x + 1",
+    "expect_intents": ["math", "diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-plant-cell",
+    "category": "diagram",
+    "prompt": "Draw a labelled diagram of a plant cell.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram",
+    "notes": "Labelled diagrams must use the vector/diagram path."
+  },
+  {
+    "id": "diagram-water-cycle",
+    "category": "diagram",
+    "prompt": "Make a labelled diagram of the water cycle.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-heart",
+    "category": "diagram",
+    "prompt": "Create a diagram showing the parts of the heart.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-flowchart",
+    "category": "diagram",
+    "prompt": "Create a flowchart for photosynthesis.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-mindmap",
+    "category": "diagram",
+    "prompt": "Make a mind map of the water cycle.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-timeline",
+    "category": "diagram",
+    "prompt": "Make a timeline of World War 2.",
+    "expect_intents": ["timeline", "diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-venn",
+    "category": "diagram",
+    "prompt": "Draw a Venn diagram comparing plant and animal cells.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-explain",
+    "category": "diagram",
+    "prompt": "Explain photosynthesis with a diagram.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "diagram-visualize",
+    "category": "diagram",
+    "prompt": "Visualise the causes of the water cycle.",
+    "expect_intents": ["diagram"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": "diagram"
+  },
+  {
+    "id": "image-volcano",
+    "category": "image",
+    "prompt": "Generate an image of a volcano.",
+    "expect_intents": ["image_gen"],
+    "forbid_intents": ["diagram"],
+    "expect_visual": "image_gen"
+  },
+  {
+    "id": "image-photosynthesis",
+    "category": "image",
+    "prompt": "Show me a picture of photosynthesis in a leaf.",
+    "expect_intents": ["image_gen"],
+    "forbid_intents": ["diagram"],
+    "expect_visual": "image_gen"
+  },
+  {
+    "id": "image-solar-system",
+    "category": "image",
+    "prompt": "Draw the solar system.",
+    "expect_intents": ["image_gen"],
+    "forbid_intents": ["diagram"],
+    "expect_visual": "image_gen"
+  },
+  {
+    "id": "image-poster",
+    "category": "image",
+    "prompt": "Create a poster about climate change.",
+    "expect_intents": ["image_gen"],
+    "forbid_intents": ["diagram"],
+    "expect_visual": "image_gen"
+  },
+  {
+    "id": "image-plant-cell",
+    "category": "image",
+    "prompt": "Show me an image of a plant cell.",
+    "expect_intents": ["image_gen"],
+    "forbid_intents": ["diagram"],
+    "expect_visual": "image_gen",
+    "notes": "Unlabelled concept image may use FLUX; labelled diagrams must not."
+  },
+  {
+    "id": "image-attached-photo",
+    "category": "image",
+    "prompt": "Draw this photo as a cartoon.",
+    "has_image": true,
+    "expect_intents": ["image_analysis"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null,
+    "notes": "An attached image is analysis input, not a regeneration request."
+  },
+  {
+    "id": "flashcards-biology",
+    "category": "flashcard",
+    "prompt": "Make flashcards for biology.",
+    "expect_intents": ["flashcard"],
+    "forbid_intents": ["image_gen", "diagram"],
+    "expect_visual": null
+  },
+  {
+    "id": "flashcards-key-terms",
+    "category": "flashcard",
+    "prompt": "Create study cards for key terms in chemistry.",
+    "expect_intents": ["flashcard"],
+    "forbid_intents": ["image_gen", "diagram"],
+    "expect_visual": null
+  },
+  {
+    "id": "quiz-ww2",
+    "category": "quiz",
+    "prompt": "Quiz me on World War 2.",
+    "expect_intents": ["quiz"],
+    "forbid_intents": ["image_gen", "diagram"],
+    "expect_visual": null
+  },
+  {
+    "id": "quiz-hard-calculus",
+    "category": "quiz",
+    "prompt": "Give me a hard exam question on calculus.",
+    "expect_intents": ["exam_mode", "math"],
+    "forbid_intents": ["image_gen", "diagram"],
+    "expect_visual": null
+  },
+  {
+    "id": "quiz-olympiad",
+    "category": "quiz",
+    "prompt": "Give me an olympiad practice question.",
+    "expect_intents": ["quiz"],
+    "forbid_intents": ["image_gen", "diagram"],
+    "expect_visual": null
+  },
+  {
+    "id": "worksheet-create",
+    "category": "worksheet",
+    "prompt": "Create a worksheet on fractions for Year 7.",
+    "expect_intents": ["worksheet_generator"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "worksheet-solve",
+    "category": "worksheet",
+    "prompt": "Help me solve this worksheet question 3.",
+    "expect_intents": ["worksheet_solver"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "notes-cornell",
+    "category": "notes",
+    "prompt": "Make Cornell notes on the water cycle.",
+    "expect_intents": ["notes"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "summary-photosynthesis",
+    "category": "summary",
+    "prompt": "Summarise photosynthesis in 5 bullet points.",
+    "expect_intents": ["summary"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "explain-photosynthesis",
+    "category": "explain",
+    "prompt": "Explain photosynthesis simply.",
+    "expect_intents": ["explain"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "research-latest-mars",
+    "category": "research",
+    "prompt": "Search for the latest news about Mars.",
+    "expect_intents": ["web_search"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "research-current-pm",
+    "category": "research",
+    "prompt": "Who is the current prime minister of Australia?",
+    "expect_intents": ["web_search"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "browser-google-mars",
+    "category": "browser",
+    "prompt": "Open Google and search for the Mars rover.",
+    "expect_intents": ["browser", "computer"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "browser-check-page",
+    "category": "browser",
+    "prompt": "Check this page for me: https://example.com",
+    "expect_intents": ["browser"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "computer-files",
+    "category": "computer",
+    "prompt": "Show me the files in my Downloads folder.",
+    "expect_intents": ["computer"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "coding-debug",
+    "category": "coding",
+    "prompt": "Debug this Python error: TypeError: unsupported operand type.",
+    "expect_intents": ["coding"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "coding-reverse",
+    "category": "coding",
+    "prompt": "Write code to reverse a string in Python.",
+    "expect_intents": ["coding"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "essay-feedback",
+    "category": "essay",
+    "prompt": "Give me essay feedback on this introduction.",
+    "expect_intents": ["essay_feedback"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "formula-quadratic",
+    "category": "formula",
+    "prompt": "What is the quadratic formula?",
+    "expect_intents": ["formula"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "cheatsheet",
+    "category": "notes",
+    "prompt": "Make a one-page cheat sheet for trigonometry.",
+    "expect_intents": ["cheatsheet"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "doc-quote",
+    "category": "document",
+    "prompt": "Find a quote about courage in this document.",
+    "has_doc": true,
+    "expect_intents": ["doc_chat", "quote_extraction"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "doc-summary",
+    "category": "document",
+    "prompt": "Summarise this PDF.",
+    "has_doc": true,
+    "expect_intents": ["doc_chat", "pdf_summarise"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "image-analysis-worksheet",
+    "category": "vision",
+    "prompt": "Read this worksheet and answer question 1.",
+    "has_image": true,
+    "expect_intents": ["image_analysis", "worksheet_solver"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "image-analysis-handwriting",
+    "category": "vision",
+    "prompt": "Check my handwriting and grade it out of 10.",
+    "has_image": true,
+    "expect_intents": ["image_analysis"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "youtube-summary",
+    "category": "youtube",
+    "prompt": "Summarise this YouTube video: https://youtu.be/abc123",
+    "expect_intents": ["youtube", "summary"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "geography-volcano",
+    "category": "geography",
+    "prompt": "Explain how a volcano forms.",
+    "expect_intents": ["geography", "explain"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "timeline-ww1",
+    "category": "timeline",
+    "prompt": "Put the causes of World War 1 in chronological order.",
+    "expect_intents": ["timeline"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "todo-add",
+    "category": "todo",
+    "prompt": "Remind me to finish my maths homework tomorrow.",
+    "expect_intents": ["todo"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "factual-lookup",
+    "category": "lookup",
+    "prompt": "Do you know anything about the Treaty of Versailles?",
+    "expect_intents": ["factual_lookup"],
+    "forbid_intents": ["image_gen"],
+    "expect_visual": null
+  },
+  {
+    "id": "hard-mode-rectangle",
+    "category": "hard",
+    "prompt": "A rectangle has length 8 cm and width 5 cm. Find its area and perimeter.",
+    "expect_intents": ["math"],
+    "forbid_intents": ["web_search", "browser"],
+    "expect_visual": null,
+    "notes": "Hard/local maths must not drift into a browser search."
+  }
+]

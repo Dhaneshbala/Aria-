@@ -3,22 +3,22 @@ Config store for ARIA.
 Defaults are tuned for MacBook Air M4 16GB / 100GB storage.
 
 Model strategy (16 GB unified memory):
-  qwen3.5:9b       → main generation model — chat, reasoning, coding,
-                       math, vision/multimodal, tool calling, planning.
-                       Single model handles all generation tasks to avoid
-                       loading multiple large models simultaneously.
-                       Runs on Metal GPU via Ollama on Apple Silicon (nvfp4, 256K ctx, ~19-25 tok/s vs 9-12 on Gemma)
-  nomic-embed-text    → embedding model — ONLY for memory/RAG retrieval.
-                       Tiny, fast, never used for generation.
+  qwen3.5:4b       → normal chat, tutoring, coding, math, vision/multimodal,
+                       tool calling and planning. One model handles ordinary
+                       text and images, so there is no separate vision swap.
+  qwen3.5:9b       → hard tasks: Deep thinking, exams, dense worksheet OCR.
+  qwen3-embedding:0.6b → embedding model — ONLY for memory/RAG retrieval.
 
-   Total disk:  ~7.9 GB for qwen3.5 + 274 MB for nomic
-  RAM pattern: only ONE generation model loaded at a time.
-               Leaves headroom for Chrome, Canva, Word, PDFs, VS Code.
+  Total disk: ~12 GB for both Qwen3.5 sizes + embeddings.
+  RAM pattern: only ONE generation model resident at a time. The router
+               unloads the inactive size before loading the other, leaving
+               headroom for Chrome, Canva, Word, PDFs and VS Code.
 
 Image generation: Pollinations.ai (free, no install, uses internet not GPU).
 Stable Diffusion: NOT recommended — needs 4+ GB extra RAM and 10+ GB disk.
 
-Legacy Qwen/Llama/Gemma3 keys are kept for migration but map to qwen3.5:9b.
+Legacy Qwen/Llama/Gemma/Nemotron IDs are kept only for migration. Normal
+slots map to qwen3.5:4b; the hard slot maps to qwen3.5:9b.
 """
 
 import json
@@ -39,10 +39,13 @@ def _env_model(primary: str, fallbacks: list[str], default: str) -> str:
 
 MODELS = {
     "main": _env_model(
-        "ARIA_MAIN_MODEL", ["MODELS_MAIN", "REASONING_MODEL"], "qwen3.5:9b"
+        "ARIA_MAIN_MODEL", ["MODELS_MAIN", "REASONING_MODEL"], "qwen3.5:4b"
     ),
+    "hard": _env_model("ARIA_HARD_MODEL", ["MODELS_HARD"], "qwen3.5:9b"),
     "embedding": _env_model(
-        "ARIA_EMBED_MODEL", ["MODELS_EMBEDDING", "EMBEDDING_MODEL"], "nomic-embed-text"
+        "ARIA_EMBED_MODEL",
+        ["MODELS_EMBEDDING", "EMBEDDING_MODEL"],
+        "qwen3-embedding:0.6b",
     ),
 }
 _raw_ollama = os.environ.get("OLLAMA_URL", "http://localhost:11434")
@@ -61,18 +64,46 @@ try:
 except Exception:
     _CONFIG_FILE_LOCK = None  # fallback to threading lock only
 
+
+# ── Which model is really installed here? ────────────────────────────────────
+# Dozens of call sites read MODELS directly (many bypass get_config()), so if
+# this stayed at the built-in placeholder every one of them called a model that
+# does not exist and Ollama answered 404. Resolve it once from the saved config
+# — whatever Admin → Models points at is what every code path should use.
+# Env vars still win (CI/Docker); the defaults above only apply to a fresh
+# install with no config.json yet.
+def _saved_model_field(key: str) -> str:
+    try:
+        if CONFIG_FILE.exists():
+            val = json.loads(CONFIG_FILE.read_text(encoding="utf-8")).get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    except Exception:
+        pass
+    return ""
+
+
+if not _env_model("ARIA_MAIN_MODEL", ["MODELS_MAIN", "REASONING_MODEL"], ""):
+    MODELS["main"] = _saved_model_field("model") or MODELS["main"]
+if not _env_model("ARIA_HARD_MODEL", ["MODELS_HARD"], ""):
+    MODELS["hard"] = _saved_model_field("hard_model") or MODELS["hard"]
+if not _env_model("ARIA_EMBED_MODEL", ["MODELS_EMBEDDING", "EMBEDDING_MODEL"], ""):
+    MODELS["embedding"] = _saved_model_field("embedding_model") or MODELS["embedding"]
+
 DEFAULT_CONFIG = {
-    # ── AI Models (16 GB optimised — single generation model + embedding) ──
-    # Primary routing — use MODELS["main"] for all generation:
-    "model": MODELS["main"],  # alias used by new code
-    "reasoning_model": MODELS["main"],  # legacy key → maps to main
-    "vision_model": MODELS["main"],  # qwen3.5 is multimodal, handles vision
-    "fallback_model": MODELS["main"],  # no separate fallback needed
-    "coding_model": MODELS["main"],  # gemma handles coding too
-    "fast_model": MODELS["main"],  # single model, no separate fast
+    # ── AI Models — task-based routing ──────────────────────────────────────
+    # Normal generation uses the 4B; Deep thinking/hard tasks use the 9B.
+    # Vision rides the active multimodal model, so no separate VL model.
+    "model": MODELS["main"],  # normal chat/study model
+    "reasoning_model": MODELS["main"],  # legacy alias → main
+    "hard_model": MODELS["hard"],  # hard/deep-thinking model
+    "vision_model": MODELS["main"],  # Qwen3.5 is multimodal
+    "fallback_model": MODELS["hard"],  # normal mode safety net
+    "coding_model": MODELS["main"],
+    "fast_model": MODELS["main"],
     "pptx_model": MODELS["main"],
     "organizer_model": "",  # "" = use main model
-    "embedding_model": MODELS["embedding"],  # nomic-embed-text ONLY for embeddings
+    "embedding_model": MODELS["embedding"],  # embeddings ONLY (memory/RAG)
     # ── Document processing ────────────────────────────────────────────────
     "doc_context_chars": 8000,  # chars of doc to pass to model per query
     # ── Features ───────────────────────────────────────────────────────────
@@ -86,6 +117,14 @@ DEFAULT_CONFIG = {
     "memory_enabled": True,  # ChromaDB memory via nomic-embed-text
     "voice_enabled": True,
     "image_gen_enabled": True,  # Uses Pollinations.ai (free, no GPU)
+    # ── Computer access (Claude-style · opt-in, permission-gated) ──────────
+    # Master switch OFF by default. Even when ON, ARIA needs a per-session
+    # grant (POST /api/computer/grant — the frontend permission card) and
+    # shell commands need their own switch AND their own grant. Paths are
+    # jailed to computer_allow_roots; students never see these endpoints.
+    "computer_access_enabled": False,
+    "computer_allow_shell": False,
+    "computer_allow_roots": ["~/Desktop", "~/Documents", "~/Downloads"],
     # ── Privacy ────────────────────────────────────────────────────────────
     # Opt-in anonymous usage counters (chat counts, crash types). Never
     # leaves the machine — view/clear in Admin → Privacy.
@@ -175,22 +214,40 @@ _LEGACY_MODELS = {
     "qwen3:8b",
     "qwen3:4b",
     "qwen2.5vl:3b",
+    "qwen2.5vl:7b",
+    "qwen3-vl:4b-thinking",
+    "qwen3-vl:4b",
+    "qwen3-vl:8b",
     "qwen2.5:3b",
     "qwen2.5-coder:7b",
     "llama3.2:3b",
     "llama3.2:1b",
     "gemma4:e4b-mlx",
     "gemma4:12b-mlx",
+    "nemotron-3-nano:4b",
 }
 
 
+# If an older saved config was itself the source of MODELS["main"], don't let
+# a retired model become the migration target. Explicit env overrides still win.
+if not _env_model("ARIA_MAIN_MODEL", ["MODELS_MAIN", "REASONING_MODEL"], "") and (
+    MODELS.get("main") in _LEGACY_MODELS
+):
+    MODELS["main"] = "qwen3.5:4b"
+if not _env_model("ARIA_HARD_MODEL", ["MODELS_HARD"], "") and (
+    MODELS.get("hard") in _LEGACY_MODELS
+):
+    MODELS["hard"] = "qwen3.5:9b"
+
+
 def _migrate_legacy_models(cfg: dict) -> dict:
-    """Replace legacy Qwen/Llama/Gemma3 defaults with qwen3.5:9b if user
-    never customised them. Prevents old saved config from forcing unused
-    models. Also migrates gemma4:e4b-mlx → qwen3.5:9b."""
+    """Replace retired Qwen/Llama/Gemma/Nemotron IDs with the current task
+    models if the user never customised them. Hard-model slots migrate to the
+    hard 9B; every other generation slot migrates to the normal 4B."""
     for key in (
         "model",
         "reasoning_model",
+        "hard_model",
         "vision_model",
         "fallback_model",
         "coding_model",
@@ -203,8 +260,8 @@ def _migrate_legacy_models(cfg: dict) -> dict:
             # Only migrate empty organizer_model is "" already correct
             if key == "organizer_model" and val == "":
                 continue
-            cfg[key] = MODELS["main"]
-    # Ensure embedding stays nomic
+            cfg[key] = MODELS["hard"] if key == "hard_model" else MODELS["main"]
+    # Ensure embedding is the current model, never a retired one
     if cfg.get("embedding_model") in _LEGACY_MODELS or not cfg.get("embedding_model"):
         cfg["embedding_model"] = MODELS["embedding"]
     return cfg
@@ -258,7 +315,9 @@ def get_config() -> dict:
                 merged = _migrate_student_grade(merged)
                 # Auto-fix if file still has legacy values — persist migration
                 if any(
-                    saved.get(k) in _LEGACY_MODELS for k in saved if k in DEFAULT_CONFIG
+                    isinstance(saved.get(k), str) and saved.get(k) in _LEGACY_MODELS
+                    for k in saved
+                    if k in DEFAULT_CONFIG
                 ):
                     try:
                         _atomic_write(CONFIG_FILE, json.dumps(merged, indent=2))
@@ -273,6 +332,7 @@ def get_config() -> dict:
 ALLOWED_CONFIG_KEYS = {
     "model",
     "reasoning_model",
+    "hard_model",
     "vision_model",
     "fallback_model",
     "coding_model",
@@ -288,6 +348,9 @@ ALLOWED_CONFIG_KEYS = {
     "memory_enabled",
     "voice_enabled",
     "image_gen_enabled",
+    "computer_access_enabled",
+    "computer_allow_shell",
+    "computer_allow_roots",
     "telemetry_enabled",
     "image_gen_backend",
     "pollinations_model",
@@ -306,6 +369,7 @@ ALLOWED_CONFIG_KEYS = {
 _MODEL_KEYS = {
     "model",
     "reasoning_model",
+    "hard_model",
     "vision_model",
     "fallback_model",
     "coding_model",

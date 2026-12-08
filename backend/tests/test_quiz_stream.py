@@ -3,6 +3,8 @@
 Uses fakes for generation + verification — no model needed.
 """
 
+import json
+
 import pytest
 
 from services.study_service import StudyService
@@ -55,6 +57,58 @@ async def test_stream_yields_each_question_with_progress(svc):
     assert all(len(q.get("options", [])) >= 4 for q in qs)
 
 
+async def test_stream_drops_self_correcting_question_and_tops_up(svc, monkeypatch):
+    calls = 0
+
+    async def fake_complete(model, prompt, **kw):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return json.dumps(
+                {
+                    "questions": [
+                        {
+                            "question": "Grass has 600 kJ. How much energy reaches the fox after two transfers?",
+                            "options": ["5", "25", "45", "6"],
+                            "correct": "D",
+                            "explanation": "Grass 600 kJ gives rabbits 60 kJ and foxes 6 kJ.",
+                        },
+                        {
+                            "question": "Grass has 50 kJ. How much energy reaches the fox after two transfers?",
+                            "options": ["5", "25", "45", "6"],
+                            "correct": "D",
+                            "explanation": (
+                                "Wait, 10% of 50 is 0.5, so none of the options match. "
+                                "Let's adjust the producer to 600 kJ so the fox gets 6 kJ."
+                            ),
+                        },
+                    ]
+                }
+            )
+        return json.dumps(
+            {
+                "questions": [
+                    {
+                        "question": "Grass has 800 kJ. How much energy reaches the fox after two transfers?",
+                        "options": ["8", "80", "40", "20"],
+                        "correct": "A",
+                        "explanation": "Grass 800 kJ gives rabbits 80 kJ and foxes 8 kJ.",
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr("services.study_service.ollama.complete", fake_complete)
+    events = [
+        ev
+        async for ev in svc.generate_quiz_stream("food chains", "medium", 2, model="m")
+    ]
+    questions = [p[0] for k, *p in events if k == "question"]
+    assert calls == 2
+    assert len(questions) == 2
+    assert all("Wait" not in q["explanation"] for q in questions)
+
+
 async def test_stream_empty_generation_yields_error(svc, monkeypatch):
     async def blank(model, prompt, **kw):
         return "no questions here, just prose"
@@ -67,5 +121,6 @@ async def test_stream_empty_generation_yields_error(svc, monkeypatch):
 async def test_shared_prompt_builder_matches_generate_quiz_format():
     p = StudyService._build_quiz_prompt("Fractions", "easy", 3)
     assert "SPECIFICALLY about: Fractions" in p
-    assert "Q[N]: [question text]" in p
-    assert "Correct: [letter]" in p
+    assert '"questions"' in p
+    assert '"correct":"A"' in p
+    assert "Return ONLY a JSON object" in p

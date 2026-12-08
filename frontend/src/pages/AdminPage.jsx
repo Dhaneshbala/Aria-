@@ -1,20 +1,29 @@
 import { useState, useEffect } from 'react'
-import { getConfig, saveConfig, getModels, getHealth, getDiagnostics, unloadModel, clearAllMemory, getUsageSummary } from '../services/api'
+import { getConfig, saveConfig, getModels, getProviderKeys, setProviderKey, getHealth, getDiagnostics, unloadModel, clearAllMemory, getUsageSummary } from '../services/api'
 import { getWebVitals, clearWebVitals } from '../services/perf'
+import { adminUnlock } from '../services/auth'
 import { showToast } from '../components/Toast'
 import CountryLanguageFields from '../components/CountryLanguageFields'
-import { Settings, Server, Cpu, HardDrive, RefreshCw, Check, Trash2, Zap, BarChart3 } from 'lucide-react'
+import { Settings, Server, Cpu, HardDrive, RefreshCw, Check, Trash2, Zap, BarChart3, KeyRound, Lock } from 'lucide-react'
 import { useStore } from '../store'
 
-// 16 GB MacBook Air recommended models — single generation model + embedding
+// 16 GB MacBook Air recommended models — 4B normal, 9B hard, one at a time
 const RECOMMENDED = [
-  { name: 'gemma3:12b',    ram: '8-10 GB', disk: '8.1 GB', role: 'main',      note: '⭐ Main model — chat, reasoning, coding, vision, planning' },
-  { name: 'nomic-embed-text',  ram: '0.3 GB', disk: '274 MB', role: 'embedding', note: '⭐ Embedding — memory & RAG only (not for chat)' },
-  // Legacy — kept available but not required for normal operation
-  { name: 'qwen3:8b',          ram: '8 GB',   disk: '5.2 GB', role: 'reasoning', note: 'Legacy reasoning' },
-  { name: 'qwen2.5vl:3b',      ram: '4 GB',   disk: '2.2 GB', role: 'vision',    note: 'Legacy vision' },
-  { name: 'llama3.2:3b',       ram: '3 GB',   disk: '2.0 GB', role: 'fallback',  note: 'Legacy fallback' },
-  { name: 'qwen2.5-coder:7b',  ram: '7 GB',   disk: '4.7 GB', role: 'coding',    note: 'Legacy coding' },
+  { name: 'qwen3.5:4b',        ram: '~5 GB',  disk: '4.0 GB', role: 'main',      note: '⭐ Normal chat, vision, flashcards, worksheets' },
+  { name: 'qwen3.5:9b',        ram: '~9 GB',  disk: '7.6 GB', role: 'hard',      note: '⭐ Deep thinking, quizzes, exams, dense OCR' },
+  { name: 'qwen3-embedding:0.6b', ram: '0.6 GB', disk: '639 MB', role: 'embedding', note: '⭐ Embedding — memory & RAG only (not for chat)' },
+]
+
+// Cloud provider credential rows (field = backend settings name, whitelisted).
+// `shape` = cheap paste-guard: warn if the value doesn't look like that
+// vendor's key format (blocks the classic "pasted the error text" accident).
+const KEY_ROWS = [
+  { field: 'openrouter_api_key', label: 'OpenRouter', hint: 'openrouter.ai — one key, 400+ models incl. Gemma 4 :free', shape: /^sk-or-v1-/, example: 'sk-or-v1-…' },
+  { field: 'google_api_key', label: 'Google AI Studio', hint: 'aistudio.google.com — Gemma 4 direct', shape: /^AIza/, example: 'AIza…' },
+  { field: 'nvidia_api_key', label: 'NVIDIA NIM', hint: 'build.nvidia.com — Nemotron models', shape: /^nvapi-/, example: 'nvapi-…' },
+  { field: 'poolside_api_key', label: 'Poolside', hint: 'poolside.ai — Laguna coding models' },
+  { field: 'anthropic_api_key', label: 'Anthropic', hint: 'console.anthropic.com — Claude models', shape: /^sk-ant-/, example: 'sk-ant-…' },
+  { field: 'fish_audio_api_key', label: 'Fish Audio (reserved)', hint: 'cloud voice — adapter not wired yet; local Whisper stays active' },
 ]
 
 export default function AdminPage() {
@@ -25,6 +34,9 @@ export default function AdminPage() {
   const [unloading, setUnloading] = useState(false)
   const [vitals, setVitals] = useState(() => getWebVitals())
   const [usage, setUsage] = useState(null)
+  const [keyState, setKeyState] = useState(null)
+  const [keyDraft, setKeyDraft] = useState({})
+  const [keySaving, setKeySaving] = useState(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -55,15 +67,102 @@ export default function AdminPage() {
     setHasToken(false)
     showToast('Server password removed', 'success', 2000)
   }
-  const { setConfig: setStoreConfig, uiPrefs, setUiPrefs } = useStore()
+  const { setConfig: setStoreConfig, uiPrefs, setUiPrefs, authUser } = useStore()
+
+  // ── Admin step-up: when the gate refuses a change with `admin_locked`
+  // (the 15-minute unlock window expired), open a password re-verify and
+  // auto-retry that one change. Mirrors AdminDashboard's flow.
+  const [stepUp, setStepUp] = useState(null) // { label, run, onFail }
+  const [stepUpPw, setStepUpPw] = useState('')
+  const [stepUpError, setStepUpError] = useState('')
+  const [stepUpBusy, setStepUpBusy] = useState(false)
+  const isLocked = (e) => String(e?.message || '').includes('admin_locked')
+
+  const attempt = async (label, run, onFail) => {
+    try {
+      await run()
+    } catch (e) {
+      if (!isLocked(e)) {
+        onFail(e)
+        return
+      }
+      setStepUp({ label, run, onFail })
+      setStepUpPw('')
+      setStepUpError('')
+    }
+  }
+
+  const confirmStepUp = async () => {
+    const job = stepUp
+    if (!job || stepUpBusy) return
+    setStepUpBusy(true)
+    setStepUpError('')
+    try {
+      await adminUnlock(authUser?.username || '', stepUpPw)
+    } catch (e) {
+      setStepUpBusy(false)
+      setStepUpError(
+        String(e?.message || '').includes('401')
+          ? 'Wrong password — try again.'
+          : e.message || 'Re-verification failed.',
+      )
+      return
+    }
+    // Unlocked — close first so a failing retry surfaces as a normal toast.
+    setStepUp(null)
+    setStepUpPw('')
+    try {
+      await job.run()
+    } catch (e) {
+      job.onFail(e)
+    } finally {
+      setStepUpBusy(false)
+    }
+  }
+
+  const dismissStepUp = () => {
+    setStepUp(null)
+    setStepUpPw('')
+    setStepUpError('')
+  }
 
   useEffect(() => {
     getConfig().then(setConfig).catch((e) => console.warn('admin config failed', e))
     getModels().then(d => setModels(d.models || [])).catch((e) => console.warn('admin models failed', e))
     getHealth().then(setHealth).catch((e) => console.warn('admin health failed', e))
     getUsageSummary(30).then(setUsage).catch((e) => console.warn('usage summary failed', e))
+    getProviderKeys().then(setKeyState).catch((e) => console.warn('provider keys failed', e))
     refreshMemory()
   }, [])
+
+  const saveKey = (field, value) => attempt(
+    'Save AI provider keys',
+    async () => {
+      setKeySaving(field)
+      try {
+        await setProviderKey(field, value)
+        setKeyState(await getProviderKeys())
+        setKeyDraft(d => ({ ...d, [field]: '' }))
+        showToast(value ? 'Key saved — applies immediately' : 'Stored key removed', 'success', 2500)
+      } finally {
+        setKeySaving(null)
+      }
+    },
+    (e) => showToast(`Key save failed — ${e.message || e}`, 'error', 3500),
+  )
+
+  const maybeSaveKey = (row, value) => {
+    // Defend pasted text: trim stray spaces/newlines and copied quotes so a
+    // good key never trips the format guard.
+    const clean = String(value || '').trim().replace(/^["'`]+|["'`]+$/g, '')
+    if (clean && row.shape && !row.shape.test(clean)) {
+      const ok = window.confirm(
+        `This doesn't look like a ${row.label} key (expected something like "${row.example}"). Save anyway?`,
+      )
+      if (!ok) return
+    }
+    saveKey(row.field, clean)
+  }
 
   const refreshMemory = () => {
     getDiagnostics()
@@ -71,51 +170,72 @@ export default function AdminPage() {
       .catch((e) => console.warn('admin memory failed', e))
   }
 
-  const freeRam = async () => {
-    setUnloading(true)
-    try {
-      const main = config.model || config.reasoning_model || 'gemma3:12b'
-      const emb = config.embedding_model || 'nomic-embed-text'
-      await unloadModel(main).catch(() => ({}))
-      await unloadModel(emb).catch(() => ({}))
-      showToast('AI models unloaded — ~8 GB freed', 'success', 3000)
-      refreshMemory()
-    } catch {
-      showToast('Unload failed — is Ollama running?', 'error', 3000)
-    }
-    setUnloading(false)
-  }
+  const freeRam = () => attempt(
+    'Free up memory',
+    async () => {
+      setUnloading(true)
+      try {
+        const main = config.model || config.reasoning_model || 'qwen3.5:4b'
+        const hard = config.hard_model || 'qwen3.5:9b'
+        const emb = config.embedding_model || 'qwen3-embedding:0.6b'
+        for (const m of [...new Set([main, hard, emb])]) {
+          try {
+            await unloadModel(m)
+          } catch (e) {
+            if (isLocked(e)) throw e // escalate the gate instead of swallowing it
+          }
+        }
+        showToast('AI models unloaded — memory freed', 'success', 3000)
+        refreshMemory()
+      } catch (e) {
+        if (isLocked(e)) throw e
+        showToast('Unload failed — is Ollama running?', 'error', 3000)
+      } finally {
+        setUnloading(false)
+      }
+    },
+    (e) => showToast(`Unload failed — ${e.message || e}`, 'error', 3000),
+  )
 
   const refresh = () => {
     getHealth().then(setHealth).catch((e) => console.warn('admin health failed', e))
     getModels().then(d => setModels(d.models || [])).catch((e) => console.warn('admin models failed', e))
   }
 
-  const save = async () => {
-    setSaving(true)
-    try {
-      const result = await saveConfig(config)
-      setStoreConfig(result)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2500)
-    } catch (e) {
+  const save = () => attempt(
+    'Save settings',
+    async () => {
+      setSaving(true)
+      try {
+        const result = await saveConfig(config)
+        setStoreConfig(result)
+        setSaved(true)
+        setTimeout(() => setSaved(false), 2500)
+      } finally {
+        setSaving(false)
+      }
+    },
+    (e) => {
       console.warn('Save settings failed', e)
       showToast('Saving settings failed — check the backend is running', 'error')
-    }
-    setSaving(false)
-  }
+    },
+  )
 
-  const handleClearMemory = async () => {
+  const handleClearMemory = () => {
     if (!window.confirm('Clear all conversation memory and study profiles? This cannot be undone.')) return
-    setClearing(true)
-    try {
-      await clearAllMemory()
-      showToast('Memory cleared successfully.', 'success')
-    } catch (e) {
-      console.warn('Clear memory failed', e)
-      showToast('Could not clear memory — is the backend running?', 'error')
-    }
-    setClearing(false)
+    attempt(
+      'Clear memory',
+      async () => {
+        setClearing(true)
+        try {
+          await clearAllMemory()
+          showToast('Memory cleared successfully.', 'success')
+        } finally {
+          setClearing(false)
+        }
+      },
+      () => showToast('Could not clear memory — try again', 'error'),
+    )
   }
 
   const modelNames = models.map(m => m.name || m)
@@ -124,46 +244,51 @@ export default function AdminPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
       <div className="flex items-center gap-2 mb-6">
-        <Settings size={20} className="text-[#7c5cff]" />
-        <h1 className="text-lg font-semibold text-[#e8e8e8]">Admin Settings</h1>
+        <Settings size={20} className="text-[#D97757]" />
+        <h1 className="text-lg font-semibold text-[#F0EEE9]">Admin Settings</h1>
       </div>
 
       {/* 16GB Hardware info banner */}
-      <div className="bg-[#7c5cff]/8 border border-[#7c5cff]/20 rounded-xl p-4 mb-4">
+      <div className="bg-[#D97757]/8 border border-[#D97757]/20 rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-2">
-          <Zap size={14} className="text-[#7c5cff]" />
-          <span className="text-xs font-semibold text-[#a496ff]">Optimised for MacBook Air M4 16 GB — Single Model</span>
+          <Zap size={14} className="text-[#D97757]" />
+          <span className="text-xs font-semibold text-[#E89B7E]">Optimised for MacBook Air M4 16 GB — Task-Based Routing</span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-          <div className="bg-[#0f1013] rounded-lg p-2">
-            <p className="text-xs text-[#7c5cff] font-semibold">gemma3:12b</p>
-            <p className="text-[10px] text-[#888] mt-0.5">Main (multimodal)</p>
-            <p className="text-[10px] text-[#888]">8.1 GB · Vision+Chat+Code</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div className="bg-[#1F1E1D] rounded-lg p-2">
+            <p className="text-xs text-[#D97757] font-semibold">qwen3.5:4b</p>
+            <p className="text-[10px] text-[#8F8A80] mt-0.5">Main (multimodal)</p>
+            <p className="text-[10px] text-[#8F8A80]">4.0 GB · Normal + vision</p>
           </div>
-          <div className="bg-[#0f1013] rounded-lg p-2">
-            <p className="text-xs text-[#7c5cff] font-semibold">nomic-embed-text</p>
-            <p className="text-[10px] text-[#888] mt-0.5">Embedding</p>
-            <p className="text-[10px] text-[#888]">274 MB · Memory/RAG only</p>
+          <div className="bg-[#1F1E1D] rounded-lg p-2">
+            <p className="text-xs text-[#D97757] font-semibold">qwen3.5:9b</p>
+            <p className="text-[10px] text-[#8F8A80] mt-0.5">Hard / Deep thinking</p>
+            <p className="text-[10px] text-[#8F8A80]">7.6 GB · Exams + dense OCR</p>
           </div>
-          <div className="bg-[#0f1013] rounded-lg p-2">
+          <div className="bg-[#1F1E1D] rounded-lg p-2">
+            <p className="text-xs text-[#D97757] font-semibold">qwen3-embedding:0.6b</p>
+            <p className="text-[10px] text-[#8F8A80] mt-0.5">Embedding</p>
+            <p className="text-[10px] text-[#8F8A80]">0.6 GB · Memory/RAG only</p>
+          </div>
+          <div className="bg-[#1F1E1D] rounded-lg p-2">
             <p className="text-xs text-green-400 font-semibold">Pollinations.ai</p>
-            <p className="text-[10px] text-[#888] mt-0.5">Image Gen</p>
-            <p className="text-[10px] text-[#888]">Free · No CPU Or GPU</p>
+            <p className="text-[10px] text-[#8F8A80] mt-0.5">Image Gen</p>
+            <p className="text-[10px] text-[#8F8A80]">Free · No CPU Or GPU</p>
           </div>
         </div>
-        <p className="text-[10px] text-[#888] mt-2 text-center">
-          Gemma handles chat, reasoning, math, coding, vision & planning — one model, no swapping. Nomic only for embeddings.
+        <p className="text-[10px] text-[#8F8A80] mt-2 text-center">
+          Qwen3.5 4B handles normal chat, vision and study; 9B switches in for Deep thinking and exams. Only one text model stays loaded.
         </p>
       </div>
 
       {/* System health */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Server size={14} className="text-[#7c5cff]" />
-            <h3 className="text-sm font-medium text-[#e8e8e8]">System Status</h3>
+            <Server size={14} className="text-[#D97757]" />
+            <h3 className="text-sm font-medium text-[#F0EEE9]">System Status</h3>
           </div>
-          <button onClick={refresh} className="text-[#888] hover:text-[#888] transition-colors">
+          <button onClick={refresh} className="text-[#8F8A80] hover:text-[#8F8A80] transition-colors">
             <RefreshCw size={13} />
           </button>
         </div>
@@ -177,18 +302,18 @@ export default function AdminPage() {
         </div>
         {/* Installed models */}
         {models.length > 0 && (
-          <div className="pt-3 border-t border-[#1d2027]">
+          <div className="pt-3 border-t border-[#302E2C]">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-[10px] text-[#888] uppercase tracking-wider">Installed models</p>
-              <p className="text-[10px] text-[#888]">~{totalDisk.toFixed(1)} GB used</p>
+              <p className="text-[10px] text-[#8F8A80] uppercase tracking-wider">Installed models</p>
+              <p className="text-[10px] text-[#8F8A80]">~{totalDisk.toFixed(1)} GB used</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {models.map(m => (
                 <div key={m.name || m}
-                  className="flex items-center gap-1.5 text-[10px] px-2.5 py-1 rounded-full bg-[#1d2027] text-[#888]">
+                  className="flex items-center gap-1.5 text-[10px] px-2.5 py-1 rounded-full bg-[#302E2C] text-[#8F8A80]">
                   <span className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />
                   {m.name || m}
-                  {m.size_gb ? <span className="text-[#888]">{m.size_gb}GB</span> : null}
+                  {m.size_gb ? <span className="text-[#8F8A80]">{m.size_gb}GB</span> : null}
                 </div>
               ))}
             </div>
@@ -196,75 +321,165 @@ export default function AdminPage() {
         )}
       </div>
 
-      {/* Model selection — single main model */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      {/* Provider keys — UI-entered credentials, applied live */}
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <div className="flex items-center gap-2 mb-2">
+          <KeyRound size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">AI Provider Keys</h3>
+          <span className="text-[10px] text-[#8F8A80] ml-auto">paste · save · live — no restart</span>
+        </div>
+        <p className="text-[10px] text-[#8F8A80] mb-3">
+          Keys apply immediately and are stored per-instance with 0600 file perms. A saved key
+          overrides .env; removing it restores the .env value after restart. Only the last 4
+          characters are ever shown or logged.
+        </p>
+        <div className="space-y-2">
+          {KEY_ROWS.map(row => {
+            const { field, label, hint } = row
+            const st = (keyState?.keys || {})[field] || {}
+            const source = st.stored ? '' : ' (.env)'
+            return (
+              <div key={field} className="flex items-center gap-2">
+                <div className="w-40 flex-shrink-0">
+                  <p className="text-xs text-[#A8A196]">{label}</p>
+                  <p className="text-[10px] text-[#8F8A80] font-mono">
+                    {st.set ? `••••${st.tail || ''}${source}` : 'not set'}
+                  </p>
+                </div>
+                <input
+                  type="password"
+                  aria-label={`${label} API key`}
+                  autoComplete="off"
+                  value={keyDraft[field] || ''}
+                  onChange={e => setKeyDraft(d => ({ ...d, [field]: e.target.value }))}
+                  onKeyDown={e => { if (e.key === 'Enter' && keyDraft[field]) maybeSaveKey(row, keyDraft[field]) }}
+                  placeholder={st.set ? 'replace key' : 'paste key'}
+                  className="flex-1 min-w-0 bg-[#1F1E1D] border border-[#302E2C] rounded-lg px-3 py-1.5 text-xs text-[#84807A] font-mono outline-none focus:border-[#D97757]/40 placeholder-[#45423C]"
+                />
+                <button
+                  onClick={() => maybeSaveKey(row, keyDraft[field] || '')}
+                  disabled={!keyDraft[field] || keySaving === field}
+                  className="text-[10px] px-2.5 py-1 rounded-md bg-[#D97757]/20 text-[#b9a5ff] hover:bg-[#D97757]/30 disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
+                >
+                  {keySaving === field ? '…' : 'Save'}
+                </button>
+                {st.stored ? (
+                  <button
+                    onClick={() => saveKey(field, '')}
+                    title="Remove stored key (.env value returns after restart)"
+                    className="text-[#8F8A80] hover:text-[#ff6b6b] flex-shrink-0 p-1"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                ) : null}
+                <span className="text-[10px] text-[#84807A] w-56 flex-shrink-0 hidden md:block">{hint}</span>
+              </div>
+            )
+          })}
+          <div className="pt-2 mt-2 border-t border-[#302E2C]">
+            <ToggleRow
+              label="Cloud consent"
+              desc="Explicit consent that student messages go to the chosen cloud provider — required alongside a key for any cloud model to respond (same as ARIA_CLOUD_CONSENT=1). Cloud stays off until this is on."
+              value={!!keyState?.cloud_consent}
+              onChange={v => saveKey('aria_cloud_consent', v)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Model selection — task-based routing */}
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-4">
-          <Cpu size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">AI Models — Single Model Setup</h3>
-          <span className="text-[10px] text-[#888] ml-auto">Gemma does everything</span>
+          <Cpu size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">AI Models — Task-Based Routing</h3>
+          <span className="text-[10px] text-[#8F8A80] ml-auto">4B normal · 9B hard</span>
         </div>
         <div className="space-y-4">
           <ModelPicker
             label="Main Model"
-            desc="Handles chat, reasoning, tutoring, math, coding, vision, planning — multimodal"
-            value={config.model || config.reasoning_model || 'gemma3:12b'}
+            desc="Normal chat, tutoring, vision, flashcards and worksheets — fast 4B"
+            value={config.model || config.reasoning_model || 'qwen3.5:4b'}
             installed={modelNames}
             recommended={RECOMMENDED.filter(m => m.role === 'main')}
-            onChange={v => setConfig(c => ({ ...c, model: v, reasoning_model: v, vision_model: v, fallback_model: v, coding_model: v, pptx_model: v }))}
+            onChange={v => setConfig(c => ({ ...c, model: v, reasoning_model: v, coding_model: v, pptx_model: v }))}
+          />
+          <ModelPicker
+            label="Hard Model (Deep thinking)"
+            desc="Used for Deep thinking, quizzes, exam-level study and dense worksheet/OCR work; unloaded when normal chat resumes"
+            value={config.hard_model || 'qwen3.5:9b'}
+            installed={modelNames}
+            recommended={RECOMMENDED.filter(m => m.role === 'hard' || m.role === 'main')}
+            onChange={v => setConfig(c => ({ ...c, hard_model: v }))}
+          />
+          <ModelPicker
+            label="Fallback Model (offline safety net)"
+            desc="Used automatically when the active model fails — keep a local model here and chat never dies"
+            value={config.fallback_model || config.hard_model || config.model || 'qwen3.5:9b'}
+            installed={modelNames}
+            recommended={RECOMMENDED.filter(m => m.role === 'main' || m.role === 'hard')}
+            onChange={v => setConfig(c => ({ ...c, fallback_model: v }))}
           />
           <ModelPicker
             label="Embedding Model"
             desc="ONLY for memory/RAG retrieval — tiny, never used for chat"
-            value={config.embedding_model || 'nomic-embed-text'}
+            value={config.embedding_model || 'qwen3-embedding:0.6b'}
             installed={modelNames}
             recommended={RECOMMENDED.filter(m => m.role === 'embedding')}
             onChange={v => setConfig(c => ({ ...c, embedding_model: v }))}
           />
           <details className="pt-2">
-            <summary className="text-xs text-[#888] cursor-pointer hover:text-[#888]">Advanced — legacy model overrides (optional)</summary>
+            <summary className="text-xs text-[#8F8A80] cursor-pointer hover:text-[#8F8A80]">Advanced — legacy model overrides (optional)</summary>
             <div className="space-y-4 mt-3">
               <ModelPicker
                 label="Vision Model (optional override)"
-                desc="Override only if you have a specialist vision model — otherwise uses Main model"
-                value={config.vision_model || config.model || 'gemma3:12b'}
+                desc="Qwen3.5 4B reads ordinary images; hard mode swaps to the 9B automatically. Override only for a specialist model"
+                value={config.vision_model || config.model || 'qwen3.5:4b'}
                 installed={modelNames}
-                recommended={RECOMMENDED.filter(m => m.role === 'vision')}
+                recommended={RECOMMENDED.filter(m => m.role === 'main' || m.role === 'hard')}
                 onChange={v => setConfig(c => ({ ...c, vision_model: v }))}
+              />
+              <ModelPicker
+                label="Coding Model (optional specialist)"
+                desc="Handles coding-intent messages (code/debug/build) — the configured Fallback covers any failures. Leave same as Main for single-model setup"
+                value={config.coding_model || config.model || ''}
+                installed={modelNames}
+                recommended={[]}
+                onChange={v => setConfig(c => ({ ...c, coding_model: v }))}
               />
               <ModelPicker
                 label="Organizer Model (optional)"
                 desc="File organizer — leave blank to use Main model"
                 value={config.organizer_model || ''}
                 installed={modelNames}
-                recommended={RECOMMENDED.filter(m => m.role === 'reasoning')}
+                recommended={RECOMMENDED.filter(m => m.role === 'main')}
                 onChange={v => setConfig(c => ({ ...c, organizer_model: v }))}
               />
             </div>
           </details>
         </div>
-        <p className="text-[10px] text-[#888] mt-3">Legacy Qwen/Llama models still work if installed, but are not required. Changing Main Model updates all roles at once.</p>
+        <p className="text-[10px] text-[#8F8A80] mt-3">ARIA swaps between the Main and Hard models per task and keeps only one loaded at a time. Legacy models still work if installed. The Fallback Model is your safety net and stays as you set it.</p>
       </div>
 
       {/* Accessibility */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Settings size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">Display &amp; Accessibility</h3>
+          <Settings size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">Display &amp; Accessibility</h3>
         </div>
-        <p className="text-[10px] text-[#888] mb-3">
+        <p className="text-[10px] text-[#8F8A80] mb-3">
           Adjust text size and contrast to make ARIA easier to read. Settings save automatically.
         </p>
         <div className="space-y-3">
           <div>
-            <p className="text-xs text-[#888] mb-1">Text size</p>
+            <p className="text-xs text-[#8F8A80] mb-1">Text size</p>
             <div className="flex gap-2">
               {[['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']].map(([val, label]) => (
                 <button key={val}
                   onClick={() => setUiPrefs({ fontSize: val })}
                   className={`flex-1 py-2 rounded-lg text-xs transition-colors ${
                     uiPrefs.fontSize === val
-                      ? 'bg-[#7c5cff] text-white'
-                      : 'bg-[#1d2027] border border-aria-border text-[#777] hover:text-[#aaa]'
+                      ? 'bg-[#D97757] text-white'
+                      : 'bg-[#302E2C] border border-aria-border text-[#84807A] hover:text-[#A8A196]'
                   }`}>
                   {label}
                 </button>
@@ -275,8 +490,8 @@ export default function AdminPage() {
             onClick={() => setUiPrefs({ contrast: !uiPrefs.contrast })}
             className={`w-full py-2 rounded-lg text-xs transition-colors ${
               uiPrefs.contrast
-                ? 'bg-[#7c5cff] text-white'
-                : 'bg-[#1d2027] border border-aria-border text-[#777] hover:text-[#aaa]'
+                ? 'bg-[#D97757] text-white'
+                : 'bg-[#302E2C] border border-aria-border text-[#84807A] hover:text-[#A8A196]'
             }`}>
             {uiPrefs.contrast ? '✓ High contrast: ON' : 'High contrast: OFF'}
           </button>
@@ -284,99 +499,99 @@ export default function AdminPage() {
       </div>
 
       {/* Image generation */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-4">
-          <HardDrive size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">Image Generation</h3>
+          <HardDrive size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">Image Generation</h3>
         </div>
         <div className="bg-green-500/8 border border-green-500/20 rounded-lg p-3">
           <p className="text-xs text-green-400 font-medium mb-1">✅ Pollinations.ai (recommended for M4)</p>
-          <p className="text-[10px] text-[#888]">
+          <p className="text-[10px] text-[#8F8A80]">
             Free · No GPU needed · No disk space · No install · Uses internet
           </p>
         </div>
       </div>
 
       {/* Memory — the #1 crash cause on 16 GB Macs */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Cpu size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">Memory</h3>
+          <Cpu size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">Memory</h3>
           <button onClick={refreshMemory} aria-label="Refresh memory status"
-            className="ml-auto p-1.5 rounded-full text-[#888] hover:text-[#aaa] hover:bg-[#1d2027] transition-colors">
+            className="ml-auto p-1.5 rounded-full text-[#8F8A80] hover:text-[#A8A196] hover:bg-[#302E2C] transition-colors">
             <RefreshCw size={13} />
           </button>
         </div>
-        <p className="text-[10px] text-[#888] mb-3">
+        <p className="text-[10px] text-[#8F8A80] mb-3">
           {memory ? memory.message : 'Checking RAM pressure…'}
           {memory && memory.swap_percent != null && ` · swap ${memory.swap_percent}%`}
         </p>
         <button onClick={freeRam} disabled={unloading}
-          className="w-full py-2 rounded-lg bg-[#1d2027] border border-aria-border text-xs text-[#e8e8e8] hover:border-[#7c5cff]/50 transition-colors disabled:opacity-60">
+          className="w-full py-2 rounded-lg bg-[#302E2C] border border-aria-border text-xs text-[#F0EEE9] hover:border-[#D97757]/50 transition-colors disabled:opacity-60">
           {unloading ? 'Unloading…' : 'Unload AI models (~8 GB)'}
         </button>
-        <p className="text-[10px] text-[#888] mt-2">
+        <p className="text-[10px] text-[#8F8A80] mt-2">
           Models reload automatically on next use. Biggest RAM savers: fewer Chrome tabs,
           quit Slack/heavy apps while studying.
         </p>
       </div>
 
       {/* AI usage ledger — server-side accounting (last 30 days) */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <BarChart3 size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">AI Usage</h3>
-          <span className="text-[10px] text-[#888] ml-auto">last 30 days</span>
+          <BarChart3 size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">AI Usage</h3>
+          <span className="text-[10px] text-[#8F8A80] ml-auto">last 30 days</span>
         </div>
         {usage ? (
           <>
             <div className="grid grid-cols-3 gap-2 mb-2">
-              <div className="bg-[#0f1013] border border-aria-border rounded-lg p-2 text-center">
-                <div className="text-sm font-semibold text-[#e8e8e8]">{usage.totals?.requests ?? 0}</div>
-                <div className="text-[10px] text-[#888]">Requests</div>
+              <div className="bg-[#1F1E1D] border border-aria-border rounded-lg p-2 text-center">
+                <div className="text-sm font-semibold text-[#F0EEE9]">{usage.totals?.requests ?? 0}</div>
+                <div className="text-[10px] text-[#8F8A80]">Requests</div>
               </div>
-              <div className="bg-[#0f1013] border border-aria-border rounded-lg p-2 text-center">
-                <div className="text-sm font-semibold text-[#e8e8e8]">
+              <div className="bg-[#1F1E1D] border border-aria-border rounded-lg p-2 text-center">
+                <div className="text-sm font-semibold text-[#F0EEE9]">
                   {((usage.totals?.prompt_tokens ?? 0) + (usage.totals?.completion_tokens ?? 0)).toLocaleString()}
                 </div>
-                <div className="text-[10px] text-[#888]">Tokens</div>
+                <div className="text-[10px] text-[#8F8A80]">Tokens</div>
               </div>
-              <div className="bg-[#0f1013] border border-aria-border rounded-lg p-2 text-center">
-                <div className="text-sm font-semibold text-[#e8e8e8]">
+              <div className="bg-[#1F1E1D] border border-aria-border rounded-lg p-2 text-center">
+                <div className="text-sm font-semibold text-[#F0EEE9]">
                   {usage.totals?.estimated_cost_usd > 0 ? `$${usage.totals.estimated_cost_usd.toFixed(2)}` : '$0'}
                 </div>
-                <div className="text-[10px] text-[#888]">Est. cost</div>
+                <div className="text-[10px] text-[#8F8A80]">Est. cost</div>
               </div>
             </div>
-            <p className="text-[10px] text-[#888]">
+            <p className="text-[10px] text-[#8F8A80]">
               Token counts are reported by the model server (exact). Costs are estimates from
               config — local Ollama inference is free. Failures:{' '}
               {usage.totals?.failures ?? 0}
             </p>
           </>
         ) : (
-          <p className="text-[10px] text-[#888]">No usage recorded yet — it fills in as ARIA answers.</p>
+          <p className="text-[10px] text-[#8F8A80]">No usage recorded yet — it fills in as ARIA answers.</p>
         )}
       </div>
 
       {/* Performance — real-device Web Vitals ring buffer */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Zap size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">Performance</h3>
+          <Zap size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">Performance</h3>
           <button onClick={() => { clearWebVitals(); setVitals([]) }} aria-label="Clear performance data"
-            className="ml-auto p-1.5 rounded-full text-[#888] hover:text-[#aaa] hover:bg-[#1d2027] transition-colors">
+            className="ml-auto p-1.5 rounded-full text-[#8F8A80] hover:text-[#A8A196] hover:bg-[#302E2C] transition-colors">
             <Trash2 size={13} />
           </button>
         </div>
         {vitals.length === 0 ? (
-          <p className="text-[10px] text-[#888]">No measurements yet — browse the app and they appear here (LCP/INP/CLS).</p>
+          <p className="text-[10px] text-[#8F8A80]">No measurements yet — browse the app and they appear here (LCP/INP/CLS).</p>
         ) : (
           <div className="space-y-1">
             {vitals.slice(-8).reverse().map((v, i) => (
               <div key={`${v.ts}-${i}`} className="flex items-center gap-2 text-[11px]">
-                <span className="font-mono text-[#888] w-10">{v.name}</span>
-                <span className="text-[#e8e8e8]">{v.value}{v.name === 'CLS' ? '' : 'ms'}</span>
+                <span className="font-mono text-[#8F8A80] w-10">{v.name}</span>
+                <span className="text-[#F0EEE9]">{v.value}{v.name === 'CLS' ? '' : 'ms'}</span>
                 <span className={`ml-auto px-1.5 py-0.5 rounded text-[10px] ${
                   v.rating === 'good' ? 'bg-green-500/10 text-green-400'
                   : v.rating === 'needs-improvement' ? 'bg-amber-500/10 text-amber-400'
@@ -390,16 +605,16 @@ export default function AdminPage() {
       </div>
 
       {/* Remote access — server password for LAN/shared hosting */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
         <div className="flex items-center gap-2 mb-1">
-          <Server size={14} className="text-[#7c5cff]" />
-          <h3 className="text-sm font-medium text-[#e8e8e8]">Remote Access</h3>
+          <Server size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">Remote Access</h3>
         </div>
-        <p className="text-[10px] text-[#888] mb-3">
+        <p className="text-[10px] text-[#8F8A80] mb-3">
           Only needed when the backend sets <code className="font-mono">ARIA_API_TOKEN</code> and
           you connect over the network (not localhost). Stored in this browser only.
         </p>
-            <label htmlFor="aria-server-password" className="text-xs text-[#888] mb-1.5 block">Server password</label>
+            <label htmlFor="aria-server-password" className="text-xs text-[#8F8A80] mb-1.5 block">Server password</label>
         <div className="flex gap-2">
           <input
             type="password"
@@ -409,14 +624,14 @@ export default function AdminPage() {
             placeholder={hasToken ? '•••••••• (saved)' : 'Paste server password'}
             aria-label="Server password"
             id="aria-server-password"
-            className="flex-1 bg-[#0f1013] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/50" />
+            className="flex-1 bg-[#1F1E1D] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/50" />
           <button onClick={saveApiToken}
-            className="px-4 py-2 rounded-lg bg-[#7c5cff] hover:bg-[#6946f3] text-white text-xs font-medium transition-colors">
+            className="px-4 py-2 rounded-lg bg-[#D97757] hover:bg-[#C15F3C] text-white text-xs font-medium transition-colors">
             Save
           </button>
           {hasToken && (
             <button onClick={clearApiToken} aria-label="Remove saved server password"
-              className="px-3 py-2 rounded-lg bg-[#1d2027] border border-aria-border text-[#777] hover:text-[#aaa] transition-colors">
+              className="px-3 py-2 rounded-lg bg-[#302E2C] border border-aria-border text-[#84807A] hover:text-[#A8A196] transition-colors">
               <Trash2 size={14} />
             </button>
           )}
@@ -424,21 +639,21 @@ export default function AdminPage() {
       </div>
 
       {/* Student settings — grade is the source of truth for grade-locking */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
-        <h3 className="text-sm font-medium text-[#e8e8e8] mb-1">Student</h3>
-        <p className="text-[10px] text-[#888] mb-4">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <h3 className="text-sm font-medium text-[#F0EEE9] mb-1">Student</h3>
+        <p className="text-[10px] text-[#8F8A80] mb-4">
           🔒 ARIA is locked to this grade — chat, quizzes, worksheets and visuals are all built
           for it only. To see younger or older content, change the grade here first.
         </p>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="aria-student-name" className="text-xs text-[#888] mb-1.5 block">Name</label>
+            <label htmlFor="aria-student-name" className="text-xs text-[#8F8A80] mb-1.5 block">Name</label>
             <input id="aria-student-name" value={config.student_name || ''}
               onChange={e => setConfig(c => ({ ...c, student_name: e.target.value }))}
-              className="w-full bg-[#0f1013] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/50" />
+              className="w-full bg-[#1F1E1D] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/50" />
           </div>
           <div>
-            <label htmlFor="aria-student-grade" className="text-xs text-[#888] mb-1.5 block">Grade</label>
+            <label htmlFor="aria-student-grade" className="text-xs text-[#8F8A80] mb-1.5 block">Grade</label>
             <select
               id="aria-student-grade"
               value={config.student_grade || 'Year 7'}
@@ -446,33 +661,35 @@ export default function AdminPage() {
                 const year = parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 7
                 setConfig(c => ({ ...c, student_grade: `Year ${year}`, student_age: year + 6 }))
               }}
-              className="w-full bg-[#0f1013] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/50">
+              className="w-full bg-[#1F1E1D] border border-aria-border rounded-lg px-3 py-2 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/50">
               {Array.from({ length: 12 }, (_, i) => i + 1).map(y => (
                 <option key={y} value={`Year ${y}`}>Year {y}</option>
               ))}
             </select>
           </div>
         </div>
-        <p className="text-[10px] text-[#888] mt-2">
+        <p className="text-[10px] text-[#8F8A80] mt-2">
           Age auto-syncs to grade (Year {parseInt(String(config.student_grade || 'Year 7').replace(/\D/g, ''), 10) || 7} ≈ age {(parseInt(String(config.student_grade || 'Year 7').replace(/\D/g, ''), 10) || 7) + 6}).
           Changing grade re-customises all of ARIA — save below to apply.
         </p>
         {/* Country + language for the signed-in account (saves on change,
             no Save button needed) */}
         <div className="mt-4">
-          <CountryLanguageFields role="own" />
+          <CountryLanguageFields mode="own" />
         </div>
       </div>
 
       {/* Feature toggles */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
-        <h3 className="text-sm font-medium text-[#e8e8e8] mb-3">Features</h3>
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <h3 className="text-sm font-medium text-[#F0EEE9] mb-3">Features</h3>
         <div className="space-y-3">
           {[
             ['web_search_enabled', 'Web Search',     'Search the web for current info (needs internet)'],
             ['voice_enabled',      'Voice Input',    'Microphone speech-to-text'],
             ['memory_enabled',     'Memory',         'Remember past conversations (uses ~50MB disk)'],
             ['image_gen_enabled',  'Image Generation','Generate images via Pollinations.ai (needs internet)'],
+            ['computer_access_enabled', 'Computer Access', 'Let ARIA open files, folders and read browser tabs on this Mac — grants expire, students never get it'],
+            ['computer_allow_shell',    'Shell Commands (ARIA)', 'Allow ARIA to run allowlisted shell commands — separate session grant required'],
           ].map(([key, label, desc]) => (
             <ToggleRow key={key}
               label={label} desc={desc}
@@ -483,10 +700,10 @@ export default function AdminPage() {
       </div>
 
       {/* Memory management */}
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
-        <h3 className="text-sm font-medium text-[#e8e8e8] mb-2">Memory</h3>
-        <p className="text-xs text-[#888] mb-3">
-          Conversations and study progress are saved to <code className="text-[#888]">~/.aria_data/</code>
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <h3 className="text-sm font-medium text-[#F0EEE9] mb-2">Memory</h3>
+        <p className="text-xs text-[#8F8A80] mb-3">
+          Conversations and study progress are saved to <code className="text-[#8F8A80]">~/.aria_data/</code>
         </p>
         <button onClick={handleClearMemory} disabled={clearing}
           className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/8 border border-red-500/15 text-red-400 hover:bg-red-500/15 text-xs transition-colors disabled:opacity-50">
@@ -497,9 +714,50 @@ export default function AdminPage() {
 
       {/* Save */}
       <button onClick={save} disabled={saving}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm font-medium disabled:opacity-60 transition-colors">
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#D97757] hover:bg-[#C15F3C] text-white text-sm font-medium disabled:opacity-60 transition-colors">
         {saved ? <><Check size={14} /> Saved!</> : saving ? 'Saving...' : 'Save Settings'}
       </button>
+
+      {/* Step-up modal — re-verify password when the 15-min window expired */}
+      {stepUp ? (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-label="Confirm admin change">
+          <form
+            onSubmit={e => { e.preventDefault(); confirmStepUp() }}
+            className="bg-[#1A1918] border border-[#3B3835] rounded-2xl p-5 w-full max-w-sm"
+          >
+            <div className="flex items-center gap-2 mb-3">
+              <Lock size={16} className="text-[#D97757]" />
+              <h2 className="text-sm font-semibold text-[#F0EEE9]">Confirm it&apos;s you</h2>
+            </div>
+            <p className="text-[11px] text-[#9C968A] mb-3">
+              <span className="text-[#F0EEE9]">{stepUp.label}</span> is a protected admin change
+              (audit-logged with your name on it). This box wants your <span className="text-[#F0EEE9]">ARIA login
+              password</span> — the one you sign into ARIA with, <em>not</em> an API key. Re-enter it to
+              unlock admin actions for 15 minutes.
+            </p>
+            <input
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              value={stepUpPw}
+              onChange={e => setStepUpPw(e.target.value)}
+              aria-label="Admin password"
+              className="w-full bg-[#1F1E1D] border border-[#302E2C] rounded-lg px-3 py-2 text-xs text-[#F0EEE9] outline-none focus:border-[#D97757]/40 mb-2"
+            />
+            {stepUpError ? <p className="text-[10px] text-[#ff6b6b] mb-2">{stepUpError}</p> : null}
+            <div className="flex justify-end gap-2 mt-1">
+              <button type="button" onClick={dismissStepUp}
+                className="text-[10px] px-3 py-1.5 rounded-md text-[#8F8A80] hover:text-[#A8A196]">
+                Cancel
+              </button>
+              <button type="submit" disabled={stepUpBusy || !stepUpPw}
+                className="text-[10px] px-3 py-1.5 rounded-md bg-[#D97757] text-white hover:bg-[#C15F3C] disabled:opacity-40 disabled:cursor-not-allowed">
+                {stepUpBusy ? 'Unlocking…' : 'Unlock & retry'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -508,8 +766,8 @@ function StatusRow({ label, ok, desc }) {
   return (
     <div className="flex items-center gap-2.5">
       <div className={`w-2 h-2 rounded-full flex-shrink-0 ${ok ? 'bg-green-400' : 'bg-red-400 animate-pulse'}`} />
-      <span className="text-xs text-[#aaa] w-32 flex-shrink-0">{label}</span>
-      <span className="text-xs text-[#888]">{desc}</span>
+      <span className="text-xs text-[#A8A196] w-32 flex-shrink-0">{label}</span>
+      <span className="text-xs text-[#8F8A80]">{desc}</span>
     </div>
   )
 }
@@ -517,17 +775,17 @@ function StatusRow({ label, ok, desc }) {
 function ModelPicker({ label, desc, value, installed, recommended, onChange }) {
   return (
     <div>
-      <label className="text-xs text-[#888] font-medium block mb-0.5">{label}</label>
-      <p className="text-[10px] text-[#888] mb-2">{desc}</p>
+      <label className="text-xs text-[#8F8A80] font-medium block mb-0.5">{label}</label>
+      <p className="text-[10px] text-[#8F8A80] mb-2">{desc}</p>
       <div className="space-y-1.5 mb-2">
         {recommended.map(m => (
           <button key={m.name} onClick={() => onChange(m.name)}
             className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-left transition-colors border ${
               value === m.name
-                ? 'border-[#7c5cff]/50 bg-[#7c5cff]/8 text-[#a496ff]'
-                : 'border-[#1d2027] bg-[#0f1013] text-[#888] hover:border-aria-border hover:text-[#aaa]'
+                ? 'border-[#D97757]/50 bg-[#D97757]/8 text-[#E89B7E]'
+                : 'border-[#302E2C] bg-[#1F1E1D] text-[#8F8A80] hover:border-aria-border hover:text-[#A8A196]'
             }`}>
-            <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${installed.some(i => i.includes(m.name.split(':')[0])) ? 'bg-green-400' : 'bg-[#333]'}`} />
+            <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${installed.some(i => i.includes(m.name.split(':')[0])) ? 'bg-green-400' : 'bg-[#45423C]'}`} />
             <span className="font-mono flex-1">{m.name}</span>
             <span className="text-[10px] opacity-60">{m.disk} disk · {m.ram} RAM</span>
             <span className="text-[10px] opacity-50">{m.note}</span>
@@ -537,7 +795,7 @@ function ModelPicker({ label, desc, value, installed, recommended, onChange }) {
       {/* Manual input for other models */}
       <input value={value} onChange={e => onChange(e.target.value)}
         placeholder="or type any model name"
-        className="w-full bg-[#0f1013] border border-[#1d2027] rounded-lg px-3 py-1.5 text-xs text-[#777] font-mono outline-none focus:border-[#7c5cff]/40 placeholder-[#333]" />
+        className="w-full bg-[#1F1E1D] border border-[#302E2C] rounded-lg px-3 py-1.5 text-xs text-[#84807A] font-mono outline-none focus:border-[#D97757]/40 placeholder-[#45423C]" />
     </div>
   )
 }
@@ -546,11 +804,11 @@ function ToggleRow({ label, desc, value, onChange }) {
   return (
     <div className="flex items-center justify-between gap-4">
       <div>
-        <p className="text-xs text-[#aaa]">{label}</p>
-        <p className="text-[10px] text-[#888]">{desc}</p>
+        <p className="text-xs text-[#A8A196]">{label}</p>
+        <p className="text-[10px] text-[#8F8A80]">{desc}</p>
       </div>
       <button onClick={() => onChange(!value)}
-        className={`w-10 h-5 rounded-full transition-colors relative flex-shrink-0 ${value ? 'bg-[#7c5cff]' : 'bg-[#24272e]'}`}>
+        className={`w-10 h-5 rounded-full transition-colors relative flex-shrink-0 ${value ? 'bg-[#D97757]' : 'bg-[#3B3835]'}`}>
         <div className={`w-3.5 h-3.5 rounded-full bg-white absolute top-0.5 transition-all ${value ? 'left-5' : 'left-0.5'}`} />
       </button>
     </div>

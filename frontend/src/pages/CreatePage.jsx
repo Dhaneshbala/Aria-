@@ -21,18 +21,18 @@ export default function CreatePage() {
 
   return (
     <div className="flex flex-col h-full w-full">
-      <div className="flex items-center gap-1 px-3 py-2 border-b border-[#15171c] bg-[#0f1013] sticky top-0 z-10">
-        <span className="text-xs font-semibold text-[#7c5cff] mr-2">Create</span>
+      <div className="flex items-center gap-1 px-3 py-2 border-b border-[#262624] bg-[#1F1E1D] sticky top-0 z-10">
+        <span className="text-xs font-semibold text-[#D97757] mr-2">Create</span>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTab(id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${tab===id ? 'bg-[#7c5cff] text-white' : 'text-[#888] hover:text-[#aaa] hover:bg-[#15171c]'}`}>
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ${tab===id ? 'bg-[#D97757] text-white' : 'text-[#8F8A80] hover:text-[#A8A196] hover:bg-[#262624]'}`}>
             <Icon size={12}/>{label}
           </button>
         ))}
-        <span className="ml-auto text-[10px] text-[#777] hidden sm:block">Or just ask in Chat — everything works there too</span>
+        <span className="ml-auto text-[10px] text-[#84807A] hidden sm:block">Or just ask in Chat — everything works there too</span>
       </div>
       <div className="flex-1 overflow-y-auto">
-        <Suspense fallback={<div className="p-8 text-center text-sm text-[#888]">Loading…</div>}>
+        <Suspense fallback={<div className="p-8 text-center text-sm text-[#8F8A80]">Loading…</div>}>
           {Active && <Active />}
         </Suspense>
       </div>

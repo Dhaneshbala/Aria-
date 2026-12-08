@@ -242,7 +242,7 @@ async def _llm_title_for_turns(
         from models.database import MODELS as _MODELS
         from services.ollama_service import OllamaService
 
-        m = model or _MODELS.get("main", "gemma3:12b")
+        m = model or _MODELS.get("main", "qwen3.5:4b")
         svc = OllamaService()
         # 4s timeout — title is not worth blocking chat
         import asyncio as _asyncio
@@ -277,11 +277,47 @@ async def _llm_title_for_turns(
         return _heuristic_title(turns)
 
 
-class _NomicEmbeddingFunction:
-    """Embedding function that calls nomic-embed-text via Ollama.
-    Keeps memory vectors consistent with KB vectors (both use nomic).
+# ChromaDB's embedding-function protocol requires name()/get_config()/
+# build_from_config(). Without them get_or_create_collection() raises
+# AttributeError, _init_chroma() swallowed it and ARIA silently ran with NO
+# memory at all — this is what made memory look "broken" while every chat
+# still worked. Subclassing the protocol gives us all of it.
+try:
+    from chromadb.api.types import EmbeddingFunction as _ChromaEmbeddingFunction
+except Exception:  # chromadb missing → _init_chroma() fails anyway
+    _ChromaEmbeddingFunction = object  # type: ignore[misc,assignment]
+
+
+class _NomicEmbeddingFunction(_ChromaEmbeddingFunction):
+    """Embedding function that calls the configured Ollama embedding model.
+    Keeps memory vectors consistent with KB vectors (same Ollama model).
     Respects OLLAMA_URL env and MODELS config, handles both /api/embed
     and legacy /api/embeddings, and avoids poisoning DB with zero vectors."""
+
+    def __init__(self) -> None:
+        pass
+
+    @staticmethod
+    def name() -> str:
+        # MUST match the name already persisted inside ~/.aria_data/chromadb —
+        # chroma refuses an EF whose name differs from the collection's stored
+        # one ("embedding function conflict"), which is exactly how memory
+        # ended up switched off. Renaming would orphan the 69 stored memories.
+        # The model actually used comes from MODELS["embedding"] below.
+        return "aria-mxbai-ollama"
+
+    @staticmethod
+    def build_from_config(config: dict) -> "_NomicEmbeddingFunction":
+        return _NomicEmbeddingFunction()
+
+    def get_config(self) -> dict:
+        # Persisted with the collection so a restart rebuilds the same EF.
+        try:
+            from models.database import MODELS as _MODELS
+
+            return {"model": _MODELS.get("embedding", "")}
+        except Exception:
+            return {}
 
     def __call__(self, input: list[str]) -> list[list[float]]:
         import httpx
@@ -292,14 +328,14 @@ class _NomicEmbeddingFunction:
             from models.database import OLLAMA_URL as _OLLAMA_URL
 
             ollama_url = _OLLAMA_URL
-            embed_model = _MODELS.get("embedding", "nomic-embed-text")
+            embed_model = _MODELS.get("embedding", "qwen3-embedding:0.6b")
         except Exception:
             ollama_url = (
                 os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
                 .rstrip("/")
                 .split("/api")[0]
             )
-            embed_model = os.environ.get("ARIA_EMBED_MODEL", "nomic-embed-text")
+            embed_model = os.environ.get("ARIA_EMBED_MODEL", "qwen3-embedding:0.6b")
 
         # Normalize model variants — Ollama may have :latest suffix
         candidates = [embed_model]
@@ -373,7 +409,8 @@ class MemoryService:
 
             db_path = str(DATA_DIR / "chromadb")
             client = chromadb.PersistentClient(path=db_path)
-            # Use nomic-embed-text via Ollama for consistent embeddings with KB
+            # Embed through Ollama (models.MODELS["embedding"]) so memory
+            # vectors match the KB's vectors — same model, same space.
             embedding_fn = _NomicEmbeddingFunction()
             self._collection = client.get_or_create_collection(
                 name="aria_memory",
@@ -390,7 +427,13 @@ class MemoryService:
         except Exception as e:
             logger.debug("Chroma init failed: %s", e)
 
-    async def save(self, conversation_id: str, user_msg: str, ai_msg: str):
+    async def save(
+        self,
+        conversation_id: str,
+        user_msg: str,
+        ai_msg: str,
+        model: str | None = None,
+    ):
         """Save a conversation turn to both local and global stores."""
         ts = datetime.now(UTC).isoformat()
         turn = {
@@ -422,7 +465,9 @@ class MemoryService:
 
                 try:
                     loop = _asyncio.get_running_loop()
-                    loop.create_task(self._background_llm_title(conversation_id))
+                    loop.create_task(
+                        self._background_llm_title(conversation_id, model=model)
+                    )
                 except RuntimeError:
                     pass
         except Exception:
@@ -452,13 +497,15 @@ class MemoryService:
             except Exception as e:
                 logger.debug("Memory save failed (continuing without memory): %s", e)
 
-    async def _background_llm_title(self, conversation_id: str):
+    async def _background_llm_title(
+        self, conversation_id: str, model: str | None = None
+    ):
         try:
             convs = _load_json(CONVERSATIONS_FILE, {})
             turns = convs.get(conversation_id, [])
             if not turns:
                 return
-            new_title = await _llm_title_for_turns(turns)
+            new_title = await _llm_title_for_turns(turns, model=model)
             if new_title:
                 titles = _load_titles()
                 if titles.get(conversation_id) != new_title:
@@ -487,14 +534,17 @@ class MemoryService:
         return clean
 
     async def regenerate_title(
-        self, conversation_id: str, use_llm: bool = True
+        self,
+        conversation_id: str,
+        use_llm: bool = True,
+        model: str | None = None,
     ) -> str | None:
         convs = _load_json(CONVERSATIONS_FILE, {})
         turns = convs.get(conversation_id, [])
         if not turns:
             return None
         if use_llm:
-            new_title = await _llm_title_for_turns(turns)
+            new_title = await _llm_title_for_turns(turns, model=model)
         else:
             new_title = _heuristic_title(turns)
         if new_title:

@@ -151,7 +151,7 @@ async def _learn_once():
             )
 
         svc = StudyService()
-        model = MODELS.get("main", "gemma3:12b")
+        model = MODELS.get("main", "qwen3.5:4b")
         for topic in weak:
             # Check still idle before each topic (abort if user returned)
             if time.time() - get_last_activity() < IDLE_THRESHOLD_SEC:

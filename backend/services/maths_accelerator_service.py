@@ -743,7 +743,10 @@ def _build_prompt(topic: dict, tier: str, count: int) -> str:
     # The band label follows the account's country, so a China student
     # also sees 初中-style labels in the material itself.
     try:
-        stage_disp = stage_label_for(topic.get("stage_code", ""), with_years=False) or topic["stage"]
+        stage_disp = (
+            stage_label_for(topic.get("stage_code", ""), with_years=False)
+            or topic["stage"]
+        )
     except Exception:
         stage_disp = topic["stage"]
     return (
@@ -865,7 +868,7 @@ async def generate_set(
             cfg = get_config()
             model = cfg.get("model") or cfg.get("reasoning_model") or MODELS["main"]
         except Exception:
-            model = "gemma3:12b"
+            model = "qwen3.5:4b"
 
     try:
         from services.ollama_service import OllamaService

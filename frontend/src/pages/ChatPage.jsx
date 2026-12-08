@@ -7,51 +7,31 @@ import { useChat } from '../hooks/useChat'
 import Message from '../components/Message'
 import ChatInput from '../components/ChatInput'
 import ExportButton from '../components/ExportButton'
-import { Zap, BookOpen, Calculator, Globe, FlaskConical, Code, FileText, MessageCircleQuestion, Drama } from 'lucide-react'
-
-const SUGGESTIONS = [
-  { icon: Calculator,   text: 'Explain quadratic equations step by step', short: 'Solve maths' },
-  { icon: FlaskConical, text: 'How does photosynthesis work? Draw a mind map', short: 'Explain science' },
-  { icon: Globe,        text: 'Summarise the causes of World War 1', short: 'History summary' },
-  { icon: Code,         text: 'Teach me Python for loops with examples', short: 'Coding help' },
-  { icon: BookOpen,     text: 'Make a quiz on the solar system — medium', short: 'Make a quiz' },
-  { icon: FileText,     text: 'Create study notes on the French Revolution', short: 'Study notes' },
-]
+import PermissionCard from '../components/PermissionCard'
+import { BrandMark } from '../components/Brand'
+import ArtifactPanel from '../components/ArtifactPanel'
+import { Zap, MessageCircleQuestion, Drama, Flame, Brain, Network, History, ListChecks } from 'lucide-react'
 
 const GEMINI_CHIPS = [
-  { icon: '📝', label: 'Make a quiz', prompt: 'Make a quiz on my weakest topic — medium, 5 questions' },
-  { icon: '🧠', label: 'Explain', prompt: 'Explain photosynthesis step by step' },
-  { icon: '🗺️', label: 'Mind map', prompt: 'Draw me a mind map of the water cycle' },
-  { icon: '📊', label: 'Timeline', prompt: 'Make a timeline for World War 2' },
+  { icon: ListChecks, label: 'Make a quiz', prompt: 'Make a quiz on my weakest topic — medium, 5 questions' },
+  { icon: Brain,      label: 'Explain',     prompt: 'Explain photosynthesis step by step' },
+  { icon: Network,    label: 'Mind map',    prompt: 'Draw me a mind map of the water cycle' },
+  { icon: History,    label: 'Timeline',    prompt: 'Make a timeline for World War 2' },
 ]
 
-function ProgressBar() {
-  const { progress, progressSteps, isStreaming } = useStore()
+/* Claude-style quiet activity line. Claude never advertises the model
+   name, a percentage, or a fake task checklist while it works — just one
+   muted shimmering label. Tool-activity labels stay informative
+   ("Searching your notes"), but "Thinking with <model>" collapses to
+   "Thinking". */
+function ClaudeThinking() {
+  const { progress, isStreaming } = useStore()
   if (!isStreaming || !progress) return null
-  const pct = progress.pct || 0
+  let label = (progress.label || '').replace(/\s*with\s+[A-Za-z0-9.:+\-_/]+.*$/i, '') || 'Thinking'
+  if (/thinking|understanding|analys/i.test(label)) label = 'Thinking'
   return (
-    <div className="sticky top-0 z-10 bg-aria-bg/90 backdrop-blur border-b border-aria-border px-4 py-2">
-      <div className="w-full">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-xs text-[#a496ff] font-medium flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#7c5cff] animate-pulse" />
-            {progress.label || 'Thinking...'}
-          </span>
-          <span className="text-[10px] text-aria-muted">{pct}%</span>
-        </div>
-        <div className="w-full bg-aria-surface rounded-full h-1.5 overflow-hidden">
-          <div className="bg-gradient-to-r from-[#7c5cff] to-[#22d3ee] h-1.5 rounded-full transition-all duration-500 ease-out" style={{ width: `${pct}%` }} />
-        </div>
-        {progressSteps.length > 1 && (
-          <div className="flex gap-1.5 mt-1.5 flex-wrap">
-            {progressSteps.map(s => (
-              <span key={s.step} className={`text-[10px] px-1.5 py-0.5 rounded-full border ${s.status === 'done' ? 'bg-[#7c5cff]/15 text-[#a496ff] border-[#7c5cff]/20' : s.status === 'running' ? 'bg-aria-surface text-aria-muted border-aria-border animate-pulse' : 'bg-aria-surface text-aria-muted border-aria-border'}`}>
-                {s.status === 'done' ? '✓' : s.status === 'running' ? '⏳' : '•'} {s.label || s.step}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+    <div className="px-6 lg:px-8 pt-3 pb-1">
+      <span className="shimmer-text text-[13px]">{label}…</span>
     </div>
   )
 }
@@ -61,9 +41,11 @@ export default function ChatPage() {
   const navigate = useNavigate()
   const {
     conversationId, messages, isStreaming, ollamaStatus, mode,
-    setConversationId, setMessages,
+    setConversationId, setMessages, artifactOpen, activeArtifact,
   } = useStore()
   const { sendMessage } = useChat()
+  // Artifacts auto-open the panel too aggressively during long streams?
+  // No — extras arrive once, complete (backend parses before emitting).
   const bottomRef = useRef()
   const [convMissing, setConvMissing] = useState(false)
   const touchX = useRef(null)
@@ -125,7 +107,8 @@ export default function ChatPage() {
   const isEmpty = messages.length === 0
 
   return (
-    <div className="flex flex-col h-full w-full bg-aria-bg" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div className="flex h-full w-full bg-aria-bg" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="flex flex-col flex-1 min-w-0 h-full">
       {/* Toolbar — only when chatting */}
       {messages.length > 0 && (
         <div className="flex items-center justify-end px-4 py-1.5">
@@ -153,7 +136,7 @@ export default function ChatPage() {
       {mode === 'hype' && (
         <div className="flex justify-center pt-2">
           <span className="px-3 py-1 rounded-full bg-orange-500/15 border border-orange-500/30 text-[11px] text-orange-300 flex items-center gap-1.5">
-            🔥 Hype tutor — LET'S GOOO, free marks incoming
+            <Flame size={13} /> Hype tutor — LET'S GOOO, free marks incoming
           </span>
         </div>
       )}
@@ -172,8 +155,11 @@ export default function ChatPage() {
         </div>
       )}
 
-      {/* Progress bar */}
-      <ProgressBar />
+      {/* Claude-style permission card — ARIA awaits an Allow to touch the Mac */}
+      <PermissionCard sendMessage={sendMessage} />
+
+      {/* Quiet activity line — Claude style */}
+      <ClaudeThinking />
 
       {/* Messages / Welcome / Not-found */}
       <div className="flex-1 overflow-y-auto">
@@ -183,7 +169,7 @@ export default function ChatPage() {
             <h1 className="text-lg font-semibold text-aria-text mb-1">Conversation not found</h1>
             <p className="text-sm text-aria-muted mb-5">It may have been deleted on another device.</p>
             <button onClick={() => { setConvMissing(false); navigate('/chat') }}
-              className="px-4 py-2 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm transition-colors">
+              className="px-4 py-2 rounded-xl bg-[#D97757] hover:bg-[#C15F3C] text-white text-sm transition-colors">
               Start new chat
             </button>
           </div>
@@ -191,10 +177,19 @@ export default function ChatPage() {
           <Welcome onSuggest={(text) => sendMessage({ text })} sendMessage={sendMessage} isStreaming={isStreaming} />
         ) : (
           <div className="w-full px-6 lg:px-8 py-6">
-            {messages.map(msg => (
-              <Message key={msg.id} msg={msg} onSuggest={(text) => sendMessage({ text })}
-                onRetry={(payload) => sendMessage({ ...payload, isRetry: true })} />
-            ))}
+            {messages.map((msg, idx) => {
+              // Retry target: the user message right before this assistant reply
+              let prevUserText = null
+              for (let j = idx - 1; j >= 0; j--) {
+                if (messages[j].role === 'user') { prevUserText = messages[j].content; break }
+              }
+              const isLastAssistant = idx === messages.length - 1 || messages.slice(idx + 1).every(m => m.role !== 'assistant')
+              return (
+                <Message key={msg.id} msg={msg} onSuggest={(text) => sendMessage({ text })}
+                  prevUserText={prevUserText} isLastAssistant={isLastAssistant}
+                  onRetry={(payload) => sendMessage({ ...payload, isRetry: true })} />
+              )
+            })}
             <div ref={bottomRef} />
           </div>
         )}
@@ -209,15 +204,28 @@ export default function ChatPage() {
           </p>
         </div>
       )}
+      </div>
+
+      {/* Artifact side panel — Claude keeps the conversation flowing while
+          structured work lives at half the canvas, opened automatically. */}
+      {artifactOpen && activeArtifact && (
+        <aside className="hidden lg:flex w-[440px] xl:w-[500px] shrink-0 border-l border-[#302E2C] bg-aria-surface" aria-label="Artifact panel">
+          <ArtifactPanel />
+        </aside>
+      )}
     </div>
   )
 }
 
 function Welcome({ onSuggest, sendMessage, isStreaming }) {
-  const { config } = useStore()
-  const name = config.student_name && config.student_name !== 'Student' ? config.student_name : 'there'
+  const { config, authUser } = useStore()
+  const cfgName = config.student_name && config.student_name !== 'Student' ? config.student_name : ''
+  const acctName = authUser?.display_name || authUser?.username || ''
+  const name = cfgName || (acctName && !/^(student|local user|user)$/i.test(acctName) ? acctName : 'there')
   const displayName = name.charAt(0).toUpperCase() + name.slice(1)
   const handleSend = sendMessage || (({ text }) => onSuggest(text))
+  const h = new Date().getHours()
+  const greeting = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   // Prefill handed off from the dashboard shortcuts (one-shot).
   const [draft, setDraft] = useState(() => {
     try {
@@ -229,50 +237,28 @@ function Welcome({ onSuggest, sendMessage, isStreaming }) {
   return (
     <div className="flex flex-col items-center justify-center min-h-full px-6 lg:px-8 py-8 md:py-12">
       <div className="w-full flex flex-col items-center">
-        {/* Hero greeting — brand gradient */}
-        <h1 className="text-[40px] sm:text-[48px] md:text-[56px] font-normal leading-[1.05] tracking-tight text-center">
-          <span className="evolve-gradient-text">Hello, {displayName}</span>
+        {/* Claude welcome: the mark, one serene greeting, the composer. */}
+        <BrandMark size={34} className="mb-6" />
+        <h1 className="text-[32px] sm:text-[38px] md:text-[42px] font-normal leading-[1.1] tracking-tight text-center text-[#F5F1E8]" style={{ fontFamily: "'Copernicus', ui-serif, Georgia, serif" }}>
+          {greeting}, {displayName}
         </h1>
-        <h2 className="text-[40px] sm:text-[48px] md:text-[56px] font-normal leading-[1.05] tracking-tight text-aria-muted text-center -mt-1">
-          How can I help?
-        </h2>
-        <p className="text-sm text-aria-muted mt-4 mb-8 text-center">Your private study assistant — offline, on-device</p>
+        <p className="text-sm text-aria-muted mt-2 mb-8 text-center">Working for you — offline, on-device, private</p>
 
-        {/* Centered composer — Gemini puts input in the middle when empty */}
+        {/* Centered composer */}
         <div className="w-full">
           <ChatInput onSend={handleSend} disabled={isStreaming} focusOnMount text={draft} onTextChange={setDraft} />
           <p className="text-center text-[11px] text-aria-muted mt-3">ARIA can make mistakes — verify important work</p>
         </div>
 
-        {/* Quick chips — Gemini style horizontal pills */}
+        {/* Quiet feature chips — synonyms for what a full ask handles */}
         <div className="flex flex-wrap justify-center gap-2 mt-6 w-full">
           {GEMINI_CHIPS.map(c => (
             <button
               key={c.label}
               onClick={() => onSuggest(c.prompt)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-aria-surface hover:bg-[#1d2027] border border-aria-border hover:border-[#2f343d] text-sm text-aria-text transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-aria-surface hover:bg-[#302E2C] border border-aria-border hover:border-[#4A4642] text-sm text-aria-text transition-colors"
             >
-              <span>{c.icon}</span> {c.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Suggestion cards — Gemini 2x2 grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full mt-8">
-          {SUGGESTIONS.slice(0, 4).map(({ icon: Icon, text, short }) => (
-            <button
-              key={text}
-              onClick={() => onSuggest(text)}
-              className="group relative flex flex-col text-left p-4 rounded-2xl bg-aria-surface hover:bg-[#1d2027] border border-aria-border hover:border-[#2f343d] transition-all min-h-[110px]"
-            >
-              <div className="flex items-start justify-between mb-3">
-                <span className="text-xs font-medium text-aria-muted uppercase tracking-wide">{short}</span>
-                <span className="w-8 h-8 rounded-full bg-[#1d2027] group-hover:bg-[#2f343d] flex items-center justify-center shrink-0">
-                  <Icon size={16} className="text-[#a496ff]" />
-                </span>
-              </div>
-              <span className="text-[13px] leading-snug text-aria-text line-clamp-2 pr-2">{text}</span>
-              <span className="absolute bottom-3 right-3 w-6 h-6 rounded-full bg-aria-bg group-hover:bg-aria-surface flex items-center justify-center text-aria-muted text-xs">↗</span>
+              <c.icon size={15} className="text-[#A8A196]" /> {c.label}
             </button>
           ))}
         </div>

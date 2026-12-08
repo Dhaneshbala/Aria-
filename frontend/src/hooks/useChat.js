@@ -8,6 +8,7 @@ import { useCallback, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useStore } from '../store'
 import { streamChat, getConversations } from '../services/api'
+import { startImageJobPolling, stopImageJobPolling } from '../services/imageJobs'
 import { showToast } from '../components/Toast'
 
 // Module-level — survives ChatPage unmount
@@ -61,16 +62,20 @@ export function useChat() {
     }
   }, [])
 
-  const sendMessage = useCallback(async ({ text, image, document, documents, isRetry }) => {
+  const sendMessage = useCallback(async ({ text, image, document, documents, kbDocIds, isRetry }) => {
     // Normalize to array — supports single or multiple PDFs
     const docList = documents && documents.length ? documents : (document ? [document] : [])
     const { isStreaming: streamingNow, conversationId: liveConvId } = useStore.getState()
     if (streamingNow) return
-    if (!isRetry && !text?.trim() && !image && docList.length === 0) return
+    if (!isRetry && !text?.trim() && !image && docList.length === 0 && kbDocs.length === 0) return
     const conversationId = liveConvId
 
     // Attached docs (single or multi)
     const docFiles = [...docList]
+    // Attached notebooks (KB docs) — {file_hash, filename}; wire uses hashes
+    const kbDocs = Array.isArray(kbDocIds) ? kbDocIds : []
+    const kbIds = kbDocs.map(d => d.file_hash || d).filter(Boolean)
+    const kbNames = kbDocs.map(d => d.title || d.filename || d.name || d).filter(Boolean)
 
     // User message bubble — support multiple doc names
     // (skipped on retry: the earlier user message is still on screen)
@@ -84,6 +89,7 @@ export function useChat() {
         imagePreview,
         docName: docFiles[0]?.name || null,
         docNames: docFiles.map(f => f.name),
+        kbNames: kbNames.length ? kbNames : null,
         timestamp: Date.now(),
       }
       addMessage(userMsg)
@@ -109,9 +115,9 @@ export function useChat() {
         const idx = msgs.findLastIndex?.(m => m.role === 'assistant')
           ?? msgs.map(m => m.role).lastIndexOf('assistant')
         if (idx >= 0) {
-          msgs[idx] = { ...msgs[idx], content: '', streaming: true, failed: false, retryPayload: null, tools: [], extras: null, generatedImage: null, generatedDiagram: null, timestamp: Date.now() }
+          msgs[idx] = { ...msgs[idx], content: '', streaming: true, failed: false, retryPayload: null, tools: [], extras: null, generatedImage: null, generatedImageAlt: null, generatedImageError: null, imageJob: null, browserShot: null, generatedDiagram: null, timestamp: Date.now() }
         } else {
-          msgs.push({ id: aiId, role: 'assistant', content: '', streaming: true, tools: [], extras: null, generatedImage: null, generatedDiagram: null, timestamp: Date.now() })
+          msgs.push({ id: aiId, role: 'assistant', content: '', streaming: true, tools: [], extras: null, generatedImage: null, generatedImageAlt: null, generatedImageError: null, imageJob: null, browserShot: null, generatedDiagram: null, timestamp: Date.now() })
         }
         return { messages: msgs }
       })
@@ -124,6 +130,10 @@ export function useChat() {
         tools: [],
         extras: null,
         generatedImage: null,
+        generatedImageAlt: null,
+        generatedImageError: null,
+        imageJob: null,
+        browserShot: null,
         generatedDiagram: null,
         timestamp: Date.now(),
       })
@@ -136,12 +146,14 @@ export function useChat() {
     try {
       await streamChat({
         message: text || ' ',
-        conversationId,
+        conversationId: useStore.getState().tempMode ? '' : conversationId,
         image,
         document: docFiles[0] || null,
         documents: docFiles.length > 1 ? docFiles : null,
+        kbDocIds: kbIds,
         mode,
         signal: activeAbort.signal,
+        temp: useStore.getState().tempMode,
         onChunk: (data) => {
           switch (data.type) {
             case 'intent':
@@ -180,6 +192,22 @@ export function useChat() {
                 const last = msgs[msgs.length - 1]
                 if (last?.role === 'assistant') {
                   msgs[msgs.length - 1] = { ...last, extras: data.content }
+                  // Artifacts: structured content auto-opens the side panel
+                  // (Claude collapses these into the conversation + panel).
+                  const x = data.content || {}
+                  let kind = null, title = null
+                  if (x.quiz?.length)            { kind = 'quiz';       title = 'Quiz' }
+                  else if (x.exam_sim?.length)   { kind = 'quiz';       title = 'Exam simulation' }
+                  else if (x.practice_quiz?.length) { kind = 'quiz';    title = 'Practice questions' }
+                  else if (x.flashcards?.length) { kind = 'flashcards'; title = 'Flashcards' }
+                  else if (x.mindmap)            { kind = 'mindmap';    title = 'Mind map' }
+                  else if (x.worksheet)          { kind = 'doc';        title = 'Worksheet' }
+                  else if (x.cheatsheet)         { kind = 'doc';        title = 'Cheat sheet' }
+                  if (kind) {
+                    useStore.getState().openArtifact({
+                      messageId: last.id, kind, title, extras: x,
+                    })
+                  }
                 }
                 return { messages: msgs }
               })
@@ -229,12 +257,46 @@ export function useChat() {
               })
               break
 
-            case 'image':
+            case 'image_job':
               useStore.setState(s => {
                 const msgs = [...s.messages]
                 const last = msgs[msgs.length - 1]
                 if (last?.role === 'assistant') {
-                  msgs[msgs.length - 1] = { ...last, generatedImage: data.content }
+                  msgs[msgs.length - 1] = {
+                    ...last,
+                    imageJob: data.content,
+                    generatedImageError: null,
+                  }
+                  // The stream can finish before diffusion does. Poll the
+                  // job in the background and attach the image when ready.
+                  if (data.content?.id) {
+                    startImageJobPolling(data.content.id, last.id)
+                  }
+                }
+                return { messages: msgs }
+              })
+              break
+
+            case 'image':
+              if (data.job_id) stopImageJobPolling(data.job_id)
+              useStore.setState(s => {
+                const msgs = [...s.messages]
+                const last = msgs[msgs.length - 1]
+                if (last?.role === 'assistant') {
+                  if (data.purpose === 'verification') {
+                    msgs[msgs.length - 1] = { ...last, browserShot: data.content }
+                  } else if (data.purpose === 'computer') {
+                    msgs[msgs.length - 1] = { ...last, computerShot: data.content }
+                  } else {
+                    msgs[msgs.length - 1] = {
+                      ...last,
+                      generatedImage: data.content,
+                      generatedImageAlt: data.alt || last.generatedImageAlt || 'AI-generated illustration',
+                      generatedImageSource: data.source || last.generatedImageSource || null,
+                      generatedImageError: null,
+                      imageJob: null,
+                    }
+                  }
                 }
                 return { messages: msgs }
               })
@@ -268,10 +330,38 @@ export function useChat() {
               }
               break
 
-            case 'progress':
+            case 'permission':
+              // Claude-style approval: ARIA wants a computer-access grant.
+              // Remember the pending request; the permission card resends it.
+              useStore.setState({
+                permissionNeeded: data.content || { need: 'grant', scope: 'computer' },
+                pendingPermissionText: text || '',
+              })
+              break
+
+            case 'progress': {
               // Update global progress bar
               useStore.getState().setProgress?.(data)
+              // Claude pattern: finished steps collapse to one dim line in
+              // the transcript. Only *informative* lines survive (work that
+              // happened: searches, vision, computer use) — generic markers
+              // like "Done" are noise once the answer is on screen.
+              const INFO_STEP = /(search|looked at|vision|image read|cross-check|youtube|fetch|memory)/i
+              if (data.status === 'done' && data.label && INFO_STEP.test(data.label)) {
+                useStore.setState(s => {
+                  const msgs = [...s.messages]
+                  const last = msgs[msgs.length - 1]
+                  if (last?.role === 'assistant') {
+                    const lines = [...(last.statusLines || []), data.label].filter(
+                      (v, i, a) => a.indexOf(v) === i
+                    ).slice(-3)
+                    msgs[msgs.length - 1] = { ...last, statusLines: lines }
+                  }
+                  return { messages: msgs }
+                })
+              }
               break
+            }
 
             case 'done':
               useStore.getState().clearProgress?.()
@@ -332,8 +422,12 @@ export function useChat() {
             activeBlobUrls = blobUrlsRef.current
           } catch {}
 
-          const { conversationId: curId, messages: finalMsgs } = useStore.getState()
-          if (newConvId && newConvId !== curId) {
+          const { conversationId: curId, messages: finalMsgs, tempMode } = useStore.getState()
+          if (tempMode) {
+            // Incognito: never adopt an id, never touch the sidebar. The
+            // exchange lives only in this scroll — like Claude's ghost chat.
+            useStore.setState({ conversationId: '' })
+          } else if (newConvId && newConvId !== curId) {
             setConversationId(newConvId)
             // For brand-new chat, seed optimistic title from first user message
             try {

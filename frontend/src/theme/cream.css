@@ -1,0 +1,188 @@
+/*
+ * Cream mode — ARIA's light theme, tuned to Claude's daylight palette.
+ * Two layers:
+ *   1. Token overrides: components styled with .aria-* / var(--aria-*) retint free.
+ *   2. Arbitrary-class sheet: slices painted with literal dark hexes
+ *      (bg-[#262624] etc.) map to their daylight counterpart per class.
+ * Selected via [data-theme='cream'] on <html> (set before render in main.jsx).
+ *
+ * Palette (Claude light):
+ *   app bg #FAF9F5 · sidebar #F5F4EF · card #FFFFFF · chip #EFEDE4
+ *   hairline #E5E2D9 · ink #3D3929 · ink-2 #5E5950 · ink-3 #8A8578
+ *   faint #A8A296 · coral #C96442
+ */
+
+/* ── tokens ────────────────────────────────────────────────────────── */
+html[data-theme='cream'],
+[data-theme='cream'] body {
+  --aria-bg: #faf9f5;
+  --aria-surface: #f5f4ef;
+  --aria-surface-variant: #efede4;
+  --aria-border: #e0ddd2;
+  --aria-border-light: #d9d6cb;
+  --aria-accent: #c96442;
+  --aria-accent-purple: #c96442;
+  --aria-glow: rgba(201, 100, 66, 0.10);
+  --aria-cyan: #b0722f;
+  --aria-gradient: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(201, 100, 66, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 90% 10%, rgba(176, 114, 47, 0.05), transparent 50%);
+  background: #faf9f5;
+  color: #3d3929;
+}
+
+[data-theme='cream'] ::selection { background: rgba(201, 100, 66, 0.22); color: #3d3929; }
+[data-theme='cream'] ::-webkit-scrollbar-thumb { background: #d5d1c4; }
+[data-theme='cream'] ::-webkit-scrollbar-thumb:hover { background: #c2bdae; }
+
+/* prose rules in index.css hardcode dark surfaces */
+[data-theme='cream'] .prose pre { background: #f0eee6; border-color: #e5e2d9; }
+[data-theme='cream'] .prose strong { color: #26231c; }
+[data-theme='cream'] .prose th { background: #efede4; border-color: #e5e2d9; }
+
+/* Composer pill — the surface var carries it; the focus brighten is a literal */
+[data-theme='cream'] .gemini-pill-input { background: #ffffff; }
+[data-theme='cream'] .gemini-pill-input:focus-within {
+  background: #ffffff;
+  border-color: rgba(201, 100, 66, 0.45);
+  box-shadow: 0 2px 14px rgba(61, 57, 41, 0.10);
+}
+
+/* ── backgrounds ───────────────────────────────────────────────────── */
+[data-theme='cream'] .bg-\[\#1F1E1D\],
+[data-theme='cream'] .bg-\[\#1A1918\],
+[data-theme='cream'] .bg-\[\#252422\],
+[data-theme='cream'] .bg-\[\#1a1b1c\],
+[data-theme='cream'] .bg-\[\#2a2a2e\] { background-color: #faf9f5; }
+[data-theme='cream'] .bg-\[\#262624\] { background-color: #f5f4ef; }
+[data-theme='cream'] .bg-\[\#131314\], [data-theme='cream'] .bg-\[\#0b0b0b\],
+[data-theme='cream'] .bg-\[\#0d0d0d\], [data-theme='cream'] .bg-\[\#111\],
+[data-theme='cream'] .bg-\[\#1B1A19\] { background-color: #f0eee6; }
+[data-theme='cream'] .bg-\[\#2A2827\] { background-color: #ffffff; }
+[data-theme='cream'] .bg-\[\#302E2C\] { background-color: #efede4; }
+[data-theme='cream'] .bg-\[\#3B3835\] { background-color: #e9e6db; }
+[data-theme='cream'] .bg-\[\#45423C\] { background-color: #e0ddcf; }
+[data-theme='cream'] .bg-\[\#4A4642\] { background-color: #d9d6cb; }
+[data-theme='cream'] .bg-\[\#5c5851\] { background-color: #b0aa9c; }
+
+[data-theme='cream'] .hover\:bg-\[\#302E2C\]:hover { background-color: #e8e5d9; }
+[data-theme='cream'] .hover\:bg-\[\#3B3835\]:hover { background-color: #e2ded1; }
+[data-theme='cream'] .hover\:bg-\[\#45423C\]:hover { background-color: #dcd8c9; }
+[data-theme='cream'] .hover\:bg-\[\#4A4642\]:hover { background-color: #d5d1c4; }
+[data-theme='cream'] .hover\:bg-\[\#262624\]:hover { background-color: #eeecdf; }
+[data-theme='cream'] .hover\:bg-\[\#2A2827\]:hover { background-color: #f6f4ea; }
+[data-theme='cream'] .hover\:bg-white\/\[0\.06\]:hover,
+[data-theme='cream'] .hover\:bg-white\/5:hover { background-color: rgba(61, 57, 41, 0.06); }
+
+/* ── text ──────────────────────────────────────────────────────────── */
+[data-theme='cream'] .text-\[\#F0EEE9\],
+[data-theme='cream'] .text-\[\#F5F1E8\],
+[data-theme='cream'] .text-white,
+[data-theme='cream'] .text-\[\#fff\],
+[data-theme='cream'] .text-white\/90,
+[data-theme='cream'] .text-white\/80 { color: #3d3929; }
+[data-theme='cream'] .text-\[\#A8A196\] { color: #55503f; }
+[data-theme='cream'] .text-\[\#9C968A\] { color: #6b655c; }
+[data-theme='cream'] .text-\[\#8F8A80\] { color: #8a8578; }
+[data-theme='cream'] .text-\[\#6E6A62\] { color: #a8a296; }
+[data-theme='cream'] .text-\[\#5c5851\] { color: #b8b2a4; }
+[data-theme='cream'] .text-\[\#C2BEB3\] { color: #8a8578; }
+/* mid/gray literals that ride on cream surfaces */
+[data-theme='cream'] .text-\[\#DCD7CD\] { color: #453f34; }
+[data-theme='cream'] .text-\[\#CCC8BF\] { color: #4f4a40; }
+[data-theme='cream'] .text-\[\#84807A\] { color: #6b655c; }
+[data-theme='cream'] .text-\[\#B5B0A7\] { color: #6b655c; }
+[data-theme='cream'] .text-\[\#262624\], [data-theme='cream'] .text-\[\#302E2C\],
+[data-theme='cream'] .text-\[\#4A4642\] { color: #5e5950; }
+/* accent literals */
+[data-theme='cream'] .text-\[\#E89B7E\] { color: #b05c3c; }
+[data-theme='cream'] .text-\[\#F5D9C4\] { color: #8a4a2f; }
+[data-theme='cream'] .text-\[\#E4B586\] { color: #8a5a30; }
+[data-theme='cream'] .text-\[\#D97757\] { color: #c96442; }
+[data-theme='cream'] .text-\[\#C15F3C\] { color: #b5583a; }
+
+[data-theme='cream'] .hover\:text-white:hover,
+[data-theme='cream'] .hover\:text-\[\#F0EEE9\]:hover { color: #1f1e1d; }
+
+/* ── accent ────────────────────────────────────────────────────────── */
+[data-theme='cream'] .bg-\[\#D97757\] { background-color: #c96442; }
+[data-theme='cream'] .hover\:bg-\[\#c15f3c\]:hover,
+[data-theme='cream'] .hover\:bg-\[\#C15F3C\]:hover { background-color: #b5583a; }
+
+/* ── borders ───────────────────────────────────────────────────────── */
+[data-theme='cream'] .border-\[\#4A4642\],
+[data-theme='cream'] .border-\[\#2A2827\],
+[data-theme='cream'] .border-\[\#262624\],
+[data-theme='cream'] .border-\[\#2E2C2A\],
+[data-theme='cream'] .border-\[\#302E2C\],
+[data-theme='cream'] .border-\[\#1d1d1d\],
+[data-theme='cream'] .border-\[\#1f1f1f\] { border-color: #e5e2d9; }
+[data-theme='cream'] .hover\:border-\[\#4A4642\]:hover,
+[data-theme='cream'] .hover\:border-\[\#5c5851\]:hover { border-color: #d1cdc0; }
+
+/* ── scrims & overlays ─────────────────────────────────────────────── */
+[data-theme='cream'] .bg-black\/60, [data-theme='cream'] .bg-black\/50,
+[data-theme='cream'] .bg-black\/40, [data-theme='cream'] .bg-black\/30,
+[data-theme='cream'] .bg-black\/20, [data-theme='cream'] .bg-black\/10 {
+  background-color: rgb(61 57 41 / var(--tw-bg-opacity, 0.18));
+}
+
+/* ── placeholders ──────────────────────────────────────────────────── */
+[data-theme='cream'] .placeholder-\[\#6E6A62\]::placeholder,
+[data-theme='cream'] .placeholder-\[\#8F8A80\]::placeholder { color: #a19c8f; }
+
+/* ── aria-* token utilities (tailwind.config bakes literal hexes —
+      the config colors don't read the runtime vars, so re-map the used
+      set here; any NEW utility needs an entry appended) ─────────────── */
+[data-theme='cream'] .bg-aria-bg { background-color: #faf9f5; }
+[data-theme='cream'] .bg-aria-surface { background-color: #f5f4ef; }
+[data-theme='cream'] .bg-aria-surface-variant { background-color: #efede4; }
+[data-theme='cream'] .hover\:bg-aria-surface-variant:hover { background-color: #e8e5d9; }
+[data-theme='cream'] .hover\:bg-aria-surface:hover { background-color: #eeecdf; }
+[data-theme='cream'] .bg-aria-raised { background-color: #efede6; }
+[data-theme='cream'] .bg-aria-border-strong { background-color: #d9d6cb; }
+[data-theme='cream'] .bg-aria-accent { background-color: #c96442; }
+[data-theme='cream'] .hover\:bg-aria-accent:hover { background-color: #b5583a; }
+[data-theme='cream'] .bg-aria-accent-dark { background-color: #b5583a; }
+[data-theme='cream'] .hover\:bg-aria-accent-dark:hover { background-color: #a34f34; }
+[data-theme='cream'] .bg-aria-accent\/15 { background-color: rgb(201 100 66 / 0.12); }
+
+[data-theme='cream'] .text-aria-text { color: #3d3929; }
+[data-theme='cream'] .hover\:text-aria-text:hover { color: #1f1e1d; }
+[data-theme='cream'] .text-aria-muted { color: #6b655c; }
+[data-theme='cream'] .hover\:text-aria-muted:hover { color: #55503f; }
+[data-theme='cream'] .text-aria-muted\/70 { color: rgb(107 101 92 / 0.72); }
+[data-theme='cream'] .text-aria-accent { color: #c96442; }
+[data-theme='cream'] .text-aria-accent-light { color: #b5583a; }
+[data-theme='cream'] .text-aria-accent-dark { color: #a34f34; }
+[data-theme='cream'] .placeholder-aria-muted::placeholder { color: #a19c8f; }
+[data-theme='cream'] .text-aria-green { color: #15803d; }
+[data-theme='cream'] .text-aria-yellow { color: #a16207; }
+[data-theme='cream'] .text-aria-red { color: #b91c1c; }
+[data-theme='cream'] .text-aria-blue { color: #1d4ed8; }
+
+[data-theme='cream'] .border-aria-border { border-color: #e5e2d9; }
+[data-theme='cream'] .border-aria-border-strong { border-color: #d1cdc0; }
+[data-theme='cream'] .hover\:border-aria-border:hover { border-color: #d1cdc0; }
+[data-theme='cream'] .hover\:border-aria-border-strong:hover { border-color: #c2bdae; }
+[data-theme='cream'] .border-aria-accent { border-color: #c9644255; }
+[data-theme='cream'] .ring-aria-accent\/25 { --tw-ring-color: rgb(201 100 66 / 0.25); }
+[data-theme='cream'] .ring-aria-accent\/30 { --tw-ring-color: rgb(201 100 66 / 0.30); }
+
+/* brand-gradient surfaces (auth page bg) redirect to flat cream */
+[data-theme='cream'] .aria-bg { background: #faf9f5; }
+[data-theme='cream'] .aria-surface { background: #f5f4ef; border-color: #e5e2d9; }
+[data-theme='cream'] .aria-surface-variant { background: #efede4; border-color: #d9d6cb; }
+
+/* baked from-aria-bg gradient fades (composer fade band) → cream fade */
+[data-theme='cream'] .bg-gradient-to-t.from-aria-bg {
+  background-image: linear-gradient(to top, #faf9f5, #faf9f5 55%, rgba(250, 249, 245, 0));
+}
+[data-theme='cream'] .bg-gradient-to-b.from-aria-bg {
+  background-image: linear-gradient(to bottom, #faf9f5, #faf9f5 55%, rgba(250, 249, 245, 0));
+}
+/* coral fades used by pricing/banner accents */
+[data-theme='cream'] .bg-gradient-to-r.from-\[\#D97757\],
+[data-theme='cream'] .bg-gradient-to-br.from-\[\#D97757\],
+[data-theme='cream'] .bg-gradient-to-b.from-\[\#D97757\] {
+  background-image: linear-gradient(135deg, #c96442, #e0a488);
+}

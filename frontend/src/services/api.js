@@ -28,7 +28,7 @@ export async function apiFetch(url, options = {}) {
 
 // ── Chat (SSE streaming) ──────────────────────────────────────────────────────
 
-export async function streamChat({ message, conversationId, image, document, documents, onChunk, onDone, mode = 'normal', signal }) {
+export async function streamChat({ message, conversationId, image, document, documents, kbDocIds, onChunk, onDone, mode = 'normal', signal, temp = false }) {
   const form = new FormData()
   form.append('message', message)
   if (conversationId) form.append('conversation_id', conversationId)
@@ -37,7 +37,9 @@ export async function streamChat({ message, conversationId, image, document, doc
   if (documents && documents.length) {
     documents.forEach(d => form.append('documents', d))
   }
+  if (kbDocIds && kbDocIds.length) form.append('kb_doc_ids', kbDocIds.join(','))
   form.append('mode', mode)
+  if (temp) form.append('temp', 'true')
 
   const resp = await apiFetch(`${BASE}/chat`, { method: 'POST', body: form, signal })
 
@@ -81,8 +83,18 @@ export const getConversation = (id) =>
 export const deleteConversation = (id) =>
   apiFetch(`${BASE}/chat/conversations/${id}`, { method: 'DELETE' }).then(r => r.json())
 
+export const renameConversation = (id, title) =>
+  apiFetch(`${BASE}/chat/conversations/${id}/title`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  }).then(r => r.json())
+
 export const searchConversations = (query) =>
   apiFetch(`${BASE}/chat/search?q=${encodeURIComponent(query)}`).then(r => r.json())
+
+export const getSkills = () =>
+  apiFetch(`${BASE}/chat/skills`).then(r => r.json()).then(d => d.skills || [])
 
 // ── Study ─────────────────────────────────────────────────────────────────────
 
@@ -303,6 +315,19 @@ export const processYouTube = (url) =>
 
 // ── Image generation ──────────────────────────────────────────────────────────
 
+export const createImageJob = ({ prompt, negative = '', width = 512, height = 512, model = 'flux' }) =>
+  apiFetch(`${BASE}/imagegen/jobs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, negative, width, height, model }),
+  }).then(r => r.json())
+
+export const getImageJob = (jobId) =>
+  apiFetch(`${BASE}/imagegen/jobs/${encodeURIComponent(jobId)}`).then(r => r.json())
+
+export const cancelImageJob = (jobId) =>
+  apiFetch(`${BASE}/imagegen/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' }).then(r => r.json())
+
 // ── Napkin-style diagrams (inline visuals, no separate page) ────────────────
 
 export const suggestVisuals = (prompt, signal) => {
@@ -328,6 +353,24 @@ export const generateDiagram = (prompt, visual_type = null, signal) => {
 // ── Admin ─────────────────────────────────────────────────────────────────────
 
 export const getConfig = () => apiFetch(`${BASE}/admin/config`).then(r => r.json())
+// ── Computer access (Claude-style, permission-gated local Mac peeking) ─────
+export const getComputerStatus = () =>
+  apiFetch(`${BASE}/computer/status`).then(r => r.json())
+
+export const grantComputerAccess = (scope = 'computer', minutes = 120) =>
+  apiFetch(`${BASE}/computer/grant`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope, minutes }),
+  }).then(r => r.json())
+
+export const revokeComputerAccess = (scope = 'computer') =>
+  apiFetch(`${BASE}/computer/grant`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope }),
+  }).then(r => r.json())
+
 export const saveConfig = (data) =>
   apiFetch(`${BASE}/admin/config`, {
     method: 'POST',
@@ -335,6 +378,13 @@ export const saveConfig = (data) =>
     body: JSON.stringify(data),
   }).then(r => r.json())
 export const getModels = () => apiFetch(`${BASE}/admin/models`).then(r => r.json())
+export const getProviderKeys = () => apiFetch(`${BASE}/admin/keys`).then(r => r.json())
+export const setProviderKey = (field, value) =>
+  apiFetch(`${BASE}/admin/keys`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ field, value }),
+  }).then(r => r.json())
 export const unloadModel = (model) => apiFetch(`${BASE}/admin/models/unload`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },

@@ -1,9 +1,10 @@
 """Tests for the AI usage ledger and provider abstraction.
 
-Covers: routing (explicit anthropic: prefix), the consent gate (cloud off by
-default), provider-reported token recording, cost estimation from config
-pricing, daily rollup + retention, and the strict-TLS kill switch for search.
-No real API or Ollama calls — httpx/requests are faked at the client layer.
+Covers: routing (explicit anthropic:/openrouter: prefixes), the consent gate
+(cloud off by default), provider-reported token recording, cost estimation
+from config pricing, daily rollup + retention, and the strict-TLS kill switch
+for search. No real API or Ollama calls — httpx/requests are faked at the
+client layer.
 """
 
 import asyncio
@@ -19,6 +20,8 @@ from config.settings import settings
 from services import ai_providers
 from services.ai_providers import (
     AnthropicProvider,
+    OpenAICompatProvider,
+    OpenRouterProvider,
     ProviderDisabledError,
     resolve_provider,
 )
@@ -46,6 +49,18 @@ def test_anthropic_prefix_routes_to_anthropic():
     assert resolve_provider("anthropic:claude-haiku-5-5") == (
         "anthropic",
         "claude-haiku-5-5",
+    )
+
+
+def test_openrouter_prefix_routes_to_openrouter():
+    # OpenRouter IDs are vendor/model — the colon split must keep the slash.
+    assert resolve_provider("openrouter:anthropic/claude-haiku-4.5") == (
+        "openrouter",
+        "anthropic/claude-haiku-4.5",
+    )
+    assert resolve_provider("openrouter:meta-llama/llama-3.3-70b-instruct") == (
+        "openrouter",
+        "meta-llama/llama-3.3-70b-instruct",
     )
 
 
@@ -247,6 +262,9 @@ class _FakeAnthropicPostClient:
     status: ClassVar[int] = 200
     body: ClassVar[dict] = {}
     n_posts: ClassVar[int] = 0
+    last_body: ClassVar[dict | None] = None
+    last_url: ClassVar[str] = ""
+    last_kwargs: ClassVar[dict] = {}
 
     def __init__(self, *a, **k):
         pass
@@ -261,6 +279,9 @@ class _FakeAnthropicPostClient:
         import httpx
 
         _FakeAnthropicPostClient.n_posts += 1
+        _FakeAnthropicPostClient.last_url = a[0] if a else ""
+        _FakeAnthropicPostClient.last_kwargs = k
+        _FakeAnthropicPostClient.last_body = k.get("json") or a[-1]
         s, body = _FakeAnthropicPostClient.status, _FakeAnthropicPostClient.body
 
         class _Resp:
@@ -325,6 +346,260 @@ def test_anthropic_no_retry_after_final_error(monkeypatch):
     assert _FakeAnthropicPostClient.n_posts == 2, "exactly one retry after 429"
 
 
+# ── OpenRouter provider (OpenAI-compatible; fakes reuse the Anthropic ones) ──
+# Contract under test: SSE chunk text at choices[0].delta.content, final
+# usage chunk (usage: {include: true}), non-stream content at
+# choices[0].message.content, same consent gate + ledger as Anthropic.
+
+
+async def test_openrouter_disabled_without_consent(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", False)
+    provider = OpenRouterProvider(api_key="k")
+    with pytest.raises(ProviderDisabledError):
+        await provider.complete("vendor/model", "hi")
+    with pytest.raises(ProviderDisabledError):
+        [d async for d in provider.stream("vendor/model", "sys", "msg")]
+
+
+async def test_openrouter_disabled_without_key(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "", raising=False)
+    provider = OpenRouterProvider(api_key=None)
+    with pytest.raises(ProviderDisabledError):
+        await provider.complete("vendor/model", "hi")
+
+
+def test_openrouter_enabled_with_consent_and_key(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    OpenRouterProvider(api_key="k")._require_enabled()  # must not raise
+
+
+async def test_openrouter_stream_records_cloud_usage(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _reset_ledger()
+    _SseResp.sse = [
+        'data: {"choices":[{"delta":{"content":"Hi"}}]}',
+        'data: {"choices":[{"delta":{"content":"!"}}]}',
+        'data: {"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":9}}',
+        "data: [DONE]",
+    ]
+    monkeypatch.setattr(ai_providers.httpx, "AsyncClient", _FakeAnthropicStreamClient)
+    deltas = [
+        d
+        async for d in OpenRouterProvider(api_key="k").stream(
+            "vendor/model", "sys", "msg", max_tokens=64
+        )
+    ]
+    assert "".join(deltas) == "Hi!"
+    summary = get_summary(1)
+    assert summary["totals"]["prompt_tokens"] == 4
+    assert summary["totals"]["completion_tokens"] == 9
+    assert summary["totals"]["requests"] == 1
+
+
+async def test_openrouter_complete_returns_content_and_records_usage(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _reset_ledger()
+    _FakeAnthropicPostClient.n_posts = 0
+    _FakeAnthropicPostClient.status = 200
+    _FakeAnthropicPostClient.body = {
+        "choices": [{"message": {"content": "Hello"}}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 5},
+    }
+    monkeypatch.setattr(
+        ai_providers.httpx, "AsyncClient", lambda *a, **k: _FakeAnthropicPostClient()
+    )
+    out = await OpenRouterProvider(api_key="k").complete("vendor/model", "hi")
+    assert out == "Hello"
+    summary = get_summary(1)
+    assert summary["totals"]["prompt_tokens"] == 3
+    assert summary["totals"]["completion_tokens"] == 5
+    assert _FakeAnthropicPostClient.n_posts == 1
+
+
+def test_openrouter_retries_5xx_once(monkeypatch):
+    """Same bounded-retry rule as Anthropic: one retry, then surface it."""
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _FakeAnthropicPostClient.n_posts = 0
+    _FakeAnthropicPostClient.status = 503
+    _FakeAnthropicPostClient.body = {"error": {"message": "upstream busy"}}
+    monkeypatch.setattr(
+        ai_providers.httpx, "AsyncClient", lambda *a, **k: _FakeAnthropicPostClient()
+    )
+    monkeypatch.setattr(ai_providers.time, "sleep", lambda s: None)
+
+    async def run():
+        try:
+            await OpenRouterProvider(api_key="k").complete("vendor/model", "hi")
+            return False
+        except ai_providers.httpx.HTTPError:
+            return True
+
+    failed = asyncio.run(run())
+    assert failed
+    assert _FakeAnthropicPostClient.n_posts == 2, "exactly one retry after 503"
+
+
+def test_openrouter_cost_zero_when_unmapped():
+    """No price configured → honest $0 estimate; tokens are still recorded."""
+    _reset_ledger()
+    record_usage(
+        provider="openrouter",
+        model="vendor/model",
+        prompt_tokens=1_000_000,
+        completion_tokens=1_000_000,
+    )
+    summary = get_summary(1)
+    assert summary["totals"]["estimated_cost_usd"] == 0.0
+    assert summary["totals"]["prompt_tokens"] == 1_000_000
+
+
+def test_openrouter_price_from_map(monkeypatch):
+    from config import pricing as pricing_mod
+
+    monkeypatch.setattr(
+        pricing_mod, "OPENROUTER_MODEL_PRICES", {"vendor/cheap": (2.0, 4.0)}
+    )
+    assert pricing_mod.price_for("openrouter", "vendor/cheap") == (2.0, 4.0)
+
+
+# ── Direct-vendor OpenAI-compatible endpoints (google/nvidia/poolside) ───────
+# Each vendor keeps its OWN key and only activates with it; the request goes
+# to the vendor's OpenAI-compat base with no OpenRouter-specific fields.
+
+
+def test_compat_prefixes_route_to_vendor():
+    from services.ai_providers import OPENAI_COMPAT_PROVIDERS
+
+    for vendor in ("google", "nvidia", "poolside"):
+        assert vendor in OPENAI_COMPAT_PROVIDERS
+    assert resolve_provider("google:gemma-4-26b-a4b-it") == (
+        "google",
+        "gemma-4-26b-a4b-it",
+    )
+
+
+async def test_compat_vendor_only_activates_with_its_own_key(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    monkeypatch.setattr(settings, "poolside_api_key", "", raising=False)
+    # OpenRouter's key enabled does NOT unlock Poolside traffic
+    provider = OpenAICompatProvider(vendor="poolside", api_key=None)
+    with pytest.raises(ProviderDisabledError):
+        await provider.complete("poolside/laguna-s-2.1", "hi")
+
+
+async def test_compat_enabled_with_vendor_key_and_consent(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "google_api_key", "gk", raising=False)
+    OpenAICompatProvider(vendor="google", api_key=None)._require_enabled()  # no raise
+
+
+async def test_poolside_posts_vendor_base_without_openrouter_extras(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "poolside_api_key", "psk", raising=False)
+    _FakeAnthropicPostClient.status = 200
+    _FakeAnthropicPostClient.body = {
+        "choices": [{"message": {"content": "fixed"}}],
+        "usage": {"prompt_tokens": 7, "completion_tokens": 4},
+    }
+    monkeypatch.setattr(
+        ai_providers.httpx, "AsyncClient", lambda *a, **k: _FakeAnthropicPostClient()
+    )
+    out = await OpenAICompatProvider(vendor="poolside", api_key="psk").complete(
+        "poolside/laguna-s-2.1", "fix this bug"
+    )
+    assert out == "fixed"
+    assert (
+        _FakeAnthropicPostClient.last_url
+        == "https://inference.poolside.ai/v1/chat/completions"
+    )
+    assert _FakeAnthropicPostClient.last_kwargs["headers"]["Authorization"] == (
+        "Bearer psk"
+    )
+    body = _FakeAnthropicPostClient.last_body
+    assert "usage" not in body, "OpenRouter-only usage field must not go to poolside"
+    headers = _FakeAnthropicPostClient.last_kwargs["headers"]
+    assert "HTTP-Referer" not in headers and "X-Title" not in headers
+
+
+async def test_google_uses_its_own_key_from_settings(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "google_api_key", "vendor-key", raising=False)
+    _FakeAnthropicPostClient.status = 200
+    _FakeAnthropicPostClient.body = {
+        "choices": [{"message": {"content": "ok"}}],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+    }
+    monkeypatch.setattr(
+        ai_providers.httpx, "AsyncClient", lambda *a, **k: _FakeAnthropicPostClient()
+    )
+    out = await OpenAICompatProvider(vendor="google", api_key=None).complete(
+        "gemma-4-26b-a4b-it", "hi"
+    )
+    assert out == "ok"
+    assert _FakeAnthropicPostClient.last_url == (
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    )
+    assert _FakeAnthropicPostClient.last_kwargs["headers"]["Authorization"] == (
+        "Bearer vendor-key"
+    )
+
+
+# ── Vision: image parts through the cloud adapters ───────────────────────────
+
+
+async def test_openrouter_complete_sends_image_parts(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _FakeAnthropicPostClient.status = 200
+    _FakeAnthropicPostClient.body = {
+        "choices": [{"message": {"content": "A red triangle"}}],
+        "usage": {"prompt_tokens": 2, "completion_tokens": 3},
+    }
+    monkeypatch.setattr(
+        ai_providers.httpx, "AsyncClient", lambda *a, **k: _FakeAnthropicPostClient()
+    )
+    out = await OpenRouterProvider(api_key="k").complete(
+        "google/gemma-4-26b-a4b-it", "what is this", images=[("QUJD", "image/png")]
+    )
+    assert out == "A red triangle"
+    msgs = _FakeAnthropicPostClient.last_body["messages"]
+    assert msgs[0]["role"] == "system"
+    parts = msgs[-1]["content"]
+    assert parts[0] == {"type": "text", "text": "what is this"}
+    assert parts[1]["type"] == "image_url"
+    assert parts[1]["image_url"]["url"] == "data:image/png;base64,QUJD"
+
+
+async def test_anthropic_complete_sends_image_blocks(monkeypatch):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "anthropic_api_key", "k", raising=False)
+    _FakeAnthropicPostClient.status = 200
+    _FakeAnthropicPostClient.body = {
+        "content": [{"type": "text", "text": "A blue square"}],
+        "usage": {"input_tokens": 2, "output_tokens": 3},
+    }
+    monkeypatch.setattr(
+        ai_providers.httpx, "AsyncClient", lambda *a, **k: _FakeAnthropicPostClient()
+    )
+    out = await AnthropicProvider(api_key="k").complete(
+        "claude-haiku-5-5", "what is this", images=[("UVZL", "image/jpeg")]
+    )
+    assert out == "A blue square"
+    msgs = _FakeAnthropicPostClient.last_body["messages"]
+    assert msgs[0]["role"] == "user"
+    parts = msgs[0]["content"]
+    assert parts[0]["type"] == "image"
+    assert parts[0]["source"]["media_type"] == "image/jpeg"
+    assert parts[0]["source"]["data"] == "UVZL"
+    assert parts[1] == {"type": "text", "text": "what is this"}
+
+
 # ── Strict TLS kill switch (research) ────────────────────────────────────────
 
 
@@ -365,3 +640,146 @@ def test_search_tls_fallback_remains_by_default(monkeypatch):
     assert resp is not None
     assert fake.calls[0]["verify"] is True  # first attempt verifies
     assert fake.calls[1]["verify"] is False  # logged downgrade for school proxies
+
+
+# ── OpenAI-compat stream: invisible retry while the busy pool rejects ────────
+# The `:free` endpoints commonly answer 429 for a few seconds. A stream that
+# has emitted NO text yet can safely be retried whole; after the first delta
+# there is no going back, so later failures must propagate as-is.
+
+
+class _CompatSseResp:
+    status: ClassVar[int] = 200
+    sse: ClassVar[list[str]] = [
+        'data: {"choices":[{"delta":{"content":"OK"}}]}',
+        "data: [DONE]",
+    ]
+
+    def raise_for_status(self):
+        import httpx
+
+        if _CompatSseResp.status >= 400:
+            req = httpx.Request("POST", "http://pool.test")
+            raise httpx.HTTPStatusError(
+                f"HTTP {_CompatSseResp.status}",
+                request=req,
+                response=httpx.Response(_CompatSseResp.status, request=req),
+            )
+
+    async def aiter_lines(self):
+        for line in _CompatSseResp.sse:
+            yield line
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
+class _FlakyCompatClient:
+    """Rejects with class `status` for the first `fails` stream() calls."""
+
+    fails: ClassVar[int] = 0
+    n_calls: ClassVar[int] = 0
+    reject_status: ClassVar[int] = 429
+
+    def __init__(self, *a, **k):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    def stream(self, *a, **k):
+
+        _FlakyCompatClient.n_calls += 1
+        if _FlakyCompatClient.n_calls <= _FlakyCompatClient.fails:
+            _CompatSseResp.status = _FlakyCompatClient.reject_status
+        else:
+            _CompatSseResp.status = 200
+        return _CompatSseResp()
+
+
+def _compat_client(monkeypatch, fails: int, status: int = 429) -> None:
+    monkeypatch.setattr(ai_providers.httpx, "AsyncClient", _FlakyCompatClient)
+    _FlakyCompatClient.fails = fails
+    _FlakyCompatClient.reject_status = status
+    _FlakyCompatClient.n_calls = 0
+
+
+@pytest.fixture()
+def _sleepless(monkeypatch):
+    waits: ClassVar[list] = []
+
+    async def _no_sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(ai_providers.asyncio, "sleep", _no_sleep)
+    return waits
+
+
+async def test_busy_pool_retried_and_recovers(monkeypatch, _sleepless):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _compat_client(monkeypatch, fails=2)  # reject twice, then succeed
+    _reset_ledger()
+
+    deltas = [
+        d
+        async for d in OpenAICompatProvider(vendor="openrouter", api_key="k").stream(
+            "google/gemma-4-26b-a4b-it:free", "sys", "msg", max_tokens=16
+        )
+    ]
+    assert "".join(deltas) == "OK"
+    assert _FlakyCompatClient.n_calls == 3  # 2 rejections + 1 success
+    assert _sleepless == [3.0, 8.0]  # backoff ladder ran
+    # Only the subscribe successful attempt is recorded as ok; 2 failed rows.
+    summary = get_summary(1)
+    assert summary["totals"]["requests"] == 3
+
+
+async def test_busy_pool_gives_up_after_budget(monkeypatch, _sleepless):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _compat_client(monkeypatch, fails=99)  # always busy
+    _reset_ledger()
+
+    with pytest.raises(Exception):  # noqa: B017 — provider must fail, any error type
+        collected = []
+        async for d in OpenAICompatProvider(vendor="openrouter", api_key="k").stream(
+            "google/gemma-4-26b-a4b-it:free", "sys", "msg"
+        ):
+            collected.append(d)
+    assert _FlakyCompatClient.n_calls == 3  # initial + 2 retries, then raises
+    assert _sleepless == [3.0, 8.0]
+
+
+async def test_no_retry_once_text_started(monkeypatch, _sleepless):
+    monkeypatch.setattr(settings, "aria_cloud_consent", True)
+    monkeypatch.setattr(settings, "openrouter_api_key", "k", raising=False)
+    _compat_client(monkeypatch, fails=0)
+    # Simulate a mid-stream drop: first delta arrives, THEN the connection
+    # dies. A partially-shown answer cannot be rewound, so the error must
+    # propagate immediately — no retry, no duplicated text.
+    _reset_ledger()
+
+    async def seq_lines(self):
+        import httpx
+
+        yield 'data: {"choices":[{"delta":{"content":"par"}}]}'
+        req = httpx.Request("POST", "http://pool.test")
+        raise httpx.ConnectError("dropped mid-stream", request=req)
+
+    monkeypatch.setattr(_CompatSseResp, "aiter_lines", seq_lines)
+    got = []
+    with pytest.raises(Exception):  # noqa: B017 — provider must fail, any error type
+        async for d in OpenAICompatProvider(vendor="openrouter", api_key="k").stream(
+            "google/gemma-4-26b-a4b-it:free", "sys", "msg"
+        ):
+            got.append(d)
+    assert got == ["par"]  # partial text survived; no duplicated rewind
+    assert _FlakyCompatClient.n_calls == 1  # exactly one attempt — no retry
+    assert _sleepless == []  # no backoff sleeps — mid-stream never retries

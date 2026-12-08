@@ -128,16 +128,60 @@ Why this is better than LAN mode:
 
 ## AI Models (16 GB unified memory — env overrides `ARIA_MAIN_MODEL` / `OLLAMA_URL`)
 
-| Model | Size | RAM | Purpose |
-|---|---|---|---|
-| **qwen3.5:9b** | ~7.6 GB | ~10 GB | Main (multimodal, thinking) — chat, reasoning, vision, coding, math |
-| **nomic-embed-text** | 274 MB | ~0.5 GB | Embeddings only — memory/RAG |
-| **Pollinations.ai** | 0 GB | 0 GB | Image generation (free, uses internet) |
+| Model | Size | Purpose |
+|---|---|---|
+| **qwen3.5:4b** | ~4.0 GB | Normal chat, vision, flashcards, worksheets |
+| **qwen3.5:9b** | ~7.6 GB | Deep thinking, quizzes, exam-level study, dense worksheet/OCR |
+| **qwen3-embedding:0.6b** | ~0.6 GB | Embeddings only — memory/RAG |
+| **Pollinations.ai** | 0 GB | Image generation default (free, uses internet) |
+| **FLUX.2 Klein 4B (mflux Q4)** | ~4.6 GB | Optional local image fallback; no internet needed |
 
-Single generation model avoids RAM pressure. The exact model lives in
-`config.json` (Admin → model settings) — current default `qwen3.5:9b`.
-Optional cloud models (Anthropic Claude) require an explicit
-`anthropic:`-prefixed model ID plus consent envs — see `docs/PROVIDERS.md`.
+Qwen3.5 is multimodal, so the 4B reads ordinary images and the 9B takes over
+for hard mode or dense worksheets — no separate vision model. ARIA routes per
+task and keeps only one text model resident at a time: normal turns run the
+4B, Deep thinking switches to the 9B, then the inactive model is unloaded.
+Flashcards and quizzes request JSON and validate/repair the model output
+locally (JSON-schema decoding is used when the installed Ollama supports it).
+Quizzes use the 9B because the 4B was unreliable at keeping the correct option
+in the list; flashcards stay on the 4B. Quiz questions with self-correcting or
+rambling explanations are discarded and topped up, and numeric answers are
+checked with deterministic solvers (algebra and 10% energy-transfer chains).
+
+Image generation uses Pollinations by default. For offline use, FLUX.2 Klein 4B
+can run locally through [mflux](https://github.com/mflux-community/mflux):
+`uv tool install --upgrade mflux`, then set `IMAGE_LOCAL_FALLBACK=1` (fallback
+only) or `IMAGE_GEN_BACKEND=mflux` (local first). Local FLUX is for
+illustrations, not precise labelled diagrams — those stay on ARIA's editable
+SVG/diagram pipeline. The local model is only considered ready when every
+weight shard is complete; a half-finished download never gets used. Before a
+local FLUX run, ARIA unloads the resident 4B/9B text model to keep unified
+memory free. `ARIA_MEMORY_LIMIT_GB=10` (set in `.env`) caps Ollama’s resident
+model footprint at 10 GiB: the guard keeps the active answerer and unloads the
+inactive 4B/9B and, when needed, the embedding model. It is a model-footprint
+budget, not a cgroup over the whole macOS process. Measured on this 16 GB M4:
+512×512 / 4 steps ≈ 23–26 s
+(≈3.0 GB peak MLX); 1024×1024 / 4 steps ≈ 72 s (≈3.6 GB peak MLX). These
+are illustration times, not a reason to send labelled diagrams through
+diffusion.
+
+Image generation is now a background job: the chat answer finishes immediately,
+the UI shows a “Generating image…” row, and the image appears when the job
+completes. Jobs are private to the signed-in user, cached by prompt/size/model,
+can be cancelled or retried, and carry alt text. The API is
+`POST/GET/DELETE /api/imagegen/jobs` (the old synchronous
+`/api/imagegen/generate` remains for scripts).
+
+Diagram specs are validated on the backend before reaching the renderer:
+duplicate IDs, broken edges, missing chains, unclosed cycles, and overlong
+labels are repaired or replaced with the deterministic fallback. Web answers
+keep source snippets and dates, strip unknown citation IDs, and flag quoted
+passages that do not appear in the retrieved sources.
+
+The exact model lives in `config.json` (Admin → model settings); at startup
+ARIA resolves `MODELS` from env vars → `config.json` → built-in default, so
+every code path uses a model that is actually pulled. Optional cloud models
+(Anthropic Claude) require an explicit `anthropic:`-prefixed model ID plus
+consent envs — see `docs/PROVIDERS.md`.
 
 ## What You Can Do
 
@@ -161,7 +205,8 @@ Just type naturally — ARIA figures out what you need:
 | *[attaches PDF]* "What are quotes about diversity?" | Extracts relevant quotes with page numbers |
 | *"Draw the solar system"* | Generates image (Pollinations.ai, free) |
 | *[pastes YouTube URL]* | Gets transcript, summary, quiz, flashcards |
-| *"Search for latest discoveries about black holes"* | Live web search + answer |
+| *"Search for latest discoveries about black holes"* | Live web research + grounded answer with clickable sources |
+| *"Open Google and search for the Mars rover"* | Opens a real Chrome window, reads the results, and shows a verification screenshot if the site asks for one |
 | *"Debug this code"* + paste code | Explains bugs, suggests fixes |
 
 ---
@@ -185,6 +230,7 @@ Just type naturally — ARIA figures out what you need:
 - Quiz / Flashcards / Exam Plan — still in Create, also via chat
 - Mind maps and diagrams — via chat visuals (pick a style, edit text, export)
 - Background-safe — quiz/flashcard/mind-map/exam-plan generation continues if you navigate away; results land where they belong
+- Structured results render in their own widget — raw `FRONT:`/`BACK:` or `Q1:`/`A)` lines are filtered out of the chat, so the visible answer stays clean Markdown
 - Notes — Structured, Cornell, outline styles (via chat)
 - Essay Feedback / Formula / Timeline / Exam Sim / Audio Overview / Worksheet / Handwriting / Study Intel — just ask in Chat (see table above). Handwriting: upload photo → “check my answer”. Brain handles all via `backend/services/orchestrator.py` intents (`essay_feedback`, `formula`, `timeline`, `exam_sim`, `audio_overview`, `study_intel`, `worksheet_generator`, `image_analysis`).
 
@@ -194,12 +240,35 @@ Just type naturally — ARIA figures out what you need:
 - Terminal command generation
 
 ### Research
-- Web Search — Live DuckDuckGo results
+- Web research — a multi-source pipeline (Wikipedia + Google News RSS +
+  Bing/DuckDuckGo + page text) with strict relevance filtering. Off-topic
+  results are dropped before they reach the model, answers are grounded in
+  the notes, and sources are cited as `[1]`, `[2]`…
+- Explanation questions (“why is the sky blue”) are rewritten to natural
+  interrogative form, ranked toward real explainers (NASA, BBC Bitesize,
+  Britannica, NOAA), and same-words pages (colour swatches, albums, films)
+  are dropped when a genuine explanation exists.
+- Real browser — ARIA drives its own visible Chrome window over the DevTools
+  Protocol when plain HTTP results are weak or when you ask it to open a
+  site. It reads the rendered page (JavaScript included), keeps a persistent
+  profile (`~/.aria_data/browser_profile`) so logins survive, and detects
+  CAPTCHAs/login forms.
+- **Verification, solved by you** — when Chrome asks for a CAPTCHA or a
+  sign-in, a screenshot appears in the chat and the window comes to the
+  front. Complete the check in Chrome, then say **done**; ARIA re-checks the
+  page and continues with the authenticated content. Passwords never pass
+  through ARIA.
 - YouTube Analyser — Paste URL → transcript, summary, quiz, flashcards
+
+> Changed the embedding model? Re-index existing vectors so memory and the
+> knowledge base use the same geometry:
+> `.venv/bin/python scripts/reembed_embeddings_qwen3.py --yes`
+> (dry-run without `--yes`; backs up every Chroma store first).
 
 ### Image Generation
 - Powered by Pollinations.ai (free, no GPU needed)
-- Just describe what you want
+- Just describe what you want — ARIA writes a short caption, not a drawing tutorial
+- Images render inline and stay in chat history
 
 ### Profile
 - Tracks accuracy per subject
@@ -226,7 +295,8 @@ aria-2/
 │   │   ├── document_service.py← PDF/Word/PPT reading
 │   │   ├── memory_service.py ← ChromaDB RAG
 │   │   ├── imagegen_service.py← Pollinations.ai image gen
-│   │   ├── research_service.py← Web search
+│   │   ├── research_service.py← Web research pipeline (relevance + sources)
+│   │   ├── browser_service.py ← Real Chrome: search, page reads, CAPTCHA/login
 │   │   ├── youtube_service.py← Transcript + analysis
 │   │   ├── voice_service.py  ← STT/TTS
 │   │   └── agent_service.py  ← File/terminal operations
@@ -258,6 +328,7 @@ aria-2/
 | What | How |
 |---|---|
 | Backend unit tests (no live AI needed) | `cd backend && .venv/bin/python -m pytest -q --ignore=tests/test_e2e_features.py` (or `make fast` from repo root) |
+| Routing/visual golden set | `cd backend && .venv/bin/python evals/run_golden.py` (51 deterministic cases; `--json` for CI) |
 | Full backend suite **with live model** | `make test` (needs Ollama running with `qwen3.5:9b`) |
 | AI provider & usage ledger tests | `cd backend && .venv/bin/python -m pytest -q tests/test_ai_providers.py` |
 | Frontend unit tests | `cd frontend && npm test` |
@@ -286,12 +357,13 @@ lsof -ti:8000 | xargs kill    # backend
 Then run `./start.sh` again.
 
 ### Models are slow
-Ollama + gemma3:12b needs room — see "Out of RAM" below first. If the model
-itself is the bottleneck, a smaller model answers faster (less accurate).
+Ollama + Qwen3.5 needs room — see "Out of RAM" below first. Normal chat uses
+the 4B; if Deep thinking is on, ARIA intentionally runs the slower 9B. If the
+model itself is the bottleneck, leave Deep thinking off for everyday answers.
 
 ### Out of RAM / app freezes
-This Mac has 16 GB and ARIA's model needs ~8 GB resident. When macOS runs
-out, it kills things. In order of impact:
+This Mac has 16 GB and ARIA's active model needs ~4–8 GB resident. When macOS
+runs out, it kills things. In order of impact:
 1. **Close Chrome tabs** — each renderer is 200-600 MB; 10 tabs ≈ the model.
 2. **Admin → Memory → Unload AI models** — frees ~8 GB instantly; reloads on next use.
 3. Quit Slack and other Electron apps while studying (~400 MB each).

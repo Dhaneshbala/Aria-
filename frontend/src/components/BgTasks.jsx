@@ -26,15 +26,15 @@ export default function BgTasks() {
     <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-4 left-4 z-50 flex flex-col gap-2 max-w-xs">
       {entries.map(([key, t]) => (
         <div key={key}
-          className="flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-2xl border shadow-xl backdrop-blur-md bg-[#161616]/95 border-aria-border">
-          {t.status === 'running' && <Loader size={14} className="animate-spin text-[#7c5cff] flex-shrink-0" />}
+          className="flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-2xl border shadow-xl backdrop-blur-md bg-[#1B1A19]/95 border-aria-border">
+          {t.status === 'running' && <Loader size={14} className="animate-spin text-[#D97757] flex-shrink-0" />}
           {t.status === 'done' && <Check size={14} className="text-green-400 flex-shrink-0" />}
           {(t.status === 'error' || t.status === 'cancelled') && (
             <AlertTriangle size={14} className="text-amber-400 flex-shrink-0" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-[#e8e8e8] truncate">{t.label || 'Task'}</p>
-            <p className="text-[10px] text-[#888]">
+            <p className="text-xs text-[#F0EEE9] truncate">{t.label || 'Task'}</p>
+            <p className="text-[10px] text-[#8F8A80]">
               {t.status === 'running' ? `Running in background · ${elapsed(t)}` :
                t.status === 'done' ? 'Finished — tap View' :
                t.error || t.status}
@@ -42,19 +42,19 @@ export default function BgTasks() {
           </div>
           {t.page && (t.status === 'running' || t.status === 'done') && location.pathname !== t.page && (
             <button onClick={() => navigate(t.page)}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-[#7c5cff] text-white hover:bg-[#6946f3] flex-shrink-0">
+              className="text-[11px] px-2.5 py-1 rounded-full bg-[#D97757] text-white hover:bg-[#C15F3C] flex-shrink-0">
               View
             </button>
           )}
           {t.status === 'running' && (
             <button onClick={() => cancelTask(key)} title="Cancel task"
-              className="p-1.5 rounded-full text-[#888] hover:text-white hover:bg-[#24272e] flex-shrink-0">
+              className="p-1.5 rounded-full text-[#8F8A80] hover:text-white hover:bg-[#3B3835] flex-shrink-0">
               <X size={13} />
             </button>
           )}
           {t.status !== 'running' && (
             <button onClick={() => useStore.getState().clearBgTask(key)} title="Dismiss"
-              className="p-1.5 rounded-full text-[#888] hover:text-white hover:bg-[#24272e] flex-shrink-0">
+              className="p-1.5 rounded-full text-[#8F8A80] hover:text-white hover:bg-[#3B3835] flex-shrink-0">
               <X size={13} />
             </button>
           )}

@@ -28,7 +28,7 @@ export default function ZoomableImage({ src, alt, className = '', downloadName =
       </button>
       {isSafeUrl(src) && (
         <a href={src} download={downloadName}
-          className="text-xs text-[#888] hover:text-[#aaa] mt-1 block">
+          className="text-xs text-[#8F8A80] hover:text-[#A8A196] mt-1 block">
           ↓ Download image
         </a>
       )}

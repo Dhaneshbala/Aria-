@@ -3,12 +3,26 @@ import { http, HttpResponse } from 'msw'
 // Default API mocks for tests. Individual tests override via server.use().
 // Anything unmocked falls through to the real network (bypass).
 export const handlers = [
-  http.get('*/api/admin/health', () => HttpResponse.json({
+  // getHealth() uses the PUBLIC /api/health (admin-gated /api/admin/health
+  // 403s for student/expired sessions — see services/api.js NB).
+  http.get('*/api/health', () => HttpResponse.json({
     status: 'ok',
     ollama: true,
-    model: 'gemma3:12b',
-    embedding_model: 'nomic-embed-text',
+    model: 'qwen3.5:4b',
+    embedding_model: 'qwen3-embedding:0.6b',
   })),
   http.get('*/api/chat/conversations', () => HttpResponse.json([])),
   http.get('*/api/todos', () => HttpResponse.json({ todos: [], cushion: null })),
+  // Admin → AI Provider Keys (masked status only — tests never see real keys).
+  http.get('*/api/admin/keys', () => HttpResponse.json({
+    keys: {}, cloud_consent: false,
+  })),
+  http.post('*/api/admin/keys', async ({ request }) => {
+    const { field, value } = await request.json()
+    return HttpResponse.json({ field, set: Boolean(value), tail: String(value || '').slice(-4) })
+  }),
+  http.get('*/api/admin/config', () => HttpResponse.json({})),
+  http.get('*/api/admin/models', () => HttpResponse.json({ models: [] })),
+  http.get('*/api/v2/usage/summary', () => HttpResponse.json({})),
+  http.get('*/api/diagnostics', () => HttpResponse.json({ checks: { memory: null } })),
 ]

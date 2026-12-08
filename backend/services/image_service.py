@@ -16,7 +16,9 @@ Pipeline (single local model, no extra RAM):
   4. RETRY — empty or one-line answers trigger one simpler retry.
   5. FALLBACK — if vision is down entirely, pure OCR result is returned.
 
-Primary: gemma3:12b multimodal (same model as text — no RAM swap).
+Primary: Qwen3.5 4B multimodal for normal images; the 9B hard model for
+dense worksheets/OCR or Deep thinking (same model family — no separate VL
+model, and only one resident at a time).
 """
 
 import asyncio
@@ -34,7 +36,8 @@ logger = logging.getLogger(__name__)
 # Vision sweet spots: detail survives, token/time cost stays bounded
 MAX_EDGE = 1568  # downscale huge photos to this long edge
 MIN_EDGE = 600  # upscale tiny images below this long edge
-VISION_TIMEOUT = 90  # seconds — M4 needs room for 1568px images
+VISION_TIMEOUT = 120  # seconds — 9B + 1568px image needs headroom
+VISION_MAX_TOKENS = 768  # extraction, not an essay; caps runaway 9B output
 MIN_GOOD_LEN = 60  # answers shorter than this trigger a retry
 
 
@@ -66,7 +69,9 @@ def _build_prompt(ocr_text: str = "") -> str:
         "5. QUESTIONS: only if it is a worksheet or exam — list each "
         "question numbered (Q1, Q2, ...) with full text.\n"
         "Never answer with a single vague sentence. Spend most words on "
-        "sections 1-3 (understanding), not on copying text."
+        "sections 1-3 (understanding), not on copying text.\n"
+        "Be concise: at most 350 words total. For a worksheet, transcribe "
+        "the questions clearly but do NOT solve them — the tutor will do that."
     )
     if ocr_text and ocr_text.strip():
         base += (
@@ -80,9 +85,16 @@ def _build_prompt(ocr_text: str = "") -> str:
 
 class ImageService:
     async def analyse(
-        self, image_data: bytes, mime_type: str, model: str = "gemma3:12b"
+        self, image_data: bytes, mime_type: str, model: str | None = None
     ) -> str:
         """Full pipeline: preprocess → fast OCR → vision WITH ocr text → validate."""
+        if not model:
+            try:
+                from models.database import MODELS as _MODELS
+
+                model = _MODELS.get("main", "qwen3.5:4b")
+            except Exception:
+                model = "qwen3.5:4b"
         loop = asyncio.get_running_loop()
         try:
             processed, prep_note = await loop.run_in_executor(
@@ -219,11 +231,47 @@ class ImageService:
             if simple
             else _build_prompt(ocr_text)
         )
+        # Cloud vision: `openrouter:`/`google:`/`nvidia:`/`poolside:` prefixes
+        # route to the compat adapter with inline image parts (consent-gated
+        # there); `anthropic:` to the Anthropic adapter.
+        # Preprocessed bytes are PNG; raw fallback bytes still decode fine
+        # when served as PNG (providers sniff the real format).
+        from services.ai_providers import (
+            OPENAI_COMPAT_PROVIDERS,
+            AnthropicProvider,
+            OpenAICompatProvider,
+            resolve_provider,
+        )
+
+        provider, cloud_model = resolve_provider(model)
+        if provider == "anthropic":
+            return await AnthropicProvider().complete(
+                cloud_model,
+                prompt,
+                system="You are a careful vision assistant for a student.",
+                max_tokens=1024,
+                images=[(b64, "image/png")],
+                timeout=VISION_TIMEOUT,
+            )
+        if provider in OPENAI_COMPAT_PROVIDERS:
+            return await OpenAICompatProvider(vendor=provider).complete(
+                cloud_model,
+                prompt,
+                system="You are a careful vision assistant for a student.",
+                max_tokens=1024,
+                images=[(b64, "image/png")],
+                timeout=VISION_TIMEOUT,
+            )
         payload = {
             "model": model,
             "messages": [{"role": "user", "content": prompt, "images": [b64]}],
             "stream": False,
-            "options": {"num_ctx": 8192, "temperature": 0.2},
+            "think": False,  # image description is extraction, not chain-of-thought
+            "options": {
+                "num_ctx": 8192,
+                "temperature": 0.2,
+                "num_predict": VISION_MAX_TOKENS,
+            },
         }
         async with httpx.AsyncClient(timeout=VISION_TIMEOUT) as client:
             r = await client.post(f"{OLLAMA_URL}/api/chat", json=payload)

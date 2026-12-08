@@ -22,6 +22,7 @@ class Citation:
         source_title: str = "",
         snippet: str = "",
         page: int | None = None,
+        source_date: str = "",
     ):
         self.index = index
         self.text = text
@@ -30,6 +31,7 @@ class Citation:
         self.source_title = source_title
         self.snippet = snippet
         self.page = page
+        self.source_date = source_date
 
     def to_dict(self):
         d = {
@@ -42,6 +44,8 @@ class Citation:
         }
         if self.page is not None:
             d["page"] = self.page
+        if self.source_date:
+            d["source_date"] = self.source_date
         return d
 
 
@@ -81,6 +85,8 @@ class CitationService:
                         "title": r.get("title", ""),
                         "url": r.get("url", ""),
                         "snippet": r.get("snippet", "")[:300],
+                        "content": (r.get("content") or "")[:2000],
+                        "date": r.get("published") or r.get("date") or "",
                     }
                 )
                 idx += 1
@@ -98,6 +104,8 @@ class CitationService:
                             "title": r.get("title", ""),
                             "url": url,
                             "snippet": r.get("snippet", "")[:300],
+                            "content": (r.get("content") or "")[:2000],
+                            "date": r.get("published") or r.get("date") or "",
                             "role": "cross-check",
                         }
                     )
@@ -114,6 +122,7 @@ class CitationService:
                         "title": r.get("metadata", {}).get("source", "Knowledge Base"),
                         "collection": r.get("collection", ""),
                         "snippet": r.get("text", "")[:200],
+                        "content": r.get("text", "")[:2000],
                         "score": r.get("score", 0),
                     }
                 )
@@ -130,6 +139,7 @@ class CitationService:
                         "title": f"Document (page {page_num})",
                         "page": page_num,
                         "snippet": page_text[:200],
+                        "content": page_text[:2000],
                     }
                 )
                 idx += 1
@@ -143,6 +153,7 @@ class CitationService:
                     "title": youtube_results.get("title", "YouTube Video"),
                     "url": f"https://youtube.com/watch?v={youtube_results.get('video_id', '')}",
                     "snippet": youtube_results.get("transcript", "")[:200],
+                    "content": youtube_results.get("transcript", "")[:2000],
                 }
             )
             idx += 1
@@ -169,11 +180,67 @@ class CitationService:
                     source_title=source.get("title", ""),
                     snippet=source.get("snippet", ""),
                     page=source.get("page"),
+                    source_date=source.get("date", ""),
                 )
                 citations.append(citation)
 
         self.citations = citations
         return text, citations
+
+    def sanitize_text(self, text: str) -> str:
+        """Remove citation markers that do not map to a registered source.
+
+        If no sources are registered, leave the text alone: ``[1]`` may be a
+        legitimate array/index in a maths or coding answer. When sources do
+        exist, a ``[99]`` is a hallucinated citation and must not survive to
+        the UI just because it was not in the metadata list.
+        """
+        if not self.sources or not text:
+            return text
+        valid = {source["index"] for source in self.sources}
+
+        def _replace(match: re.Match) -> str:
+            try:
+                index = int(match.group(1))
+            except ValueError:
+                return match.group(0)
+            return match.group(0) if index in valid else ""
+
+        cleaned = self.CITATION_PATTERN.sub(_replace, text)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        return re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
+
+    def citation_coverage(self, text: str) -> dict:
+        """Small diagnostic: how many citations map, and how many are bogus."""
+        found = [int(m.group(1)) for m in self.CITATION_PATTERN.finditer(text or "")]
+        valid = {source["index"] for source in self.sources}
+        return {
+            "cited": len([i for i in set(found) if i in valid]),
+            "unknown": len([i for i in set(found) if i not in valid]),
+            "sources": len(self.sources),
+        }
+
+    def verify_quotes(self, text: str) -> list[str]:
+        """Return quoted spans (20+ chars) not found in any retrieved source.
+
+        This is deliberately conservative: it only flags exact/near-exact
+        quotations, not paraphrases. A fabricated quotation is a high-confidence
+        grounding failure, so the caller can warn without pretending to do
+        full claim-level fact-checking.
+        """
+        if not self.sources or not text:
+            return []
+        haystack = " ".join(
+            f"{s.get('title', '')} {s.get('snippet', '')} {s.get('content', '')}"
+            for s in self.sources
+        )
+        haystack = re.sub(r"\s+", " ", haystack).lower()
+        unsupported: list[str] = []
+        for match in re.finditer(r'[“"]([^”"]{20,300})[”"]', text):
+            quote = re.sub(r"\s+", " ", match.group(1)).strip().lower()
+            if quote and quote not in haystack:
+                unsupported.append(match.group(1)[:120])
+        return unsupported
 
     def extract_inline_citations(self, text: str) -> list[dict]:
         """Extract citations with their surrounding context for highlighting."""
@@ -207,6 +274,7 @@ class CitationService:
                 "url": s.get("url", ""),
                 "snippet": s.get("snippet", "")[:200],
                 "page": s.get("page"),
+                "date": s.get("date", ""),
                 "score": s.get("score"),
             }
             for s in self.sources

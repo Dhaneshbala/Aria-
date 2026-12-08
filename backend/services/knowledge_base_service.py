@@ -39,7 +39,7 @@ try:
 
     EMBEDDING_MODEL = MODELS["embedding"]
 except Exception:
-    EMBEDDING_MODEL = "nomic-embed-text"
+    EMBEDDING_MODEL = "qwen3-embedding:0.6b"
 CHUNK_SIZE = 800  # Phase 2 free win: larger chunks for science/history (was 600)
 CHUNK_OVERLAP = 120  # was 100 — better context retention
 
@@ -517,8 +517,13 @@ class KnowledgeBaseService:
         collections: list[str] | None = None,
         n_results: int = 5,
         embedding_model: str = EMBEDDING_MODEL,
+        file_hashes: list[str] | None = None,
     ) -> list[dict]:
-        """Semantic search across knowledge base collections."""
+        """Semantic search across knowledge base collections.
+
+        `file_hashes` scopes the search to specific notebooks (docs) — used
+        when the student attaches one or more notebooks to the conversation.
+        """
         from services.ollama_service import OllamaService
 
         ollama = OllamaService()
@@ -526,7 +531,10 @@ class KnowledgeBaseService:
         if not query_emb:
             return []
 
-        if not collections:
+        if file_hashes:
+            # Notebook-attached: search ALL collections but only the given docs.
+            collections = list(COLLECTIONS.keys())
+        elif not collections:
             collections = list(COLLECTIONS.keys())
 
         all_results = []
@@ -536,10 +544,14 @@ class KnowledgeBaseService:
                 count = col.count()
                 if count == 0:
                     continue
+                where = (
+                    {"file_hash": {"$in": list(file_hashes)}} if file_hashes else None
+                )
                 results = col.query(
                     query_embeddings=[query_emb],
                     n_results=min(n_results, count),
                     include=["documents", "metadatas", "distances"],
+                    where=where,
                 )
                 if results and results["documents"]:
                     for doc, meta, dist in zip(

@@ -235,6 +235,24 @@ def test_admin_mutations_require_step_up(monkeypatch):
     assert banned.status_code == 401
 
 
+def test_admin_can_self_grant_computer_without_step_up(monkeypatch):
+    """The in-chat "Allow" card is a session grant, not an admin mutation."""
+    accounts_mode(monkeypatch)
+    c = client()
+    make_user("ivy", role="admin")
+    me = login(c, "ivy")
+    h = bearer(me["token"])
+
+    r = c.post(
+        "/api/computer/grant",
+        json={"scope": "computer", "minutes": 5},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json().get("error", {}).get("type") != "admin_locked"
+    c.delete("/api/computer/grant", headers=h)
+
+
 def test_role_change_is_superadmin_only(monkeypatch):
     accounts_mode(monkeypatch)
     c = client()

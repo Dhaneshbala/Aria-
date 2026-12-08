@@ -101,6 +101,21 @@ class TestAnswerKeySafety:
         assert out["verified"] == "math_corrected"
 
 
+class TestCrossCompare:
+    def test_empty_verifier_answers_do_not_erase_key(self):
+        svc = StudyService()
+        q = {
+            "question": "How much energy reaches the fox?",
+            "options": ["250 J", "100", "4,000 J", "10,000 J"],
+            "correct": "B",
+            "explanation": "The fox receives 100 J.",
+            "verified": "unverified",
+        }
+        out = svc._cross_compare(q, "B", "", "", "")
+        assert out["correct"] == "B"
+        assert out["verified"] == "original"
+
+
 class TestQuizDedup:
     def test_exact_duplicates_removed(self):
         qs = [
@@ -128,6 +143,13 @@ class TestQuizDedup:
         qs = [
             {"question": "What is the powerhouse of the cell?"},
             {"question": "Capital of France?"},
+        ]
+        assert len(_dedupe_questions(qs)) == 2
+
+    def test_numeric_variants_are_kept(self):
+        qs = [
+            {"question": "Grass has 600 kJ. How much reaches the fox?"},
+            {"question": "Grass has 800 kJ. How much reaches the fox?"},
         ]
         assert len(_dedupe_questions(qs)) == 2
 

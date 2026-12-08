@@ -1,6 +1,7 @@
 """Study service — generates quizzes, flashcards, mind maps."""
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -9,6 +10,93 @@ from difflib import SequenceMatcher
 from services.ollama_service import OllamaService
 
 logger = logging.getLogger(__name__)
+
+
+def _strip_json_fences(text: str) -> str:
+    """Remove ```json fences some local models add despite the prompt."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = re.sub(r"^```[A-Za-z0-9_-]*\s*", "", t)
+        t = re.sub(r"\s*```$", "", t).strip()
+    return t
+
+
+def _repair_json(s: str) -> str:
+    """Small, safe repairs for the malformed JSON local models emit.
+
+    Qwen sometimes adds a bare extra token before the closing brace
+    (``...,"forward"}``) or a trailing comma. We only remove those, never
+    invent values, so a repaired object still contains real model output.
+    """
+    s = re.sub(r",\s*([}\]])", r"\1", s)
+    s = re.sub(r',\s*"(?:\\.|[^"\\])*"\s*\}', "}", s)
+    return s
+
+
+def _balanced_json_block(text: str, start: int) -> str | None:
+    """Return the balanced {...}/[...] block starting at ``start``."""
+    if start >= len(text) or text[start] not in "[{":
+        return None
+    opener = text[start]
+    closer = "}" if opener == "{" else "]"
+    depth = 0
+    in_string = False
+    escaped = False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == opener:
+            depth += 1
+        elif ch == closer:
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1]
+    return None
+
+
+def _json_loads_lenient(text: str):
+    """Parse model JSON, tolerating fences, surrounding prose and minor junk."""
+    t = _strip_json_fences(text)
+    if not t:
+        return None
+    candidates = [t]
+    first = next((i for i, ch in enumerate(t) if ch in "[{"), None)
+    if first is not None:
+        block = _balanced_json_block(t, first)
+        if block and block != t:
+            candidates.append(block)
+    for candidate in candidates:
+        for attempt in (candidate, _repair_json(candidate)):
+            try:
+                return json.loads(attempt)
+            except Exception:
+                continue
+    return None
+
+
+def _extract_json_objects(text: str) -> list[dict]:
+    """Extract every parseable JSON object from a malformed array/object."""
+    t = _strip_json_fences(text)
+    objects: list[dict] = []
+    for i, ch in enumerate(t):
+        if ch != "{":
+            continue
+        block = _balanced_json_block(t, i)
+        if not block:
+            continue
+        data = _json_loads_lenient(block)
+        if isinstance(data, dict):
+            objects.append(data)
+    return objects
 
 
 def _fuzz_ratio(a: str, b: str) -> float:
@@ -335,6 +423,300 @@ def _solve_equation_with_sympy(question: str, options: list[str]) -> str:
         return ""
 
 
+def _solve_equation_value(question: str) -> float | None:
+    """Return the single numeric solution for a one-variable equation."""
+    if not question:
+        return None
+    try:
+        import sympy  # type: ignore[import-untyped]
+        from sympy.parsing.sympy_parser import (
+            convert_xor,
+            implicit_multiplication_application,
+            parse_expr,
+            standard_transformations,
+        )
+    except Exception:
+        return None
+
+    eq_match = re.search(
+        r"[0-9a-zA-Z.x⁄+\-*/()^=\s]{2,80}=[0-9a-zA-Z.+\-*/()^x\s]{1,60}", question
+    )
+    if not eq_match:
+        return None
+    matched = eq_match.group(0)
+    eq_pos = matched.index("=")
+    left = _math_run_before(matched, eq_pos)
+    right = _math_run_after(matched, eq_pos)
+    if not left or not right:
+        return None
+    equation_text = f"{left}={right}"
+    vars_in_eq = sorted(
+        set(
+            re.findall(
+                r"\b[a-z]\b|(?<=[0-9.\s()+\-*/^])[a-z](?=[0-9.\s()+\-*/^=]|$)",
+                equation_text,
+            )
+        )
+    )
+    if len(vars_in_eq) != 1:
+        return None
+    var = sympy.Symbol(vars_in_eq[0])
+    try:
+        transformations = standard_transformations + (
+            implicit_multiplication_application,
+            convert_xor,
+        )
+        side = equation_text.split("=")
+        if len(side) != 2:
+            return None
+        lhs = parse_expr(side[0], transformations=transformations)
+        rhs = parse_expr(side[1], transformations=transformations)
+        solutions = sympy.solve(sympy.Eq(lhs, rhs), var, dict=False)
+        if len(solutions) != 1:
+            return None
+        val = sympy.N(solutions[0], 12)
+        return float(val) if val.is_number else None
+    except Exception:
+        return None
+
+
+def _format_number(value: float) -> str:
+    return str(int(value)) if abs(value - round(value)) < 1e-9 else f"{value:g}"
+
+
+def _repair_quiz_math(questions: list[dict]) -> list[dict]:
+    """Make generated algebra options self-consistent before verification.
+
+    Small local models often solve the equation correctly in the explanation
+    but then write options that omit that value, or label the wrong letter.
+    When a deterministic one-variable solve (or the explanation's ``x = N``)
+    gives a value, put it in the options and point ``correct`` at it.
+    """
+    for q in questions:
+        options = q.get("options") or []
+        if len(options) < 4:
+            continue
+        question = str(q.get("question") or "")
+        if "=" not in question and not re.search(
+            r"\b(solve|equation|value of|find)\b", question, re.IGNORECASE
+        ):
+            continue
+        value = _solve_equation_value(question)
+        deterministic = value is not None
+        if value is None:
+            m = re.search(
+                r"(?:[A-Za-z]\s*=\s*)(-?\d+(?:\.\d+)?)",
+                str(q.get("explanation") or ""),
+            )
+            if not m:
+                continue
+            value = float(m.group(1))
+        letter = _match_number_to_options(value, options)
+        if not letter:
+            correct = str(q.get("correct") or "").upper()
+            idx = ord(correct) - 65 if correct in {"A", "B", "C", "D"} else 3
+            idx = min(max(idx, 0), len(options) - 1)
+            options[idx] = _format_number(value)
+            q["options"] = options
+            letter = chr(65 + idx)
+        q["correct"] = letter
+        if deterministic:
+            q["verified"] = "triple_verified"
+            q["_deterministic_verified"] = True
+    return questions
+
+
+def _solve_energy_transfer(
+    question: str, explanation: str = ""
+) -> tuple[float, str, str] | None:
+    """Deterministically solve the common "10% energy transfer" word problem.
+
+    The local model repeatedly mistakes the 10% rule itself for the answer
+    (e.g. returns 10 J when 10% of 10,000 J should pass through two levels).
+    This narrow solver handles producer → primary → secondary → tertiary
+    chains and a single "eats ... how much is gained" transfer. Anything
+    ambiguous returns None so the normal validation/verification path runs.
+    """
+    q = (question or "").replace(",", "")
+    q_lower = q.lower()
+    if "energy" not in q_lower:
+        return None
+    combined = f"{q_lower} {(explanation or '').lower()}"
+    if not re.search(
+        r"\b10\s*%|\b10\s*percent\b|\b90\s*%|\b90\s*percent\b|\btrophic\b",
+        combined,
+    ):
+        return None
+
+    amount = re.search(
+        r"(\d+(?:\.\d+)?)\s*(k?J|joules?|kilojoules?)\b", q, re.IGNORECASE
+    )
+    if not amount:
+        return None
+    base = float(amount.group(1))
+    unit = "kJ" if amount.group(2).lower().startswith("k") else "J"
+
+    if "tertiary" in q_lower:
+        target = 3
+    elif "secondary" in q_lower:
+        target = 2
+    elif "primary" in q_lower or (
+        re.search(r"\b(?:gain|gains|gained|assimilat\w*|available to)\b", q_lower)
+        and re.search(r"\b(?:eat|eats|ate|consumes?|consumed)\b", q_lower)
+    ):
+        target = 1
+    else:
+        return None
+
+    if "producer" in q_lower:
+        base_level = 0
+    elif "primary consumer" in q_lower:
+        base_level = 1
+    elif "secondary consumer" in q_lower:
+        base_level = 2
+    else:
+        base_level = 0
+    if target <= base_level:
+        return None
+
+    labels = {1: "primary consumer", 2: "secondary consumer", 3: "tertiary consumer"}
+    current = base
+    steps: list[str] = []
+    for level in range(base_level + 1, target + 1):
+        nxt = current * 0.1
+        steps.append(
+            f"10% of {_format_number(current)} {unit} = "
+            f"{_format_number(nxt)} {unit} for the {labels[level]}"
+        )
+        current = nxt
+    if target == 1 and "gain" in q_lower:
+        steps[-1] = steps[-1].replace(
+            "for the primary consumer", "is transferred to the consumer"
+        )
+    return current, unit, "; ".join(steps) + "."
+
+
+def _repair_quiz_numeric(questions: list[dict]) -> list[dict]:
+    """Use deterministic energy arithmetic or the explanation's final numeric
+    value to fix numeric MCQs.
+
+    Energy/percentage word problems are the common failure: the model writes
+    the 10% rule itself as the answer. Solve those exactly first. For other
+    numeric questions, only fall back to the explanation's final number.
+    """
+    for q in questions:
+        options = q.get("options") or []
+        if len(options) < 4:
+            continue
+        if not all(
+            re.search(r"-?\d+(?:\.\d+)?", str(o).replace(",", "")) for o in options
+        ):
+            continue
+        question = str(q.get("question") or "")
+
+        energy = _solve_energy_transfer(question, str(q.get("explanation") or ""))
+        if energy:
+            value, unit, explanation = energy
+            letter = _match_number_to_options(value, options)
+            if not letter:
+                correct = str(q.get("correct") or "").upper()
+                idx = ord(correct) - 65 if correct in {"A", "B", "C", "D"} else 3
+                idx = min(max(idx, 0), len(options) - 1)
+                options[idx] = f"{_format_number(value)} {unit}"
+                q["options"] = options
+                letter = chr(65 + idx)
+            q["correct"] = letter
+            q["explanation"] = explanation
+            q["verified"] = "triple_verified"
+            q["_deterministic_verified"] = True
+            continue
+        if not re.search(
+            r"\b(how much|how many|calculate|energy|percent|solve|value|"
+            r"difference|total|cost|speed|time|mass|distance)\b|%",
+            question,
+            re.IGNORECASE,
+        ):
+            continue
+        explanation = str(q.get("explanation") or "").replace(",", "")
+        nums = re.findall(r"-?\d+(?:\.\d+)?", explanation)
+        if not nums:
+            continue
+        target = float(nums[-1])
+        letter = _match_number_to_options(target, options)
+        if not letter:
+            correct = str(q.get("correct") or "").upper()
+            idx = ord(correct) - 65 if correct in {"A", "B", "C", "D"} else 3
+            idx = min(max(idx, 0), len(options) - 1)
+            options[idx] = _format_number(target)
+            q["options"] = options
+            letter = chr(65 + idx)
+        q["correct"] = letter
+    return questions
+
+
+_QUIZ_META_RE = re.compile(
+    r"\b(?:wait|let'?s|let us|adjust(?:ed|ing)?|revis(?:e|ed|ing)|"
+    r"re-?read|re-?calculat(?:e|ed|ing|ion)?|none of the options|"
+    r"not (?:an|in the|one of the) options?|no option|mismatch|"
+    r"try again|actually|hmm+|oops|i made|i need to|let me|"
+    r"the question asks|the correct option|option [a-d]|"
+    r"doesn'?t match|does not match|not listed|however)\b",
+    re.IGNORECASE,
+)
+
+
+def _quiz_quality_problem(q: dict) -> str:
+    """Return a short reason when a generated question is not usable.
+
+    Local models sometimes write a sensible-looking option set and then
+    "discover" in the explanation that the numbers do not fit, rewriting the
+    scenario mid-answer. Those questions are worse than no question: the
+    explanation contradicts the stem. Reject them and ask for a top-up.
+    """
+    if not isinstance(q, dict):
+        return "not an object"
+    question = str(q.get("question") or "").strip()
+    options = [str(o).strip() for o in (q.get("options") or [])]
+    correct = str(q.get("correct") or "").strip().upper()
+    explanation = str(q.get("explanation") or "").strip()
+
+    if len(question) < 4:
+        return "missing question"
+    if len(options) != 4 or any(not o for o in options):
+        return "not four options"
+    normalised = {re.sub(r"\s+", " ", o).lower() for o in options}
+    if len(normalised) < 4:
+        return "duplicate options"
+    if correct not in {"A", "B", "C", "D"}:
+        return "missing answer key"
+    if len(explanation) < 4:
+        return "missing explanation"
+
+    words = re.findall(r"[A-Za-z0-9]+", explanation)
+    if len(words) > 70 or len(explanation) > 480:
+        return "rambling explanation"
+    if _QUIZ_META_RE.search(explanation):
+        return "self-correction in explanation"
+    if "?" in explanation:
+        return "question inside explanation"
+    numbers = re.findall(r"-?\d+(?:\.\d+)?", explanation.replace(",", ""))
+    if len(numbers) > 10:
+        return "too many numbers in explanation"
+
+    # If every option is numeric, the explanation's final number must point
+    # at the same letter as the key. This catches a key that survived parsing
+    # but contradicts the working.
+    if (
+        all(re.search(r"-?\d+(?:\.\d+)?", o.replace(",", "")) for o in options)
+        and numbers
+    ):
+        target = float(numbers[-1])
+        letter = _match_number_to_options(target, options)
+        if letter != correct:
+            return "numeric key mismatch"
+    return ""
+
+
 def _match_number_to_options(expected: float, options: list[str]) -> str:
     """Match a computed number to the first option whose first number equals it."""
     for i, opt in enumerate(options):
@@ -364,7 +746,7 @@ def _dedupe_questions(questions: list[dict], threshold: float = 0.80) -> list[di
         return re.sub(r"[^a-z0-9 ]", "", (s or "").lower()).strip()
 
     exact_seen: set[str] = set()
-    kept_norms: list[str] = []
+    kept_norms: list[tuple[str, tuple[str, ...]]] = []
     for q in questions:
         norm = _norm(q.get("question", ""))
         if not norm:
@@ -372,13 +754,20 @@ def _dedupe_questions(questions: list[dict], threshold: float = 0.80) -> list[di
             continue
         if norm in exact_seen:
             continue
-        if any(
-            SequenceMatcher(None, norm, prev).ratio() >= threshold
-            for prev in kept_norms
-        ):
+        nums = tuple(re.findall(r"\d+(?:\.\d+)?", norm))
+        duplicate = False
+        for prev, prev_nums in kept_norms:
+            # Numeric variants ("grass has 600 kJ" vs "grass has 800 kJ")
+            # are distinct questions even when the wording is almost identical.
+            if nums and prev_nums and nums != prev_nums:
+                continue
+            if SequenceMatcher(None, norm, prev).ratio() >= threshold:
+                duplicate = True
+                break
+        if duplicate:
             continue
         exact_seen.add(norm)
-        kept_norms.append(norm)
+        kept_norms.append((norm, nums))
         kept.append(q)
     if len(kept) < len(questions):
         logger.info(
@@ -389,13 +778,51 @@ def _dedupe_questions(questions: list[dict], threshold: float = 0.80) -> list[di
 
 ollama = OllamaService()
 
+
+async def _ensure_generation_model(model: str) -> None:
+    """Unload the other 4B/9B text model before a study generation call.
+
+    Keeps one generation model resident on 16 GB Macs. Embedding models are
+    left alone; they are small and used by memory/RAG.
+    """
+    try:
+        from models.database import get_config
+
+        cfg = get_config()
+        known = {
+            (cfg.get("model") or "").strip(),
+            (cfg.get("hard_model") or "").strip(),
+            (cfg.get("fallback_model") or "").strip(),
+            (cfg.get("vision_model") or "").strip(),
+        }
+        known.discard("")
+        if model not in known:
+            return
+        known.discard(model)
+        if not known:
+            return
+        loaded = await ollama.running_models()
+        for loaded_model in loaded:
+            if loaded_model in known:
+                try:
+                    await ollama.unload_model(loaded_model)
+                except Exception:
+                    pass
+        from services.memory_guard import enforce_memory_budget
+
+        await enforce_memory_budget(model, ollama=ollama)
+    except Exception:
+        return
+
+
 # Import central routing
 try:
     from models.database import MODELS
 except Exception:
     MODELS = {
-        "main": "gemma3:12b",
-        "embedding": "nomic-embed-text",
+        "main": "qwen3.5:4b",
+        "hard": "qwen3.5:9b",
+        "embedding": "qwen3-embedding:0.6b",
     }
 
 
@@ -412,12 +839,86 @@ def _default_model() -> str:
         return MODELS["main"]
 
 
+def _hard_model() -> str:
+    """Hard/deep-thinking model, falling back to the normal model."""
+    try:
+        from models.database import get_config
+
+        cfg = get_config()
+        hard = (cfg.get("hard_model") or "").strip()
+        if hard:
+            return hard
+        return cfg.get("model") or cfg.get("reasoning_model") or MODELS["main"]
+    except Exception:
+        return MODELS.get("hard", MODELS["main"])
+
+
+def model_for_task(
+    level: str | None = None, hard: bool = False, task: str | None = None
+) -> str:
+    """Pick 4B for normal study work, 9B for hard/exam/olympiad content.
+
+    Quizzes use the 9B even at medium level: the 4B often solves the algebra
+    correctly in the explanation but writes options that omit the solution,
+    which is worse than a slower generation. Flashcards/notes/summaries stay
+    on the 4B. Deep-thinking/exam levels always use the 9B.
+    """
+    if (
+        hard
+        or (task or "").strip().lower() in {"quiz", "exam"}
+        or (level or "").strip().lower() in {"hard", "exam", "olympiad"}
+    ):
+        return _hard_model()
+    return _default_model()
+
+
 QUIZ_LEVELS = {
     "easy": "simple recall and basic understanding, single-step problems",
     "medium": "application and some analysis, two-step problems",
     "hard": "deep analysis, multi-step reasoning, challenging edge cases",
     "exam": "timed exam simulation — comprehensive coverage, varied question types, mark-scheme style answers",
     "olympiad": "competition-level (APSMO/AMC/IMO style), highly challenging, creative lateral thinking, proof-based",
+}
+
+# Constrained decoding: the small local models are good at JSON, but only when
+# the decoder is held to a schema. Text parsing remains as a fallback for
+# cloud models / older Ollama builds that ignore `format`.
+QUIZ_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "correct": {"type": "string", "enum": ["A", "B", "C", "D"]},
+                    "explanation": {"type": "string"},
+                },
+                "required": ["question", "options", "correct", "explanation"],
+            },
+        }
+    },
+    "required": ["questions"],
+}
+
+FLASHCARD_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "cards": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "front": {"type": "string"},
+                    "back": {"type": "string"},
+                },
+                "required": ["front", "back"],
+            },
+        }
+    },
+    "required": ["cards"],
 }
 
 
@@ -455,13 +956,19 @@ def _grade_lock_line() -> str:
         f"GRADE LOCK: The student is in {disp_grade}{stage_txt}, following the "
         f"{system_name}. "
         f"Generate ONLY that level of content consistent with the {system_name}. "
-        "Never include content from younger years or older years."
+        "Never include content from younger years or older years. "
+        "Do not name any other year level (for example Year 8 or Year 9) in the output."
     )
 
 
 class StudyService:
     @staticmethod
-    def _build_quiz_prompt(topic: str, level: str, num_questions: int) -> str:
+    def _build_quiz_prompt(
+        topic: str,
+        level: str,
+        num_questions: int,
+        avoid_questions: list[str] | None = None,
+    ) -> str:
         """Shared prompt builder so generate_quiz and generate_quiz_stream
         ask for byte-identical formats (same parser downstream)."""
         # Typo correction for common biology terms (e.g. organelles)
@@ -470,30 +977,141 @@ class StudyService:
         topic = re.sub(r"ribosom", "ribosome", topic, flags=re.IGNORECASE)
 
         level_desc = QUIZ_LEVELS.get(level, QUIZ_LEVELS["medium"])
-        return (
+        prompt = (
             f"Generate {num_questions} multiple-choice quiz questions SPECIFICALLY about: {topic}\n"
             f"CRITICAL: Every question MUST be directly about {topic}. Do NOT generate unrelated math if topic is biology, or vice versa.\n"
-            f"Difficulty: {level_desc}\n"
-            f"For each question:\n"
-            f"Q[N]: [question text]\n"
-            f"A) [option]\nB) [option]\nC) [option]\nD) [option]\n"
-            f"Correct: [letter]\n"
-            f"Explanation: [brief explanation showing the calculation or reasoning that proves the correct answer]\n\n"
+            f"Difficulty: {level_desc}\n\n"
+            "Return ONLY a JSON object in this exact shape (no markdown fences, no prose):\n"
+            '{"questions":[{"question":"...","options":["...","...","...","..."],'
+            '"correct":"A","explanation":"..."}]}\n\n'
             f"STRICT RULES:\n"
-            f"- Double-check: the letter in 'Correct:' MUST point to the option that actually contains the correct answer\n"
-            f"- For math, verify the arithmetic before marking: e.g. 45+23=68, so Correct must be the letter with 68\n"
-            f"- Explanation must match the correct answer's value\n"
-            f"- Do NOT invent citations, URLs, page numbers or sources — no [1], no http — quiz is closed-book\n"
-            f"- If you include a number in Explanation, it MUST equal the number in the Correct option\n"
+            f"- Generate exactly {num_questions} question objects; every object must have all four fields. Never truncate the array\n"
+            "- Each option string must contain ONLY the answer text. Never put 'A)', 'A,' or the letter inside an option\n"
+            "- Decide the correct answer and explanation BEFORE writing the options. The question, options and explanation must describe the same unchanged scenario\n"
+            "- Solve each problem yourself first, then write four options so exactly one matches your solution. Substitute the chosen value back into the equation before answering\n"
+            "- 'correct' MUST be a single capital letter A, B, C or D pointing to the option that actually contains the correct answer\n"
+            f"- For maths, verify the arithmetic before marking: e.g. 45+23=68, so correct must be the letter with 68\n"
+            "- For 10% energy-transfer questions, multiply the starting energy by 0.1 for each level; the answer is the energy value, not the number 10\n"
+            "- Explanations must be 1-2 short sentences (max 45 words). Never revise numbers or say 'Wait', 'Let's', 'However', 'none of the options', or any self-correction\n"
+            "- If the numbers do not produce a clean option, use a conceptual question with no numbers instead of forcing arithmetic\n"
+            "- The explanation must just explain the solution, with no commentary about instructions, constraints or your reasoning process\n"
+            "- Do NOT mention year levels, stages, syllabus names or curriculum codes\n"
+            "- Do NOT invent citations, URLs, page numbers or sources — no [1], no http — quiz is closed-book\n"
+            "- If you include a number in explanation, it MUST equal the number in the correct option\n"
+            '- Example (do not copy): {"question":"Solve 2x + 1 = 11","options":["3","4","5","6"],"correct":"C","explanation":"2x = 10, so x = 5."}\n'
             f"- {_grade_lock_line()}"
         )
+        if avoid_questions:
+            prompt += (
+                "\nDo NOT repeat or paraphrase any of these existing questions:\n"
+                + "\n".join(f"- {q[:140]}" for q in avoid_questions[:6])
+                + "\n"
+            )
+        return prompt
+
+    async def _generate_clean_quiz(
+        self,
+        topic: str,
+        level: str,
+        num_questions: int,
+        model: str,
+    ) -> list[dict]:
+        """Generate, validate and top-up quiz questions.
+
+        One bad question in a batch used to poison the whole quiz (the 9B
+        sometimes invents options first and then rewrites the scenario in the
+        explanation to make them fit). Validate each item, drop the bad ones,
+        and ask only for the missing questions.
+        """
+        num_questions = max(1, min(10, int(num_questions)))
+        await _ensure_generation_model(model)
+        questions: list[dict] = []
+        is_fallback = model == _default_model()
+        attempts = 2
+        attempt_timeout = 40 if is_fallback else 50
+
+        for attempt in range(attempts):
+            need = num_questions - len(questions)
+            if need <= 0:
+                break
+            prompt = self._build_quiz_prompt(
+                topic,
+                level,
+                need,
+                avoid_questions=[q["question"] for q in questions],
+            )
+            try:
+                response = await asyncio.wait_for(
+                    ollama.complete(
+                        model,
+                        prompt,
+                        think=False,
+                        json_schema=QUIZ_SCHEMA,
+                        context_window=3072,
+                        temperature=0.0,
+                        max_tokens=1400,
+                        timeout=attempt_timeout + 5,
+                        use_cache=False,
+                    ),
+                    timeout=attempt_timeout,
+                )
+            except Exception as e:
+                logger.warning(
+                    "Quiz generation attempt %s failed (%s): %s",
+                    attempt + 1,
+                    type(e).__name__,
+                    e,
+                )
+                continue
+
+            batch = self._parse_quiz(response)
+            logger.info(
+                "Quiz attempt %s: response=%s chars, parsed=%s questions",
+                attempt + 1,
+                len(response or ""),
+                len(batch),
+            )
+            if not batch:
+                continue
+            batch = _dedupe_questions(batch)
+            batch = _repair_quiz_math(batch)
+            batch = _repair_quiz_numeric(batch)
+
+            valid: list[dict] = []
+            for q in batch:
+                problem = _quiz_quality_problem(q)
+                if problem:
+                    logger.info(
+                        "Dropping low-quality quiz question (%s): %s",
+                        problem,
+                        str(q.get("question") or "")[:90],
+                    )
+                    continue
+                valid.append(q)
+            logger.info("Quiz attempt %s: %s valid questions", attempt + 1, len(valid))
+            if not valid:
+                continue
+            questions = _dedupe_questions(questions + valid)[:num_questions]
+
+        if not questions and model != _default_model():
+            # Quizzes normally run on the 9B. If it is unavailable (cold
+            # runner, timeout, memory pressure), a 4B quiz is still better
+            # than an empty screen; the validator applies the same rules.
+            fallback = _default_model()
+            logger.warning(
+                "Quiz generation failed on %s; retrying with %s", model, fallback
+            )
+            return await self._generate_clean_quiz(
+                topic, level, num_questions, fallback
+            )
+        return questions[:num_questions]
 
     async def generate_quiz_stream(
         self,
         topic: str,
         level: str = "medium",
         num_questions: int = 5,
-        model: str = "gemma3:12b",
+        model: str | None = None,
         timeout: float = 120,
     ):
         """Streaming quiz: yields ('total', n), then ('question', q) +
@@ -503,26 +1121,23 @@ class StudyService:
         Timed-out leftovers are yielded unverified so the stream always
         terminates with a full set. Powers POST /study/quiz/stream.
         """
-        prompt = self._build_quiz_prompt(topic, level, num_questions)
+        model = model or model_for_task(level, task="quiz")
         try:
-            response = await ollama.complete(
-                model, prompt, think=False, context_window=2048
+            raw_questions = await self._generate_clean_quiz(
+                topic, level, num_questions, model
             )
         except Exception as e:
             yield ("error", f"Generation failed: {e}")
             return
-        raw_questions = self._parse_quiz(response)
-        if not raw_questions:
-            yield ("error", "No questions generated — try a different topic.")
-            return
-        raw_questions = _dedupe_questions(raw_questions)
         if not raw_questions:
             yield ("error", "No questions generated — try a different topic.")
             return
 
         total = len(raw_questions)
         yield ("total", total)
-        verify_model = _default_model()
+        # Reuse the generation model so a 9B quiz does not load the 4B verifier
+        # alongside it. Google is still an independent signal.
+        verify_model = model
         owners = {
             asyncio.ensure_future(
                 self._verify_single_question(q, topic, verify_model)
@@ -535,6 +1150,7 @@ class StudyService:
 
         def _unverified(raw):
             q = dict(raw) if isinstance(raw, dict) else {}
+            q.pop("_deterministic_verified", None)
             q.setdefault("question", "")
             q.setdefault("options", [])
             q.setdefault("correct", "")
@@ -581,7 +1197,7 @@ class StudyService:
         topic: str,
         level: str = "medium",
         num_questions: int = 5,
-        model: str = "gemma3:12b",
+        model: str | None = None,
         verify: bool | None = None,
     ) -> list[dict]:
         """Generate quiz — VERIFIED by default (as requested).
@@ -595,32 +1211,28 @@ class StudyService:
             verify = env not in ("0", "false", "no", "off")
 
         # Typo correction for common biology terms (e.g. organelles)
+        model = model or model_for_task(level, task="quiz")
         topic = re.sub(r"orangell", "organell", topic, flags=re.IGNORECASE)
         topic = re.sub(r"mitocondria", "mitochondria", topic, flags=re.IGNORECASE)
         topic = re.sub(r"ribosom", "ribosome", topic, flags=re.IGNORECASE)
-        prompt = self._build_quiz_prompt(topic, level, num_questions)
 
-        response = await ollama.complete(
-            model, prompt, think=False, context_window=2048
+        raw_questions = await self._generate_clean_quiz(
+            topic, level, num_questions, model
         )
-        raw_questions = self._parse_quiz(response)
-
-        if not raw_questions:
-            return []
-
-        raw_questions = _dedupe_questions(raw_questions)
         if not raw_questions:
             return []
 
         if not verify:
             for q in raw_questions:
+                q.pop("_deterministic_verified", None)
                 q.setdefault("verified", "unverified")
             return raw_questions
 
         # Verified path — bounded by overall timeout so we never hang "forever"
         try:
             verified = await asyncio.wait_for(
-                self._verify_quiz(raw_questions, topic), timeout=25
+                self._verify_quiz(raw_questions, topic, verify_model=model),
+                timeout=25,
             )
             return verified
         except TimeoutError:
@@ -628,6 +1240,7 @@ class StudyService:
                 "Quiz verification timed out (25s), returning original questions"
             )
             for q in raw_questions:
+                q.pop("_deterministic_verified", None)
                 q.setdefault("verified", "original")
             return raw_questions
 
@@ -667,6 +1280,11 @@ class StudyService:
         self, q: dict, topic: str, verify_model: str
     ) -> dict:
         """Verify a single question — math direct + second model + Google IN PARALLEL with timeouts."""
+        if q.pop("_deterministic_verified", False):
+            # Already solved deterministically (sympy or the energy-chain
+            # solver). A second model cannot improve on exact arithmetic.
+            q["verified"] = "triple_verified"
+            return q
         question_text = q["question"]
         options = q["options"]
         claimed_correct = q.get("correct", "")
@@ -939,10 +1557,15 @@ class StudyService:
         answers = [claimed, model_answer, google_answer]
         if math_answer and math_answer in "ABCD":
             answers.append(math_answer)
-        valid = [a for a in answers if a in "ABCD"]
+        valid = [a for a in answers if a in {"A", "B", "C", "D"}]
 
         if not valid:
             q["verified"] = "no_data"
+            return q
+        if len(valid) == 1:
+            # Only the generated key is present; the second model/Google gave
+            # no usable signal. Keep the key but don't call it disputed.
+            q["verified"] = "original"
             return q
 
         # Count votes
@@ -978,20 +1601,65 @@ class StudyService:
         return q
 
     async def generate_flashcards(
-        self, topic: str, num_cards: int = 10, model: str = "gemma3:12b"
+        self, topic: str, num_cards: int = 10, model: str | None = None
     ) -> list[dict]:
+        model = model or _default_model()
+        await _ensure_generation_model(model)
         prompt = (
-            f"Generate {num_cards} flashcards for studying: {topic}\n"
-            f"Format exactly:\n"
-            f"FRONT: [term or question] | BACK: [definition or answer]\n"
-            f"One flashcard per line. {_grade_lock_line()}"
+            f"Generate exactly {num_cards} study flashcards about: {topic}\n"
+            "Return ONLY a JSON object in this exact shape (no markdown fences, "
+            'no prose): {"cards":[{"front":"clear question or key term",'
+            '"back":"complete, correct answer"}]}\n'
+            "Fronts must be grammatical questions or key terms; backs must be one "
+            "complete sentence. No numbering, tables, calculations or extra "
+            "commentary. Do not mention year levels, stages, syllabus names or "
+            "curriculum codes in the cards; teach the content itself. "
+            + _grade_lock_line()
         )
         response = await ollama.complete(
-            model, prompt, think=False, context_window=2048
+            model,
+            prompt,
+            think=False,
+            json_schema=FLASHCARD_SCHEMA,
+            context_window=2048,
+            temperature=0.2,
         )
-        return self._parse_flashcards(response)
+        cards = self._parse_flashcards(response)
 
-    async def generate_summary(self, text: str, model: str = "gemma3:12b") -> str:
+        # Small models sometimes return fewer cards than asked. Ask once for
+        # the missing ones rather than silently under-delivering.
+        if 0 <= len(cards) < num_cards:
+            remaining = num_cards - len(cards)
+            existing = "; ".join(c["front"] for c in cards)
+            top_up_prompt = (
+                f"Generate exactly {remaining} MORE study flashcards about: {topic}\n"
+                "Return ONLY a JSON object in this exact shape: "
+                '{"cards":[{"front":"clear question or key term",'
+                '"back":"complete, correct answer"}]}\n'
+                f"Do not repeat or rephrase any of these existing fronts: {existing}\n"
+                "No markdown fences, no prose. Do not mention year levels, stages, "
+                "syllabus names or curriculum codes. " + _grade_lock_line()
+            )
+            try:
+                more = await ollama.complete(
+                    model,
+                    top_up_prompt,
+                    think=False,
+                    json_schema=FLASHCARD_SCHEMA,
+                    context_window=2048,
+                    temperature=0.2,
+                )
+                seen = {c["front"].strip().lower() for c in cards}
+                for card in self._parse_flashcards(more):
+                    key = card["front"].strip().lower()
+                    if key not in seen:
+                        cards.append(card)
+                        seen.add(key)
+            except Exception as e:
+                logger.warning("Flashcard top-up failed: %s", e)
+        return cards[:num_cards]
+
+    async def generate_summary(self, text: str, model: str = "qwen3.5:4b") -> str:
         prompt = (
             f"Summarise the following in clear, simple language.\n"
             f"{_grade_lock_line()}\n"
@@ -1001,7 +1669,70 @@ class StudyService:
 
     def _parse_quiz(self, text: str) -> list[dict]:
         questions = []
-        # Gemma may output Q1:, Q[1]:, Q 1., Question 1:, or 1. — handle all
+        # Preferred: JSON from Qwen3.5. Local Ollama builds may lack
+        # schema-constrained decoding, so accept fenced/lightly malformed JSON
+        # and recover individual question objects when one item is broken.
+        # Qwen sometimes closes the options array after the first option and
+        # then lists the rest outside it:
+        #   "options":["Glucose"],"Oxygen","Carbon Dioxide","Water"]
+        # Repair that shape before JSON parsing.
+        text = re.sub(
+            r'("options"\s*:\s*\[\s*"[^"]*")\s*\]\s*,\s*'
+            r'((?:"[^"]*"\s*,\s*)*"[^"]*")\s*\]',
+            r"\1, \2]",
+            text,
+        )
+        data = _json_loads_lenient(text)
+        if isinstance(data, dict):
+            data = (
+                data.get("questions")
+                or data.get("quiz")
+                or ([data] if ("question" in data or "q" in data) else None)
+            )
+        if not isinstance(data, list):
+            data = [
+                obj
+                for obj in _extract_json_objects(text)
+                if obj.get("question") or obj.get("q")
+            ]
+        try:
+            for item in data:
+                if not isinstance(item, dict):
+                    continue
+                qtext = str(item.get("question") or item.get("q") or "").strip()
+                opts = [
+                    re.sub(r"^[A-D]\s*[\).,:\-]\s*", "", str(o)).strip()
+                    for o in (item.get("options") or [])
+                    if str(o).strip()
+                ]
+                if not qtext or len(opts) < 4:
+                    continue
+                correct = str(item.get("correct") or item.get("answer") or "").strip()
+                if correct.isdigit() and 0 <= int(correct) <= 3:
+                    correct = chr(65 + int(correct))
+                correct = correct.upper()
+                if correct not in {"A", "B", "C", "D"}:
+                    # Some models return the full option text instead.
+                    for idx, opt in enumerate(opts[:4]):
+                        if correct.lower() == opt.lower():
+                            correct = chr(65 + idx)
+                            break
+                    else:
+                        correct = ""
+                questions.append(
+                    {
+                        "question": qtext,
+                        "options": opts,
+                        "correct": correct,
+                        "explanation": str(item.get("explanation") or "").strip(),
+                    }
+                )
+            if questions:
+                return questions[:10]
+        except Exception:
+            pass
+
+        # Legacy text format: Q1:, Q[1]:, Q 1., Question 1:, or 1.
         blocks = re.split(
             r"(?:\bQ\s*\[?\d+\]?\s*[:\.\)]\s*|\bQuestion\s+\d+\s*[:\.\)]\s*|^\s*\d+[\.\)]\s+)",
             text,
@@ -1014,9 +1745,18 @@ class StudyService:
             q = {"question": lines[0], "options": [], "correct": "", "explanation": ""}
             for line in lines[1:]:
                 if re.match(r"^[A-Da-d][\.:\)\-]\s*", line):
-                    q["options"].append(
-                        re.sub(r"^[A-Da-d][\.:\)\-]\s*", "", line).strip()
-                    )
+                    # One-line options: "A) x  B) y  C) z  D) w" — small models
+                    # often emit all four on one line; split before B/C/D.
+                    inline = re.split(r"\s+(?=[B-Da-d]\s*[\.\:\)\-]\s*)", line)
+                    if len(inline) > 1:
+                        for seg in inline:
+                            q["options"].append(
+                                re.sub(r"^[A-Da-d][\.:\)\-]\s*", "", seg).strip()
+                            )
+                    else:
+                        q["options"].append(
+                            re.sub(r"^[A-Da-d][\.:\)\-]\s*", "", line).strip()
+                        )
                 elif (
                     re.search(r"(?i)\b(correct|answer)\b", line)
                     and not re.search(r"(?i)^explanation", line)
@@ -1037,19 +1777,60 @@ class StudyService:
         return questions[:10]
 
     def _parse_flashcards(self, text: str) -> list[dict]:
-        cards = []
-        for line in text.split("\n"):
-            if "|" in line and re.search(r"(?i)front:", line):
-                parts = line.split("|", 1)
-                if len(parts) == 2:
-                    front = re.sub(r"(?i)front:\s*", "", parts[0]).strip()
-                    back = re.sub(r"(?i)back:\s*", "", parts[1]).strip()
-                    if front and back:
-                        cards.append({"front": front, "back": back})
+        """Parse all flashcard formats the local model actually emits.
+
+        Small models copy the prompt's labels inconsistently — ``front:``,
+        ``**FRONT:**``, ``FLASHCARD:``, with ``|`` or ``|||`` — so accept all of
+        them, de-duplicate by front, and fall back to a JSON array.
+        """
+        cards: list[dict] = []
+        seen: set[str] = set()
+
+        def add(front: str, back: str) -> None:
+            f = re.sub(r"\s+", " ", front or "").strip(" -–—:;*_")
+            b = re.sub(r"\s+", " ", back or "").strip(" -–—:;*_")
+            if not f or not b:
+                return
+            key = f.lower()
+            if key in seen:
+                return
+            seen.add(key)
+            cards.append({"front": f, "back": b})
+
+        # Label may be plain (FRONT:), bold-inclusive (**FRONT:**) or
+        # bold-exclusive (**FRONT**:). The same applies after the separator.
+        pattern = re.compile(
+            r"(?im)^[>*\-•\s]*[*_]{0,2}(?:flashcard|front)"
+            r"(?:[*_]{0,2}:|:\s*[*_]{0,2})\s*(.+?)\s*"
+            r"(?:\|\|\||\|)\s*"
+            r"(?:[*_]{0,2}back(?:[*_]{0,2}:|:\s*[*_]{0,2})\s*)?"
+            r"(.+?)\s*$"
+        )
+        for match in pattern.finditer(text or ""):
+            add(match.group(1), match.group(2))
+
+        if not cards:
+            data = _json_loads_lenient(text)
+            if isinstance(data, dict):
+                data = (
+                    data.get("cards")
+                    or data.get("flashcards")
+                    or ([data] if ("front" in data or "back" in data) else None)
+                )
+            if not isinstance(data, list):
+                # Recover individual card objects even when one object in the
+                # array is malformed (e.g. a stray bare token).
+                data = _extract_json_objects(text)
+            for item in data:
+                if isinstance(item, dict):
+                    add(
+                        str(item.get("front", "")),
+                        str(item.get("back", "")),
+                    )
         return cards[:20]
 
     async def generate_notes(
-        self, topic: str, style: str = "structured", model: str = "gemma3:12b"
+        self, topic: str, style: str = "structured", model: str = "qwen3.5:4b"
     ) -> str:
         style_desc = {
             "structured": "well-organised with headings, bullet points, key terms bolded",
@@ -1066,7 +1847,7 @@ class StudyService:
         return await ollama.complete(model, prompt, think=False, context_window=2048)
 
     async def generate_essay_feedback(
-        self, essay: str, topic: str = "", model: str = "gemma3:12b"
+        self, essay: str, topic: str = "", model: str = "qwen3.5:4b"
     ) -> str:
         prompt = (
             f"Analyse this essay and provide detailed feedback.\n"
@@ -1094,7 +1875,7 @@ class StudyService:
         )
 
     async def generate_formula_reference(
-        self, topic: str, model: str = "gemma3:12b"
+        self, topic: str, model: str = "qwen3.5:4b"
     ) -> str:
         prompt = (
             f"Provide a comprehensive formula reference for: {topic}\n\n"
@@ -1115,7 +1896,7 @@ class StudyService:
             context_window=2048,
         )
 
-    async def generate_timeline(self, topic: str, model: str = "gemma3:12b") -> str:
+    async def generate_timeline(self, topic: str, model: str = "qwen3.5:4b") -> str:
         prompt = (
             f"Create a detailed chronological timeline for: {topic}\n\n"
             f"Format as a structured list:\n"
@@ -1134,7 +1915,7 @@ class StudyService:
         )
 
     async def generate_cheatsheet(
-        self, topic: str, subject: str = "", model: str = "gemma3:12b"
+        self, topic: str, subject: str = "", model: str = "qwen3.5:4b"
     ) -> str:
         """One printable page per topic: formulas, definitions, gotchas.
         Made for the morning bus ride — dense but scannable, fits ~1 page."""
@@ -1172,8 +1953,9 @@ class StudyService:
         grade: str = "Year 10",
         question_count: int = 10,
         include_answers: bool = True,
-        model: str = "gemma3:12b",
+        model: str | None = None,
     ) -> str:
+        model = model or _default_model()
         # NSW students get the curated stage + outcome context; other
         # countries get their curriculum system named and a country-grade
         # label instead (no curated outcome lists outside NSW yet).

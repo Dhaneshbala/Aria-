@@ -19,6 +19,13 @@ MODEL_PRICES: dict[str, tuple[float, float]] = {
     "claude-fable-5-1": (10.0, 50.0),
 }
 
+# OpenRouter prices are per vendor/model and change often — add entries here
+# as ("vendor/model", ($/MTok in, $/MTok out)) once you've checked them on
+# openrouter.ai. Unmapped models cost $0 in the ledger estimate (tokens are
+# still recorded); set openrouter_price_*_mtok in settings/env for a blanket
+# default instead.
+OPENROUTER_MODEL_PRICES: dict[str, tuple[float, float]] = {}
+
 
 def price_for(provider: str, model: str) -> tuple[float, float]:
     """(input, output) USD per MTok for a provider+model, from config only."""
@@ -34,6 +41,18 @@ def price_for(provider: str, model: str) -> tuple[float, float]:
             )
         except Exception:
             return (0.10, 0.50)
+    if provider in ("openrouter", "google", "nvidia", "poolside"):
+        if model in OPENROUTER_MODEL_PRICES:
+            return OPENROUTER_MODEL_PRICES[model]
+        try:
+            from config.settings import settings
+
+            return (
+                settings.openrouter_price_input_mtok,
+                settings.openrouter_price_output_mtok,
+            )
+        except Exception:
+            return (0.0, 0.0)
     # Local inference (Ollama) — free unless overridden by env
     try:
         from config.settings import settings

@@ -11,7 +11,7 @@ import { showToast } from '../components/Toast'
 import {
   Clock, AlertTriangle, CheckSquare, Timer, Play, Pause, RotateCcw,
   Plus, Pencil, Trash2, X, Check, Flame, Target, Trophy,
-  ChevronRight
+  ChevronRight, ListChecks, Brain, Network, History,
 } from 'lucide-react'
 
 function greeting() {
@@ -162,7 +162,7 @@ function DashboardWelcome({ onAction }) {
     <div className="flex flex-col items-center px-4 sm:px-6 lg:px-8 py-6 md:py-8"
       onTouchStart={onPullStart} onTouchMove={onPullMove} onTouchEnd={onPullEnd}>
       {pulling && (
-        <p className="text-xs text-[#a496ff] mb-2 -mt-2" role="status">Release to refresh ↓</p>
+        <p className="text-xs text-[#E89B7E] mb-2 -mt-2" role="status">Release to refresh ↓</p>
       )}
 
       {/* ── Load error + retry ── */}
@@ -192,7 +192,7 @@ function DashboardWelcome({ onAction }) {
             <span className="text-[10px] text-aria-muted">{xp % 100}/100 to next level</span>
           </div>
           <div className="w-full bg-aria-surface rounded-full h-2 overflow-hidden">
-            <div className="bg-gradient-to-r from-[#7c5cff] to-[#22d3ee] h-2 rounded-full transition-all duration-500" style={{ width: `${(xp % 100)}%` }} />
+            <div className="bg-gradient-to-r from-[#D97757] to-[#E4B586] h-2 rounded-full transition-all duration-500" style={{ width: `${(xp % 100)}%` }} />
           </div>
         </div>
       )}
@@ -209,7 +209,7 @@ function DashboardWelcome({ onAction }) {
           </div>
           <p className="text-[15px] font-medium text-aria-text">{dailyFocus(weak)}</p>
           <button onClick={() => onAction(`Help me with ${dailyFocus(weak).toLowerCase()}`)}
-            className="text-xs text-[#a496ff] mt-2 hover:underline flex items-center gap-1">
+            className="text-xs text-[#E89B7E] mt-2 hover:underline flex items-center gap-1">
             Start now <ChevronRight size={12} />
           </button>
         </div>
@@ -241,8 +241,8 @@ function DashboardWelcome({ onAction }) {
       {/* ── Due Cards + Weak Topic ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl mb-4">
         <button onClick={() => due > 0 ? navigate('/spaced') : onAction('Show my due flashcards')}
-          className="group flex flex-col items-start gap-3 p-4 bg-aria-surface border border-aria-border rounded-2xl hover:bg-[#1d2027] hover:border-[#2f343d] transition-all text-left">
-          <div className="w-8 h-8 rounded-full bg-[#1d2027] group-hover:bg-[#2f343d] flex items-center justify-center"><Clock size={16} className="text-aria-accent-light" /></div>
+          className="group flex flex-col items-start gap-3 p-4 bg-aria-surface border border-aria-border rounded-2xl hover:bg-[#302E2C] hover:border-[#4A4642] transition-all text-left">
+          <div className="w-8 h-8 rounded-full bg-[#302E2C] group-hover:bg-[#4A4642] flex items-center justify-center"><Clock size={16} className="text-aria-accent-light" /></div>
           <div className="w-full">
             <p className="text-xs font-medium tracking-wide text-aria-muted uppercase">Due Today</p>
             <p className="text-[20px] font-normal text-aria-text mt-1 leading-none">{due > 0 ? `${due} cards` : 'All caught up'}</p>
@@ -250,7 +250,7 @@ function DashboardWelcome({ onAction }) {
           </div>
         </button>
         <button onClick={() => weak && onAction(`Practice ${typeof weak === 'string' ? weak : weak?.topic || weak?.name || 'my weak topic'}`)}
-          className="group flex flex-col items-start gap-3 p-4 bg-aria-surface border border-aria-border rounded-2xl hover:bg-[#1d2027] hover:border-[#2f343d] transition-all text-left">
+          className="group flex flex-col items-start gap-3 p-4 bg-aria-surface border border-aria-border rounded-2xl hover:bg-[#302E2C] hover:border-[#4A4642] transition-all text-left">
           <div className="w-8 h-8 rounded-full bg-amber-500/15 flex items-center justify-center"><AlertTriangle size={16} className="text-amber-400" /></div>
           <div className="w-full">
             <p className="text-xs font-medium tracking-wide text-aria-muted uppercase">Weakest Topic</p>
@@ -262,7 +262,7 @@ function DashboardWelcome({ onAction }) {
 
       {/* ── Challenge Card ── */}
       {challenge && (
-        <div className="w-full max-w-xl mb-4 p-4 bg-gradient-to-r from-[#7c5cff]/10 to-[#22d3ee]/10 border border-[#7c5cff]/20 rounded-2xl">
+        <div className="w-full max-w-xl mb-4 p-4 bg-gradient-to-r from-[#D97757]/10 to-[#E4B586]/10 border border-[#D97757]/20 rounded-2xl">
           <div className="flex items-center gap-2 mb-1">
             <Trophy size={16} className="text-amber-400" />
             <p className="text-xs font-semibold text-amber-400">Daily Challenge</p>
@@ -281,14 +281,14 @@ function DashboardWelcome({ onAction }) {
         <p className="text-[10px] text-aria-muted uppercase tracking-wider mb-2 px-1">Quick Start</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
-            { icon: '📝', label: 'Quiz', prompt: 'Make a quiz on my weakest topic — medium, 5 questions' },
-            { icon: '🧠', label: 'Explain', prompt: 'Explain photosynthesis step by step' },
-            { icon: '🗺️', label: 'Mind map', prompt: 'Draw me a mind map of the water cycle' },
-            { icon: '📊', label: 'Timeline', prompt: 'Make a timeline for World War 2' },
+            { icon: ListChecks, label: 'Quiz',      prompt: 'Make a quiz on my weakest topic — medium, 5 questions' },
+            { icon: Brain,      label: 'Explain',   prompt: 'Explain photosynthesis step by step' },
+            { icon: Network,    label: 'Mind map',  prompt: 'Draw me a mind map of the water cycle' },
+            { icon: History,    label: 'Timeline',  prompt: 'Make a timeline for World War 2' },
           ].map(c => (
             <button key={c.label} onClick={() => onAction(c.prompt)}
-              className="flex flex-col items-center gap-1.5 p-3 bg-aria-surface border border-aria-border rounded-2xl hover:bg-[#1d2027] hover:border-[#2f343d] transition-all">
-              <span className="text-lg">{c.icon}</span>
+              className="flex flex-col items-center gap-1.5 p-3 bg-aria-surface border border-aria-border rounded-2xl hover:bg-[#302E2C] hover:border-[#4A4642] transition-all">
+              <c.icon size={18} className="text-[#E89B7E]" />
               <span className="text-xs text-aria-text">{c.label}</span>
             </button>
           ))}
@@ -307,11 +307,11 @@ function DashboardWelcome({ onAction }) {
           </div>
           <p className="text-[32px] font-light font-mono text-aria-text my-2 tracking-widest">{String(Math.floor(pomSecs / 60)).padStart(2, '0')}:{String(pomSecs % 60).padStart(2, '0')}</p>
           <div className="flex items-center gap-2">
-            <button onClick={() => setPomRunning(!pomRunning)} aria-label={pomRunning ? 'Pause focus timer' : 'Start focus timer'} className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${pomRunning ? 'bg-[#1d2027] text-aria-text' : 'bg-aria-accent text-white hover:bg-aria-accent-dark'}`}>
+            <button onClick={() => setPomRunning(!pomRunning)} aria-label={pomRunning ? 'Pause focus timer' : 'Start focus timer'} className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${pomRunning ? 'bg-[#302E2C] text-aria-text' : 'bg-aria-accent text-white hover:bg-aria-accent-dark'}`}>
               {pomRunning ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
             </button>
-            <button onClick={() => { setPomRunning(false); setPomSecs(pomMode === 'work' ? 25 * 60 : 5 * 60) }} aria-label="Reset timer" className="w-9 h-9 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-aria-muted hover:text-aria-text flex items-center justify-center"><RotateCcw size={16} /></button>
-            <button onClick={() => { const nm = pomMode === 'work' ? 'break' : 'work'; setPomMode(nm); setPomSecs(nm === 'work' ? 25 * 60 : 5 * 60); setPomRunning(false) }} className="ml-1 px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-aria-muted hover:text-aria-text">Switch</button>
+            <button onClick={() => { setPomRunning(false); setPomSecs(pomMode === 'work' ? 25 * 60 : 5 * 60) }} aria-label="Reset timer" className="w-9 h-9 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-aria-muted hover:text-aria-text flex items-center justify-center"><RotateCcw size={16} /></button>
+            <button onClick={() => { const nm = pomMode === 'work' ? 'break' : 'work'; setPomMode(nm); setPomSecs(nm === 'work' ? 25 * 60 : 5 * 60); setPomRunning(false) }} className="ml-1 px-3 py-1.5 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-xs text-aria-muted hover:text-aria-text">Switch</button>
           </div>
         </div>
       </div>
@@ -435,13 +435,13 @@ function AssignmentsCard() {
   return (
     <div className="p-4 bg-aria-surface border border-aria-border rounded-2xl flex flex-col">
       <div className="flex items-center gap-2 mb-3">
-        <div className="w-7 h-7 rounded-full bg-[#1d2027] flex items-center justify-center"><CheckSquare size={14} className="text-green-400" /></div>
+        <div className="w-7 h-7 rounded-full bg-[#302E2C] flex items-center justify-center"><CheckSquare size={14} className="text-green-400" /></div>
         <p className="text-sm font-medium text-aria-text">Assignments</p>
         <span className={`ml-auto text-[11px] px-2 py-1 rounded-full border font-medium ${cushion?.status === 'overloaded' ? 'bg-red-500/15 text-[#f87171] border-red-500/30' : cushion?.status === 'busy' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-green-500/10 text-green-300 border-green-500/20'}`}>
           {cushion ? `${cushion.status} · ${cushion.total_mins}m` : '…'}
         </span>
         <button onClick={showForm ? cancelForm : startAdd} title={showForm ? 'Close' : 'Add assignment'} aria-label={showForm ? 'Close assignment form' : 'Add assignment'}
-          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${showForm ? 'bg-[#1d2027] text-aria-muted hover:text-white' : 'bg-aria-accent text-white hover:bg-aria-accent-dark'}`}>
+          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${showForm ? 'bg-[#302E2C] text-aria-muted hover:text-white' : 'bg-aria-accent text-white hover:bg-aria-accent-dark'}`}>
           {showForm ? <X size={14} /> : <Plus size={14} />}
         </button>
       </div>
@@ -450,7 +450,7 @@ function AssignmentsCard() {
         <form onSubmit={handleSave} className="mb-3 p-3 rounded-xl bg-aria-bg border border-aria-border space-y-2">
           <p className="text-xs font-medium text-aria-muted uppercase tracking-wide">{editingId ? 'Edit assignment' : 'New assignment'}</p>
           <input value={form.task} onChange={e => setForm({ ...form, task: e.target.value })} placeholder="e.g. Algebra worksheet p.42 Q1-10"
-            className="w-full px-3 py-2 rounded-lg bg-aria-surface border border-aria-border text-sm text-aria-text placeholder-[#5f6368] outline-none focus:border-aria-accent" ref={el => { if (el) el.focus() }} />
+            className="w-full px-3 py-2 rounded-lg bg-aria-surface border border-aria-border text-sm text-aria-text placeholder-[#8A8578] outline-none focus:border-aria-accent" ref={el => { if (el) el.focus() }} />
           <div className="grid grid-cols-2 gap-2">
             <select value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} className="px-2 py-2 rounded-lg bg-aria-surface border border-aria-border text-xs text-aria-text outline-none">
               {SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}
@@ -468,7 +468,7 @@ function AssignmentsCard() {
             <button type="submit" disabled={saving} className="flex-1 px-3 py-2 rounded-lg bg-aria-accent hover:bg-aria-accent-dark disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-1">
               <Check size={13} /> {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add assignment'}
             </button>
-            <button type="button" onClick={cancelForm} className="px-3 py-2 rounded-lg bg-[#1d2027] hover:bg-[#2f343d] text-xs text-aria-muted">Cancel</button>
+            <button type="button" onClick={cancelForm} className="px-3 py-2 rounded-lg bg-[#302E2C] hover:bg-[#4A4642] text-xs text-aria-muted">Cancel</button>
           </div>
         </form>
       )}
@@ -482,7 +482,7 @@ function AssignmentsCard() {
           {todos.map(t => (
             <div key={t.id} className={`flex items-center gap-2 text-xs rounded-xl px-2.5 py-2 border ${t.completed ? 'bg-aria-bg/60 border-aria-border opacity-60' : 'bg-aria-bg border-aria-border'}`}>
               <button onClick={() => handleToggle(t)} title={t.completed ? 'Mark incomplete' : 'Mark done'}
-                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${t.completed ? 'bg-green-500 border-green-500 text-[#ffffff]' : 'border-[#5f6368] hover:border-green-400 text-transparent'}`}>
+                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${t.completed ? 'bg-green-500 border-green-500 text-[#ffffff]' : 'border-[#8A8578] hover:border-green-400 text-transparent'}`}>
                 <Check size={11} />
               </button>
               <span className={`w-2 h-2 rounded-full shrink-0 ${t.priority === 'high' ? 'bg-[#f87171]' : t.priority === 'low' ? 'bg-green-400' : 'bg-amber-400'}`} />
@@ -490,7 +490,7 @@ function AssignmentsCard() {
                 <p className={`truncate ${t.completed ? 'line-through text-aria-muted' : 'text-aria-text'}`}>{t.subject}: {t.task}</p>
                 <p className="text-[10px] text-aria-muted mt-0.5">{t.due_date ? `Due ${t.due_date}` : 'No due date'} · {t.estimated_mins}m · {t.priority}</p>
               </div>
-              <button onClick={() => startEdit(t)} title="Edit" aria-label={`Edit ${t.task}`} className="p-1.5 rounded-full hover:bg-[#1d2027] text-aria-muted hover:text-white shrink-0"><Pencil size={12} /></button>
+              <button onClick={() => startEdit(t)} title="Edit" aria-label={`Edit ${t.task}`} className="p-1.5 rounded-full hover:bg-[#302E2C] text-aria-muted hover:text-white shrink-0"><Pencil size={12} /></button>
               <button onClick={() => handleDelete(t.id)} title="Delete" aria-label={`Delete ${t.task}`} className="p-1.5 rounded-full hover:bg-red-500/20 text-aria-muted hover:text-[#f87171] shrink-0"><Trash2 size={12} /></button>
             </div>
           ))}

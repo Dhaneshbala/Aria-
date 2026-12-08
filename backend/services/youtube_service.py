@@ -185,14 +185,14 @@ class YouTubeService:
             from models.database import OLLAMA_URL as _OURL
 
             ollama_url = _OURL
-            model = _MODELS.get("main", "gemma3:12b")
+            model = _MODELS.get("main", "qwen3.5:4b")
         except Exception:
             ollama_url = (
                 os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
                 .rstrip("/")
                 .split("/api")[0]
             )
-            model = os.environ.get("ARIA_MAIN_MODEL", "gemma3:12b")
+            model = os.environ.get("ARIA_MAIN_MODEL", "qwen3.5:4b")
         tags_str = ", ".join((tags or [])[:10])
         # Build prompt
         if transcript:

@@ -3,17 +3,39 @@ import { useId } from 'react'
 /**
  * Brand system — product: ARIA (AI Study Assistant).
  * Single source of truth for the product name, wordmark and logo mark.
- * Mark: an ascending curve of nodes inside a violet→cyan gradient
- * squircle — a mind evolving upward.
+ * Mark: a radiating "spark" of rounded rays in flat coral — thinking,
+ * warming up. (Claude/Anthropic-style asterisk, redrawn for ARIA.)
  */
 export const BRAND = {
   product: 'ARIA',
   tagline: 'AI Study Assistant',
 }
 
+/** The spark ray angles & lengths — organic asterisk, alternating reach. */
+const RAYS = [
+  { a: -90, r1: 4.2, r2: 12.5 },   // N
+  { a: -45, r1: 4.4, r2: 10.0 },   // NE shorter
+  { a: 0, r1: 4.2, r2: 12.5 },     // E
+  { a: 45, r1: 4.4, r2: 10.0 },    // SE shorter
+  { a: 90, r1: 4.2, r2: 12.5 },    // S
+  { a: 135, r1: 4.4, r2: 10.0 },   // SW shorter
+  { a: 180, r1: 4.2, r2: 12.5 },   // W
+  { a: -135, r1: 4.4, r2: 10.0 },  // NW shorter
+]
+
+function rayEndpoints(cx, cy, aDeg, r1, r2) {
+  const rad = (aDeg * Math.PI) / 180
+  const cos = Math.cos(rad), sin = Math.sin(rad)
+  return {
+    x1: cx + cos * r1, y1: cy + sin * r1,
+    x2: cx + cos * r2, y2: cy + sin * r2,
+  }
+}
+
 /** The logo mark — works at 20px favicon sizes and 64px hero sizes. */
-export function BrandMark({ size = 28, glow = false, className = '' }) {
+export function BrandMark({ size = 28, glow = false, className = '', color = '#D97757' }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const cx = 16, cy = 16
   return (
     <svg
       width={size}
@@ -23,28 +45,28 @@ export function BrandMark({ size = 28, glow = false, className = '' }) {
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden="true"
-      style={glow ? { filter: 'drop-shadow(0 0 14px rgba(124,92,255,0.45))' } : undefined}
+      style={glow ? { filter: 'drop-shadow(0 0 14px rgba(217, 119, 87,0.45))' } : undefined}
     >
       <defs>
-        <linearGradient id={`aria-g-${gid}`} x1="4" y1="26" x2="28" y2="5" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#6946f3" />
-          <stop offset="0.55" stopColor="#7c5cff" />
-          <stop offset="1" stopColor="#22d3ee" />
+        <linearGradient id={`aria-s-${gid}`} x1="6" y1="6" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor={color} />
+          <stop offset="1" stopColor={color} stopOpacity="0.82" />
         </linearGradient>
       </defs>
-      <rect x="1" y="1" width="30" height="30" rx="9" fill={`url(#aria-g-${gid})`} />
-      {/* evolution curve — rising thought */}
-      <path
-        d="M8.6 22.9c3.1-.15 5-1.7 7.3-4.6 2.4-3 4.2-4.3 7-4.9"
-        stroke="#fff"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      {/* origin node (small) */}
-      <circle cx="8.6" cy="22.9" r="2.1" fill="#fff" fillOpacity="0.85" />
-      {/* evolved node (bright, with soft ring) */}
-      <circle cx="22.9" cy="13.4" r="5.4" fill="#fff" fillOpacity="0.18" />
-      <circle cx="22.9" cy="13.4" r="2.9" fill="#fff" />
+      {RAYS.map(({ a, r1, r2 }, i) => {
+        const { x1, y1, x2, y2 } = rayEndpoints(cx, cy, a, r1, r2)
+        return (
+          <line
+            key={i}
+            x1={x1} y1={y1} x2={x2} y2={y2}
+            stroke={`url(#aria-s-${gid})`}
+            strokeWidth="3.1"
+            strokeLinecap="round"
+          />
+        )
+      })}
+      {/* warm center dot — the spark's heart */}
+      <circle cx={cx} cy={cy} r="1.6" fill={color} />
     </svg>
   )
 }

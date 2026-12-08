@@ -98,29 +98,29 @@ function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center px-4">
-      <div className="bg-[#12141a] border border-[#24272e] rounded-2xl p-5 w-full max-w-sm">
+      <div className="bg-[#1A1918] border border-[#3B3835] rounded-2xl p-5 w-full max-w-sm">
         <div className="flex items-center gap-2 mb-3">
-          <Lock size={16} className="text-[#7c5cff]" />
-          <h2 className="text-sm font-semibold text-[#e8e8e8]">Confirm it&apos;s you</h2>
+          <Lock size={16} className="text-[#D97757]" />
+          <h2 className="text-sm font-semibold text-[#F0EEE9]">Confirm it&apos;s you</h2>
         </div>
-        <p className="text-[11px] text-[#9aa0a6] mb-3">
-          <span className="text-[#e8e8e8]">{label}</span> is audited with your name on it.
+        <p className="text-[11px] text-[#9C968A] mb-3">
+          <span className="text-[#F0EEE9]">{label}</span> is audited with your name on it.
           Re-enter your password to unlock admin actions for 15 minutes.
         </p>
         <form onSubmit={async e => { e.preventDefault(); if (await onConfirm(password)) setPassword('') }}>
           <input
             type="password" autoFocus value={password}
             onChange={e => setPassword(e.target.value)}
-            className="w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none mb-2"
+            className="w-full bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-[#8A8578] outline-none mb-2"
           />
           {error && <p className="text-xs text-red-300 mb-2">{error}</p>}
           <div className="flex gap-2 justify-end">
             <button type="button" onClick={onClose}
-              className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#9aa0a6]">
+              className="px-4 py-2 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-xs text-[#9C968A]">
               Cancel
             </button>
             <button type="submit" disabled={busy || !password}
-              className="px-4 py-2 rounded-full bg-[#7c5cff] hover:bg-[#6946f3] text-xs text-white disabled:opacity-40">
+              className="px-4 py-2 rounded-full bg-[#D97757] hover:bg-[#C15F3C] text-xs text-white disabled:opacity-40">
               {busy ? 'Verifying…' : 'Unlock & apply'}
             </button>
           </div>
@@ -134,9 +134,9 @@ function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
 
 function Panel({ title, sub, children }) {
   return (
-    <div className="bg-[#12141a] border border-aria-border rounded-xl p-4">
-      <h2 className="text-xs text-[#888] font-semibold">{title}</h2>
-      {sub && <p className="text-[10px] text-[#555] mt-0.5 mb-2">{sub}</p>}
+    <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4">
+      <h2 className="text-xs text-[#8F8A80] font-semibold">{title}</h2>
+      {sub && <p className="text-[10px] text-[#6E6A62] mt-0.5 mb-2">{sub}</p>}
       {!sub && <div className="mb-2" />}
       {children}
     </div>
@@ -146,14 +146,14 @@ function Panel({ title, sub, children }) {
 function KvRow({ k, v }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5 border-b border-[#1d1d1d] last:border-0">
-      <span className="text-[11px] text-[#888] shrink-0">{k}</span>
-      <span className="text-[11px] text-[#e8e8e8] text-right break-words">{String(v)}</span>
+      <span className="text-[11px] text-[#8F8A80] shrink-0">{k}</span>
+      <span className="text-[11px] text-[#F0EEE9] text-right break-words">{String(v)}</span>
     </div>
   )
 }
 
 function Loading() {
-  return <div className="p-10 text-center text-xs text-[#666] animate-pulse">Loading server data…</div>
+  return <div className="p-10 text-center text-xs text-[#8A8578] animate-pulse">Loading server data…</div>
 }
 
 function ErrorNote({ text }) {
@@ -190,16 +190,16 @@ function OverviewTab() {
     <div>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
         {cards.map(([label, value, sub]) => (
-          <div key={label} className="bg-[#12141a] border border-aria-border rounded-xl p-4">
-            <p className="text-[11px] text-[#888]">{label}</p>
-            <p className="text-xl font-semibold text-[#e8e8e8] mt-1">{value}</p>
-            <p className="text-[10px] text-[#666] mt-1">{sub}</p>
+          <div key={label} className="bg-[#1A1918] border border-aria-border rounded-xl p-4">
+            <p className="text-[11px] text-[#8F8A80]">{label}</p>
+            <p className="text-xl font-semibold text-[#F0EEE9] mt-1">{value}</p>
+            <p className="text-[10px] text-[#8A8578] mt-1">{sub}</p>
           </div>
         ))}
-        <div className="bg-[#12141a] border border-aria-border rounded-xl p-4">
-          <p className="text-[11px] text-[#888]">Revenue</p>
-          <p className="text-xl font-semibold text-[#e8e8e8] mt-1">—</p>
-          <p className="text-[10px] text-[#666] mt-1">
+        <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4">
+          <p className="text-[11px] text-[#8F8A80]">Revenue</p>
+          <p className="text-xl font-semibold text-[#F0EEE9] mt-1">—</p>
+          <p className="text-[10px] text-[#8A8578] mt-1">
             Payments are not implemented yet — no invented numbers.
           </p>
         </div>
@@ -218,14 +218,14 @@ function OverviewTab() {
           <KvRow k="Ledger rows" v={ov.credits?.ledger_rows ?? 0} />
         </Panel>
       </div>
-      <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 mt-3">
-        <p className="text-[11px] text-[#888] mb-1">Global cloud budget</p>
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mt-3">
+        <p className="text-[11px] text-[#8F8A80] mb-1">Global cloud budget</p>
         {ov.budget?.daily_budget_usd == null ? (
-          <p className="text-xs text-[#c2e7ff]">
+          <p className="text-xs text-[#F5D9C4]">
             No daily cap set — cloud calls allowed while wallets have credit.
           </p>
         ) : (
-          <p className="text-xs text-[#e8e8e8]">
+          <p className="text-xs text-[#F0EEE9]">
             ${ov.budget.daily_budget_usd} / day — spent today {money(ov.budget.spent_today_usd)} ·{' '}
             <span className={ov.budget.status === 'exhausted' ? 'text-red-400' : 'text-green-400'}>
               {ov.budget.status}
@@ -267,22 +267,22 @@ function UsersTab({ actions, reloadKey }) {
   if (err) return <ErrorNote text={err} />
   return (
     <div>
-      <div className="flex items-center gap-2 bg-[#12141a] border border-[#24272e] rounded-full px-3 py-2 mb-3 w-full sm:w-72">
-        <Search size={13} className="text-[#9aa0a6]" />
+      <div className="flex items-center gap-2 bg-[#1A1918] border border-[#3B3835] rounded-full px-3 py-2 mb-3 w-full sm:w-72">
+        <Search size={13} className="text-[#9C968A]" />
         <input
           placeholder="Search usernames" value={q} onChange={e => setQ(e.target.value)}
-          className="bg-transparent text-xs text-[#e8e8e8] placeholder-[#666] flex-1 outline-none"
+          className="bg-transparent text-xs text-[#F0EEE9] placeholder-[#8A8578] flex-1 outline-none"
         />
       </div>
-      <div className="bg-[#12141a] border border-aria-border rounded-xl divide-y divide-[#222]">
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl divide-y divide-[#2E2C2A]">
         {users.map(u => (
           <div key={u.id} className="px-4 py-3 flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-[#e8e8e8] truncate">
+              <p className="text-xs text-[#F0EEE9] truncate">
                 {u.display_name || u.username}
-                {u.username === me?.username && <span className="text-[#7c5cff]"> (you)</span>}
+                {u.username === me?.username && <span className="text-[#D97757]"> (you)</span>}
               </p>
-              <p className="text-[10px] text-[#666] mt-0.5">
+              <p className="text-[10px] text-[#8A8578] mt-0.5">
                 {u.username} · {u.role} · {u.plan} ·{' '}
                 <span className={u.status === 'active' ? 'text-green-400' : 'text-red-400'}>{u.status}</span>
                 {' '}· balance {money(u.balance_usd)}
@@ -315,7 +315,7 @@ function UsersTab({ actions, reloadKey }) {
                   plan: u.plan === 'free' ? 'premium' : 'free', reason,
                 })
               }}
-              className="px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#c2e7ff]">
+              className="px-3 py-1.5 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-[10px] text-[#F5D9C4]">
               {u.plan === 'free' ? 'Set premium' : 'Set free'}
             </button>
             {me?.role === 'superadmin' && u.username !== me.username && (
@@ -324,14 +324,14 @@ function UsersTab({ actions, reloadKey }) {
                   const role = prompt(`New role for ${u.username} (student / admin / superadmin):`)
                   if (role) act(`Role change for ${u.username}`, u.id, { role, reason: 'confirmed role change' })
                 }}
-                className="px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#9aa0a6]">
+                className="px-3 py-1.5 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-[10px] text-[#9C968A]">
                 Role…
               </button>
             )}
           </div>
         ))}
         {!users.length && (
-          <p className="text-xs text-[#777] px-4 py-6 text-center">No accounts match.</p>
+          <p className="text-xs text-[#84807A] px-4 py-6 text-center">No accounts match.</p>
         )}
       </div>
     </div>
@@ -402,34 +402,34 @@ function CreditsTab({ actions, reloadKey }) {
       <Panel title="Manual credit adjustment" sub="server-validated, transactional, every change written to the ledger">
         <form onSubmit={grant} className="flex flex-wrap gap-2 items-end">
           <label>
-            <span className="text-[10px] text-[#888] block">User id</span>
+            <span className="text-[10px] text-[#8F8A80] block">User id</span>
             <input value={target} onChange={e => setTarget(e.target.value)} inputMode="numeric"
-              className="mt-1 w-20 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-20 bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-xs text-[#F0EEE9] outline-none" />
           </label>
           <label>
-            <span className="text-[10px] text-[#888] block">Amount USD (− deducts)</span>
+            <span className="text-[10px] text-[#8F8A80] block">Amount USD (− deducts)</span>
             <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" placeholder="5.00 or -2"
-              className="mt-1 w-36 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-36 bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-xs text-[#F0EEE9] outline-none" />
           </label>
           <label>
-            <span className="text-[10px] text-[#888] block">Entry type</span>
+            <span className="text-[10px] text-[#8F8A80] block">Entry type</span>
             <select value={kindMode} onChange={e => setKindMode(e.target.value)}
-              className="mt-1 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none">
+              className="mt-1 bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-xs text-[#F0EEE9] outline-none">
               <option value="auto">Grant / adjustment</option>
               <option value="payment">Payment (money received)</option>
             </select>
           </label>
           <label className="flex-1 min-w-40">
-            <span className="text-[10px] text-[#888] block">Reason (required, audited)</span>
+            <span className="text-[10px] text-[#8F8A80] block">Reason (required, audited)</span>
             <input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. pilot starter grant"
-              className="mt-1 w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-full bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-xs text-[#F0EEE9] outline-none" />
           </label>
           <button type="submit" disabled={!target || !amount || reason.trim().length < 3}
-            className="flex items-center gap-1 px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#c2e7ff] disabled:opacity-40">
+            className="flex items-center gap-1 px-4 py-2 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-[10px] text-[#F5D9C4] disabled:opacity-40">
             <DollarSign size={12} /> Apply
           </button>
         </form>
-        <p className="text-[10px] text-[#777] mt-2">
+        <p className="text-[10px] text-[#84807A] mt-2">
           Card payments (Stripe / Play Billing) are NOT implemented. The “Payment”
           option records money you have verified outside ARIA (cash or bank
           transfer) into the audited ledger — it charges nothing.
@@ -444,18 +444,18 @@ function CreditsTab({ actions, reloadKey }) {
           <div className="space-y-1">
             {ledger.entries.map(e => (
               <div key={e.id} className="flex items-center justify-between text-[11px] py-1 border-b border-[#1d1d1d]">
-                <span className="text-[#9aa0a6] w-30 shrink-0">{e.ts?.slice(0, 16).replace('T', ' ')}</span>
-                <span className="text-[#e8e8e8] truncate max-w-40 mx-2">{e.username || `user ${e.user_id}`}</span>
+                <span className="text-[#9C968A] w-30 shrink-0">{e.ts?.slice(0, 16).replace('T', ' ')}</span>
+                <span className="text-[#F0EEE9] truncate max-w-40 mx-2">{e.username || `user ${e.user_id}`}</span>
                 <span className={`font-semibold ${e.delta_usd < 0 ? 'text-red-400' : 'text-green-400'}`}>
                   {e.delta_usd < 0 ? '−' : '+'}{money(Math.abs(e.delta_usd))}
                 </span>
-                <span className="text-[#666] truncate hidden sm:block flex-1 mx-2">{e.reason}</span>
-                <span className="text-[#555] shrink-0">{e.kind}</span>
+                <span className="text-[#8A8578] truncate hidden sm:block flex-1 mx-2">{e.reason}</span>
+                <span className="text-[#6E6A62] shrink-0">{e.kind}</span>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-[#777] py-3 text-center">No ledger entries yet.</p>
+          <p className="text-xs text-[#84807A] py-3 text-center">No ledger entries yet.</p>
         )}
       </Panel>
 
@@ -464,9 +464,9 @@ function CreditsTab({ actions, reloadKey }) {
           <div className="space-y-1">
             {auditData.entries.map(a => (
               <div key={a.id} className="text-[11px] py-1 border-b border-[#1d1d1d] flex gap-2">
-                <span className="text-[#666] shrink-0">{a.ts?.slice(0, 16).replace('T', ' ')}</span>
-                <span className="text-[#c2e7ff] shrink-0">{a.action}</span>
-                <span className="text-[#9aa0a6] truncate" title={a.reason || ''}>
+                <span className="text-[#8A8578] shrink-0">{a.ts?.slice(0, 16).replace('T', ' ')}</span>
+                <span className="text-[#F5D9C4] shrink-0">{a.action}</span>
+                <span className="text-[#9C968A] truncate" title={a.reason || ''}>
                   {a.username || 'system'}{a.target ? ` → ${a.target}` : ''}
                   {a.reason ? ` — ${a.reason}` : ''}
                 </span>
@@ -474,7 +474,7 @@ function CreditsTab({ actions, reloadKey }) {
             ))}
           </div>
         ) : (
-          <p className="text-xs text-[#777] py-3 text-center">No audit entries yet.</p>
+          <p className="text-xs text-[#84807A] py-3 text-center">No audit entries yet.</p>
         )}
       </Panel>
     </div>
@@ -513,22 +513,22 @@ function ProvidersTab({ actions, reloadKey }) {
       <Panel title="Cloud provider" sub="keys live server-side; values are never shown or returned">
         <KvRow k="ANTHROPIC key configured" v={providerInfo.anthropic_key_configured ? 'yes' : 'no (local models only)'} />
         <KvRow k="Cloud consent" v={providerInfo.cloud_consent ? 'granted' : 'not granted'} />
-        <p className="text-[10px] text-[#555] mt-2">{providerInfo.secret_note}</p>
+        <p className="text-[10px] text-[#6E6A62] mt-2">{providerInfo.secret_note}</p>
       </Panel>
 
       <Panel title="Daily cloud budget" sub="hard stop at dispatch — individual wallets cap separately">
         <form onSubmit={saveBudget} className="flex flex-wrap gap-2 items-end">
           <label>
-            <span className="text-[10px] text-[#888] block">USD per day (empty = no cap)</span>
+            <span className="text-[10px] text-[#8F8A80] block">USD per day (empty = no cap)</span>
             <input value={budgetInput} onChange={e => setBudgetInput(e.target.value)} inputMode="decimal" placeholder="5.00"
-              className="mt-1 w-28 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-xs text-[#e8e8e8] outline-none" />
+              className="mt-1 w-28 bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-xs text-[#F0EEE9] outline-none" />
           </label>
-          <button type="submit" className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#c2e7ff]">
+          <button type="submit" className="px-4 py-2 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-[10px] text-[#F5D9C4]">
             {bs.daily_budget_usd == null ? 'Set budget' : 'Update'} / remove
           </button>
         </form>
         <div className="mt-2">
-          <p className="text-[11px] text-[#9aa0a6]">
+          <p className="text-[11px] text-[#9C968A]">
             Current: {bs.daily_budget_usd == null ? 'no cap' : `${money(bs.daily_budget_usd)}/day`} ·
             spent today {money(bs.spent_today_usd)}
             {bs.daily_budget_usd != null && (
@@ -546,8 +546,8 @@ function ProvidersTab({ actions, reloadKey }) {
               const pair = Array.isArray(p) ? p : [p?.input, p?.output]
               return (
                 <div key={model} className="flex justify-between text-[11px] py-0.5 border-b border-[#1d1d1d]">
-                  <span className="text-[#9aa0a6]">{model}</span>
-                  <span className="text-[#e8e8e8]">
+                  <span className="text-[#9C968A]">{model}</span>
+                  <span className="text-[#F0EEE9]">
                     ${pair[0] ?? '?'} in / ${pair[1] ?? '?'} per MTok
                   </span>
                 </div>
@@ -557,7 +557,7 @@ function ProvidersTab({ actions, reloadKey }) {
         </Panel>
       )}
       <Panel title="Model allowlists" sub="cloud models the back end accepts">
-        <p className="text-[11px] text-[#9aa0a6]">{(providerInfo.allowlist_models || []).join(' · ') || '—'}</p>
+        <p className="text-[11px] text-[#9C968A]">{(providerInfo.allowlist_models || []).join(' · ') || '—'}</p>
       </Panel>
     </div>
   )
@@ -580,25 +580,25 @@ function FeedbackTab({ actions, reloadKey }) {
 
   if (err) return <ErrorNote text={err} />
   return (
-    <div className="bg-[#12141a] border border-aria-border rounded-xl divide-y divide-[#222]">
+    <div className="bg-[#1A1918] border border-aria-border rounded-xl divide-y divide-[#2E2C2A]">
       {items.length ? items.map(f => (
         <div key={f.id} className="px-4 py-3">
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#004a77] text-[#c2e7ff]">{f.kind}</span>
-            <span className="text-[10px] text-[#666]">{f.user_name} · {f.ts?.slice(0, 16).replace('T', ' ')}</span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#004a77] text-[#F5D9C4]">{f.kind}</span>
+            <span className="text-[10px] text-[#8A8578]">{f.user_name} · {f.ts?.slice(0, 16).replace('T', ' ')}</span>
             <button onClick={() => resolve(f.id, 'done')}
               className="ml-auto px-3 py-1.5 rounded-full bg-green-500/10 hover:bg-green-500/20 text-[10px] text-green-300">
               Mark done
             </button>
             <button onClick={() => resolve(f.id, 'wont_do')}
-              className="px-3 py-1.5 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-[10px] text-[#9aa0a6]">
+              className="px-3 py-1.5 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-[10px] text-[#9C968A]">
               Won&apos;t do
             </button>
           </div>
-          <p className="text-xs text-[#e8e8e8] whitespace-pre-wrap break-words">{f.message}</p>
+          <p className="text-xs text-[#F0EEE9] whitespace-pre-wrap break-words">{f.message}</p>
         </div>
       )) : (
-        <p className="text-xs text-[#777] px-4 py-8 text-center">No open feedback — inbox zero.</p>
+        <p className="text-xs text-[#84807A] px-4 py-8 text-center">No open feedback — inbox zero.</p>
       )}
     </div>
   )
@@ -627,7 +627,7 @@ function HealthTab({ reloadKey }) {
         <KvRow k="Background jobs" v={`${h.background_jobs?.tracked ?? 0} tracked, ${h.background_jobs?.failed ?? 0} failed`} />
         <KvRow k="Backups present" v={h.backups_found ?? 0} />
       </Panel>
-      <p className="text-[10px] text-[#555]">{h.data_dir_size_note}</p>
+      <p className="text-[10px] text-[#6E6A62]">{h.data_dir_size_note}</p>
     </div>
   )
 }
@@ -652,14 +652,14 @@ export default function AdminDashboard() {
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <ShieldCheck size={20} className="text-[#7c5cff]" />
-          <h1 className="text-lg font-semibold text-[#e8e8e8]">Admin dashboard</h1>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#7c5cff]/15 text-[#a496ff]">
+          <ShieldCheck size={20} className="text-[#D97757]" />
+          <h1 className="text-lg font-semibold text-[#F0EEE9]">Admin dashboard</h1>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/15 text-[#E89B7E]">
             {user?.username} ({user?.role})
           </span>
         </div>
         <button onClick={reload}
-          className="flex items-center gap-1.5 text-xs text-[#9aa0a6] hover:text-[#e8e8e8] transition-colors">
+          className="flex items-center gap-1.5 text-xs text-[#9C968A] hover:text-[#F0EEE9] transition-colors">
           <RefreshCw size={13} /> Refresh
         </button>
       </div>
@@ -671,13 +671,13 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      <div className="flex gap-1 overflow-x-auto mb-4 bg-[#12141a] border border-[#24272e] rounded-full p-1 w-fit max-w-full">
+      <div className="flex gap-1 overflow-x-auto mb-4 bg-[#1A1918] border border-[#3B3835] rounded-full p-1 w-fit max-w-full">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs whitespace-nowrap transition-colors ${
-              tab === id ? 'bg-[#1d2027] text-[#c2e7ff]' : 'text-[#9aa0a6] hover:text-[#e8e8e8]'
+              tab === id ? 'bg-[#302E2C] text-[#F5D9C4]' : 'text-[#9C968A] hover:text-[#F0EEE9]'
             }`}
           >
             <Icon size={13} /> {label}

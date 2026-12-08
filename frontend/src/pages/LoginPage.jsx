@@ -52,10 +52,10 @@ export default function LoginPage() {
     <div className="h-full w-full relative flex items-center justify-center px-4 overflow-hidden bg-aria-bg">
       {/* Ambient accent glow — premium first impression */}
       <div aria-hidden="true" className="absolute inset-0 pointer-events-none"
-        style={{ background: 'radial-gradient(ellipse 65% 45% at 50% -8%, rgba(124, 92, 255, 0.16), transparent 62%)' }} />
+        style={{ background: 'radial-gradient(ellipse 65% 45% at 50% -8%, rgba(217, 119, 87, 0.16), transparent 62%)' }} />
       <div className="relative w-full max-w-sm">
         <div className="text-center mb-7">
-          <div className="w-14 h-14 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(124,92,255,0.28)]">
+          <div className="w-14 h-14 rounded-2xl bg-aria-accent/15 ring-1 ring-aria-accent/30 flex items-center justify-center mx-auto mb-4 shadow-[0_0_36px_rgba(217, 119, 87,0.28)]">
             <BrandMark size={30} />
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-aria-text">{t('Sign in')} to {BRAND.product}</h1>
@@ -94,7 +94,7 @@ export default function LoginPage() {
                 />
               </label>
               <CountryLanguageFields
-                role="signup"
+                mode="signup"
                 country={country}
                 language={language}
                 onChange={({ country: c, language: l }) => {

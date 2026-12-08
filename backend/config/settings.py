@@ -24,8 +24,8 @@ class Settings(BaseSettings):
     aria_api_token: str = ""
 
     # Models (single source of truth is models.database.MODELS)
-    aria_main_model: str = "qwen3.5:9b"
-    aria_embed_model: str = "nomic-embed-text"
+    aria_main_model: str = "qwen3.5:4b"
+    aria_embed_model: str = "qwen3-embedding:0.6b"
 
     # Cloud providers — OFF by default: ARIA's promise is local-only AI.
     # Requires BOTH a credential (ANTHROPIC_API_KEY) and explicit consent
@@ -42,6 +42,25 @@ class Settings(BaseSettings):
     # microdollar wallet is the per-student prepaid credit — both run.
     aria_gateway_url: str = ""
     aria_gateway_token: str = ""
+    # OpenRouter (openrouter.ai) — one key, many vendors. Same consent rule
+    # as Anthropic: credential + ARIA_CLOUD_CONSENT=1, chosen explicitly via
+    # the `openrouter:vendor/model` prefix. Never on by default.
+    openrouter_api_key: str = ""
+    # Direct-vendor OpenAI-compatible endpoints — each has its OWN key and
+    # only activates when that specific key is set (see
+    # OPENAI_COMPAT_PROVIDERS in services/ai_providers.py). Same consent:
+    # ARIA_CLOUD_CONSENT=1 + explicit `google:` / `nvidia:` / `poolside:`
+    # model prefixes. Model ID examples:
+    #   google:gemma-4-26b-a4b-it            (AI Studio key)
+    #   nvidia:nvidia/nemotron-3.5-lightning (nvapi- key)
+    #   poolside:poolside/laguna-s-2.1       (Poolside Platform key)
+    google_api_key: str = ""
+    nvidia_api_key: str = ""
+    poolside_api_key: str = ""
+    # Home for a Fish Audio key (fish.audio). NOTE: TTS is NOT wired to the
+    # cloud yet — voice stays local (Whisper STT + built-in TTS). Kept here
+    # so credentials have one home when the audio provider lands.
+    fish_audio_api_key: str = ""
     # Pricing (USD per million tokens) — used for cost estimates in the usage
     # ledger. Anthropic base prices per platform.claude.com/docs
     # (verified 2026-10): Haiku 5.5 $0.10/$0.50. Override via env.
@@ -49,6 +68,11 @@ class Settings(BaseSettings):
     aria_price_output_mtok: float = 0.0
     anthropic_price_input_mtok: float = 0.10
     anthropic_price_output_mtok: float = 0.50
+    # OpenRouter prices vary per vendor/model — 0 by default (tokens are
+    # recorded, cost shows as $0 estimate) until a price is configured here
+    # or added to config/pricing.py OPENROUTER_MODEL_PRICES.
+    openrouter_price_input_mtok: float = 0.0
+    openrouter_price_output_mtok: float = 0.0
 
     # Research: TLS-verify fallback for school/corporate proxies (Zscaler).
     # Default False = verify=True first; only on SSLError retry verify=False

@@ -62,8 +62,8 @@ export default function AccountPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full max-w-2xl">
       <div className="flex items-center gap-2 mb-6">
-        <UserCog size={20} className="text-[#7c5cff]" />
-        <h1 className="text-lg font-semibold text-[#e8e8e8]">Account</h1>
+        <UserCog size={20} className="text-[#D97757]" />
+        <h1 className="text-lg font-semibold text-[#F0EEE9]">Account</h1>
       </div>
 
       {msg && (
@@ -77,43 +77,43 @@ export default function AccountPage() {
         </div>
       )}
 
-      <section className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
-        <h2 className="text-xs text-[#888] font-semibold mb-3">Profile</h2>
+      <section className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <h2 className="text-xs text-[#8F8A80] font-semibold mb-3">Profile</h2>
         <form onSubmit={saveProfile} className="flex gap-2 items-end">
           <label className="flex-1 block">
-            <span className="text-[11px] text-[#9aa0a6]">Display name</span>
+            <span className="text-[11px] text-[#9C968A]">Display name</span>
             <input
               value={displayName}
               onChange={e => setDisplayName(e.target.value)}
-              className="mt-1 w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none"
+              className="mt-1 w-full bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-[#8A8578] outline-none"
             />
           </label>
           <button type="submit" disabled={busy === 'profile'}
-            className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#e8e8e8] disabled:opacity-40">
+            className="px-4 py-2 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-xs text-[#F0EEE9] disabled:opacity-40">
             {busy === 'profile' ? 'Saving…' : 'Save'}
           </button>
         </form>
-        <p className="text-[10px] text-[#555] mt-2">Signed in as {user?.username} · role: {user?.role}</p>
+        <p className="text-[10px] text-[#6E6A62] mt-2">Signed in as {user?.username} · role: {user?.role}</p>
       </section>
 
-      <section className="bg-[#12141a] border border-aria-border rounded-xl p-4 mb-4">
-        <h2 className="flex items-center gap-1.5 text-xs text-[#888] font-semibold mb-3">
+      <section className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <h2 className="flex items-center gap-1.5 text-xs text-[#8F8A80] font-semibold mb-3">
           <KeyRound size={13} /> Change password
         </h2>
         <form onSubmit={changePw} className="space-y-2">
           <input type="password" placeholder="Current password" value={pwCurrent}
             onChange={e => setPwCurrent(e.target.value)} autoComplete="current-password"
-            className="w-full bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
+            className="w-full bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-[#8A8578] outline-none" />
           <div className="flex gap-2">
             <input type="password" placeholder="New password" value={pwNew}
               onChange={e => setPwNew(e.target.value)} autoComplete="new-password"
-              className="flex-1 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
+              className="flex-1 bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-[#8A8578] outline-none" />
             <input type="password" placeholder="Repeat" value={pwNew2}
               onChange={e => setPwNew2(e.target.value)} autoComplete="new-password"
-              className="flex-1 bg-[#0f1013] border border-[#24272e] rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-[#5f6368] outline-none" />
+              className="flex-1 bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-[#8A8578] outline-none" />
           </div>
           <button type="submit" disabled={busy === 'pw' || !pwCurrent || !pwNew}
-            className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#e8e8e8] disabled:opacity-40">
+            className="px-4 py-2 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-xs text-[#F0EEE9] disabled:opacity-40">
             {busy === 'pw' ? 'Changing…' : 'Change password'}
           </button>
         </form>
@@ -138,14 +138,14 @@ export default function AccountPage() {
           <form onSubmit={doDelete} className="space-y-2">
             <input type="password" placeholder="Confirm with your password" value={delPassword}
               onChange={e => setDelPassword(e.target.value)} autoComplete="current-password"
-              className="w-full bg-[#0f1013] border border-red-900/40 rounded-lg px-3 py-2 text-sm text-[#e8e8e8] focus:border-red-500/50 outline-none" />
+              className="w-full bg-[#1F1E1D] border border-red-900/40 rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-red-500/50 outline-none" />
             <div className="flex gap-2">
               <button type="submit" disabled={busy === 'del' || !delPassword}
                 className="px-4 py-2 rounded-full bg-red-500/20 hover:bg-red-500/30 text-xs text-red-200 disabled:opacity-40">
                 {busy === 'del' ? 'Deleting…' : 'Permanently delete'}
               </button>
               <button type="button" onClick={() => { setDelConfirm(false); setDelPassword('') }}
-                className="px-4 py-2 rounded-full bg-[#1d2027] hover:bg-[#2f343d] text-xs text-[#9aa0a6]">
+                className="px-4 py-2 rounded-full bg-[#302E2C] hover:bg-[#4A4642] text-xs text-[#9C968A]">
                 Cancel
               </button>
             </div>
@@ -161,7 +161,7 @@ export default function AccountPage() {
             clearAuth()
             window.location.href = '/login'
           }}
-          className="flex items-center gap-1.5 text-xs text-[#9aa0a6] hover:text-[#e8e8e8] transition-colors"
+          className="flex items-center gap-1.5 text-xs text-[#9C968A] hover:text-[#F0EEE9] transition-colors"
         >
           <KeyRound size={13} /> Sign out on this device
         </button>

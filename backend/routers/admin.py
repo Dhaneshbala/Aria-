@@ -4,7 +4,7 @@ import datetime
 import logging
 import re
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from models.database import get_config, save_config
@@ -36,6 +36,52 @@ async def update_config(data: dict):
     return save_config(data)
 
 
+# ── Provider keys (masked; store lives per data dir, applied live) ───────────
+
+
+@router.get("/keys")
+async def get_keys_endpoint():
+    from services import secrets_store
+
+    return secrets_store.status()
+
+
+@router.post("/keys")
+async def set_keys_endpoint(data: dict):
+    """Set/clear one provider key field (whitelisted) or the consent toggle.
+
+    Gated admin-role + fresh step-up by the gate middleware. Full key NEVER
+    gets logged or returned — value arrives here, lives in settings + the
+    0600 secrets file verified against settings.
+    """
+    from services import secrets_store
+    from services.audit import log as audit_log
+    from services.request_scope import current_username
+
+    try:
+        result = secrets_store.set_key(data.get("field"), data.get("value"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    # Audit records the FIELD and outcome only — never the value.
+    uid, uname = None, None
+    try:
+        from services import accounts
+
+        uname = current_username()
+        user = accounts.get_user_by_username(uname)
+        uid = user["id"] if user else None
+    except Exception:
+        pass
+    audit_log(
+        uid,
+        uname,
+        "provider_key_set" if result["set"] else "provider_key_cleared",
+        outcome="ok",
+        meta={"field": result["field"], "tail": result["tail"]},
+    )
+    return result
+
+
 @router.get("/models")
 async def list_models():
     """List installed Ollama models with size."""
@@ -51,6 +97,7 @@ async def health_check():
     models = h.get("models", []) if isinstance(h, dict) else []
     # Check Pollinations (free FLUX diffusion backend)
     pollinations_ok = True
+    mflux_ok = False
     try:
         import asyncio as _aio
 
@@ -59,6 +106,7 @@ async def health_check():
         # 4s timeout so health doesn't hang
         status = await _aio.wait_for(ImageGenService().is_available(), timeout=4)
         pollinations_ok = bool(status.get("pollinations", False))
+        mflux_ok = bool(status.get("mflux", False))
     except Exception:
         pollinations_ok = False
     return {
@@ -66,11 +114,13 @@ async def health_check():
         "installed_models": models,
         "model": config.get("model") or config.get("reasoning_model"),
         "reasoning_model": config.get("reasoning_model"),
+        "hard_model": config.get("hard_model"),
         "vision_model": config.get("vision_model"),
         "fallback_model": config.get("fallback_model"),
         "embedding_model": config.get("embedding_model"),
         "main_model": config.get("model") or config.get("reasoning_model"),
         "pollinations": pollinations_ok,
+        "mflux": mflux_ok,
         "image_gen_enabled": config.get("image_gen_enabled", True),
         "status": "ok" if ok else "degraded",
     }

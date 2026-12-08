@@ -104,3 +104,56 @@ async def test_ocr_fallback_empty_gives_helpful_message():
 async def test_ocr_fallback_returns_text_when_present():
     msg = await svc._ocr_fallback_text(b"junk", "down", text="hello there")
     assert "hello there" in msg
+
+
+@pytest.mark.asyncio
+async def test_vision_routes_cloud_model_to_provider(monkeypatch):
+    """`openrouter:` vision models go to the provider with image parts —
+    never to the local Ollama socket."""
+    from services.ai_providers import OpenRouterProvider
+
+    captured = {}
+
+    async def fake_complete(self, model, message, **kwargs):
+        captured["model"] = model
+        captured["images"] = kwargs.get("images")
+        captured["message"] = message
+        return "cloud read the image"
+
+    monkeypatch.setattr(OpenRouterProvider, "complete", fake_complete)
+    png = _make_image(64, 64)
+    out = await svc._vision_model(
+        png, "openrouter:google/gemma-4-26b-a4b-it:free", ocr_text="OCR WORDS"
+    )
+    assert out == "cloud read the image"
+    assert captured["model"] == "google/gemma-4-26b-a4b-it:free"
+    assert captured["images"][0][1] == "image/png"
+    assert "OCR WORDS" in captured["message"]
+    # Prompt reached the provider, not an Ollama payload
+    assert captured["message"].strip().startswith("You are looking at an image") or (
+        len(captured["message"]) > 50
+    )
+
+
+@pytest.mark.asyncio
+async def test_vision_plain_model_stays_on_ollama(monkeypatch):
+    """No prefix → normal Ollama path (httpx used, provider untouched)."""
+    from services import image_service as img_mod
+
+    class _BoomClient:
+        def __init__(self, *a, **k):
+            raise AssertionError(
+                "Ollama path must use httpx, and provider must not run"
+            )
+
+    monkeypatch.setattr(img_mod.httpx, "AsyncClient", _BoomClient)
+
+    # Provider that would raise if wrongly invoked
+    async def _fail(*a, **k):
+        raise AssertionError("provider must not be used for plain model IDs")
+
+    monkeypatch.setattr("services.ai_providers.OpenRouterProvider.complete", _fail)
+    monkeypatch.setattr("services.ai_providers.AnthropicProvider.complete", _fail)
+    with pytest.raises(Exception):  # noqa: B017 — provider must fail, any error type
+        # BoomClient raises on construction — proves the Ollama branch was taken
+        await svc._vision_model(b"x", "qwen3.5:9b", ocr_text="")

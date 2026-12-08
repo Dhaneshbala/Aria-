@@ -81,16 +81,19 @@ pull_if_missing() {
   fi
 }
 
-# Main model — handles chat, reasoning, coding, math, vision/multimodal (all Study Tools via brain)
-pull_if_missing "qwen3.5:9b"   "main model (multimodal, thinking)" "7.6 GB"
+# Main model — handles chat, reasoning, coding, math (all Study Tools via brain)
+pull_if_missing "nemotron-3-nano:4b" "main model (fast, local)" "2.9 GB"
 
-# Embedding model — ONLY for memory/RAG retrieval (tiny, not for generation)
-pull_if_missing "nomic-embed-text" "embedding model" "274 MB"
+# Embedding model — ONLY for memory/RAG retrieval (uses mxbai-embed-large vectors)
+pull_if_missing "mxbai-embed-large" "embedding model" "669 MB"
+
+# Vision model — ONLY for image analysis (photo of a question → solve it locally)
+pull_if_missing "qwen3-vl:4b-thinking" "vision model (STEM reasoning, light)" "3.3 GB"
 
 echo ""
-echo -e "  📊 Disk used by models: ~7.9 GB total (qwen3.5: 7.6 GB + nomic: 274 MB)"
+echo -e "  📊 Disk used by models: ~6.9 GB (nemotron 2.9 + vision 3.3 + mxbai 0.7)"
 echo -e "  🖥  RAM: Ollama loads ONE generation model at a time (M4 Metal GPU active)"
-echo -e "  🧠 Main model handles vision + coding — no extra models needed"
+echo -e "  🧠 Main: nemotron-3-nano (chat/reasoning) · Vision: qwen3-vl 4b-thinking (images)"
 
 # ── 5. Python backend ─────────────────────────────────────────
 echo ""
@@ -172,9 +175,9 @@ echo -e "${GRN}  ║                                     ║${NC}"
 echo -e "${GRN}  ║  Press Ctrl+C to stop               ║${NC}"
 echo -e "${GRN}  ╚════════════════════════════════════╝${NC}"
 echo ""
-echo -e "  Models loaded: qwen3.5:9b (main, multimodal) + nomic-embed-text (embeddings)"
+echo -e "  Models loaded: nemotron-3-nano:4b (main) + qwen3-vl:4b-thinking (vision) + mxbai-embed-large (embeddings)"
 echo -e "  Image gen:     Pollinations.ai (free, no GPU needed)"
-echo -e "  Memory/RAG:    ChromaDB + nomic-embed-text saved to ~/.aria_data/"
+echo -e "  Memory/RAG:    ChromaDB + mxbai-embed-large saved to ~/.aria_data/"
 echo ""
 if command -v tailscale &>/dev/null; then
   echo -e "  📱 Remote access (no Cloudflare): run this once, then open the URL on your phone anywhere:"

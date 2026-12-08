@@ -2,37 +2,43 @@ import { useStore } from '../store'
 import { getHealth, getDiagnostics } from '../services/api'
 import { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import {
+  Eye, ClipboardList, FileText, Layers, NotebookPen, PenLine,
+  Youtube as YoutubeIcon, Search, Image as ImageIcon, Shapes, Sigma,
+  AlignLeft, Lightbulb, Code, FunctionSquare, History, Bot, Monitor,
+  Brain, Zap, Flame, MessageCircleQuestion, Drama,
+} from 'lucide-react'
 
-const INTENT_LABELS = {
-  chat:             null,
-  image_analysis:   '👁 Vision',
-  quiz:             '📝 Quiz',
-  exam_mode:        '📋 Exam',
-  flashcard:        '🃏 Flashcards',
-  notes:            '📒 Notes',
-  worksheet_solver: '✏️ Worksheet',
-  youtube:          '▶ YouTube',
-  web_search:       '🔍 Search',
-  image_gen:        '🎨 Image Gen',
-  diagram:          '📐 Diagram',
-  math:             '➗ Maths',
-  summary:          '📋 Summary',
-  explain:          '💡 Explain',
-  doc_chat:         '📄 Document',
-  coding:           '💻 Code',
-  essay_feedback:   '📝 Essay',
-  formula:          '📐 Formula',
-  timeline:         '⏳ Timeline',
-  agent:            '🤖 Agent',
+/* Intent badges — quiet line icons + text, no emoji glyphs (Claude style). */
+const INTENT_BADGES = {
+  image_analysis:   { icon: Eye,               text: 'Vision' },
+  quiz:             { icon: ClipboardList,     text: 'Quiz' },
+  exam_mode:        { icon: FileText,          text: 'Exam' },
+  flashcard:        { icon: Layers,            text: 'Flashcards' },
+  notes:            { icon: NotebookPen,       text: 'Notes' },
+  worksheet_solver: { icon: PenLine,           text: 'Worksheet' },
+  youtube:          { icon: YoutubeIcon,       text: 'YouTube' },
+  web_search:       { icon: Search,            text: 'Search' },
+  image_gen:        { icon: ImageIcon,         text: 'Image Gen' },
+  diagram:          { icon: Shapes,            text: 'Diagram' },
+  math:             { icon: Sigma,             text: 'Maths' },
+  summary:          { icon: AlignLeft,         text: 'Summary' },
+  explain:          { icon: Lightbulb,         text: 'Explain' },
+  doc_chat:         { icon: FileText,          text: 'Document' },
+  coding:           { icon: Code,              text: 'Code' },
+  essay_feedback:   { icon: PenLine,           text: 'Essay' },
+  formula:          { icon: FunctionSquare,    text: 'Formula' },
+  timeline:         { icon: History,           text: 'Timeline' },
+  agent:            { icon: Bot,               text: 'Agent' },
+  computer:         { icon: Monitor,           text: 'Computer' },
 }
 
-const MODE_LABELS = {
-  normal: null,
-  think:  '🧠 Think',
-  fast:   '⚡ Fast',
-  hype:   '🔥 Hype',
-  socratic: '💭 Socratic',
-  roleplay: '🎭 Roleplay',
+const MODE_BADGES = {
+  think:     { icon: Brain,                  text: 'Think' },
+  fast:      { icon: Zap,                    text: 'Fast' },
+  hype:      { icon: Flame,                  text: 'Hype' },
+  socratic:  { icon: MessageCircleQuestion,  text: 'Socratic' },
+  roleplay:  { icon: Drama,                  text: 'Roleplay' },
 }
 
 export default function StatusBar() {
@@ -85,8 +91,15 @@ export default function StatusBar() {
     return () => { cancelled = true; clearInterval(interval) }
   }, [canProbeSystem])
 
+  /* Claude keeps the chrome silent — this bar only exists when it has
+     something to say: connection trouble, RAM pressure, or ARIA working
+     while you're on another page. On a healthy chat view it disappears
+     (the quiet shimmer line covers streaming there). */
+  const onChat = location.pathname.startsWith('/chat')
+  if (ollamaStatus === 'ok' && !memLow && !(isStreaming && !onChat)) return null
+
   return (
-    <div className="flex items-center gap-3 px-4 py-1.5 border-b border-[#1d2027] bg-[#111] text-xs min-h-[34px]">
+    <div className="flex items-center gap-3 px-4 py-1.5 border-b border-[#302E2C] bg-[#111] text-xs min-h-[34px]">
       {/* Ollama status dot — click to recheck */}
       <button onClick={recheck} disabled={checking}
         className="flex items-center gap-1.5 flex-shrink-0 group" title="Click to re-check connection">
@@ -95,7 +108,7 @@ export default function StatusBar() {
           ollamaStatus === 'error'    ? 'bg-red-400' :
                                         'bg-yellow-400 animate-pulse'
         }`} />
-        <span className={`${checking ? 'text-[#888]' : 'text-[#2f343d] group-hover:text-[#888] transition-colors'}`}>
+        <span className={`${checking ? 'text-[#8F8A80]' : 'text-[#4A4642] group-hover:text-[#8F8A80] transition-colors'}`}>
           {checking ? 'Checking...' :
            ollamaStatus === 'ok'    ? (config.reasoning_model || 'Ollama') :
            ollamaStatus === 'error' ? 'Ollama offline — click to retry (ollama serve)' :
@@ -118,12 +131,12 @@ export default function StatusBar() {
       {isStreaming && (
         <button
           onClick={() => { if (!location.pathname.startsWith('/chat')) navigate('/chat') }}
-          className="flex items-center gap-1.5 text-[#7c5cff] hover:text-[#a496ff] transition-colors"
+          className="flex items-center gap-1.5 text-[#D97757] hover:text-[#E89B7E] transition-colors"
           title={location.pathname.startsWith('/chat') ? 'ARIA is working...' : 'Click to return to chat — work continues in background'}>
           <div className="flex gap-0.5 items-end h-3">
             {[0, 1, 2].map(i => (
               <div key={i}
-                className="w-0.5 rounded-full bg-[#7c5cff] animate-bounce"
+                className="w-0.5 rounded-full bg-[#D97757] animate-bounce"
                 style={{ height: `${6 + i * 2}px`, animationDelay: `${i * 0.12}s` }}
               />
             ))}
@@ -132,21 +145,24 @@ export default function StatusBar() {
         </button>
       )}
 
-      {/* Active intent badges */}
+      {/* Active badges — line icons, no emoji */}
       <div className="flex gap-1.5 flex-wrap">
-        {mode !== 'normal' && MODE_LABELS[mode] && (
-          <span key={`mode-${mode}`}
-            className="px-2 py-0.5 rounded-full bg-[#7c5cff]/15 text-[#a496ff] border border-[#7c5cff]/25 text-[10px] font-medium">
-            {MODE_LABELS[mode]}
-          </span>
-        )}
+        {mode !== 'normal' && MODE_BADGES[mode] && (() => {
+          const M = MODE_BADGES[mode]
+          return (
+            <span key={`mode-${mode}`}
+              className="px-2 py-0.5 rounded-full bg-[#D97757]/15 text-[#E89B7E] border border-[#D97757]/25 text-[10px] font-medium flex items-center gap-1">
+              <M.icon size={10} /> {M.text}
+            </span>
+          )
+        })()}
         {currentIntents.map(intent => {
-          const label = INTENT_LABELS[intent]
-          if (!label) return null
+          const item = INTENT_BADGES[intent]
+          if (!item) return null
           return (
             <span key={intent}
-              className="px-2 py-0.5 rounded-full bg-[#7c5cff]/10 text-[#7c5cff] border border-[#7c5cff]/20">
-              {label}
+              className="px-2 py-0.5 rounded-full bg-[#D97757]/10 text-[#D97757] border border-[#D97757]/20 flex items-center gap-1">
+              <item.icon size={10} /> {item.text}
             </span>
           )
         })}

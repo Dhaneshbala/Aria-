@@ -52,7 +52,7 @@ function VoiceFollowUp({ onSuggest }) {
     </button>
   )
   if (processing) return (
-    <span className="flex items-center gap-1 text-[11px] text-[#888]"><Loader size={11} className="animate-spin" /> Transcribing…</span>
+    <span className="flex items-center gap-1 text-[11px] text-[#8F8A80]"><Loader size={11} className="animate-spin" /> Transcribing…</span>
   )
   if (recording) return (
     <button onClick={stop} className="flex items-center gap-1.5 text-[11px] text-red-400 hover:text-red-300 animate-pulse">
@@ -60,7 +60,7 @@ function VoiceFollowUp({ onSuggest }) {
     </button>
   )
   return (
-    <button onClick={start} className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a496ff] transition-colors">
+    <button onClick={start} className="flex items-center gap-1.5 text-[11px] text-[#8F8A80] hover:text-[#E89B7E] transition-colors">
       <Mic size={11} /> Ask aloud
     </button>
   )
@@ -87,14 +87,14 @@ function ListenButton({ text }) {
 
   if (error) return (
     <button onClick={() => setError(false)}
-      className="text-[10px] text-[#888] hover:text-[#888] flex items-center gap-1">
+      className="text-[10px] text-[#8F8A80] hover:text-[#8F8A80] flex items-center gap-1">
       <Volume2 size={11} /> Listen unavailable
     </button>
   )
 
   return (
     <button onClick={play} disabled={playing}
-      className="flex items-center gap-1.5 text-[11px] text-[#888] hover:text-[#a496ff] transition-colors disabled:opacity-60">
+      className="flex items-center gap-1.5 text-[11px] text-[#8F8A80] hover:text-[#E89B7E] transition-colors disabled:opacity-60">
       {playing ? <Loader size={11} className="animate-spin" /> : <Volume2 size={11} />}
       {playing ? 'Speaking…' : 'Listen'}
     </button>

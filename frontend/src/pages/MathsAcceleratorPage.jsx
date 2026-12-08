@@ -132,15 +132,15 @@ export default function MathsAcceleratorPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter max-w-3xl mx-auto">
       <div className="flex items-center gap-2 mb-1">
-        <Sigma size={20} className="text-[#7c5cff]" />
-        <h1 className="text-lg font-semibold text-[#e8e8e8]">Maths Accelerator</h1>
-        <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-[#7c5cff]/15 border border-[#7c5cff]/30 text-[#a496ff]">
+        <Sigma size={20} className="text-[#D97757]" />
+        <h1 className="text-lg font-semibold text-[#F0EEE9]">Maths Accelerator</h1>
+        <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/15 border border-[#D97757]/30 text-[#E89B7E]">
           {topicsData
             ? `${topicsData.stage_label}${topicsData.stage_years ? ` · Y${topicsData.stage_years}` : ''}`
             : 'your stage'}
         </span>
       </div>
-      <p className="text-xs text-[#888] mb-5">
+      <p className="text-xs text-[#8F8A80] mb-5">
         {topicsData?.stream === 'extension' && 'Extension stream — working one stage ahead. '}
         Full worked solutions, traps, shortcuts — self-mark honestly.
       </p>
@@ -151,16 +151,16 @@ export default function MathsAcceleratorPage() {
           const m = mastery[t.id]
           return (
             <button key={t.id} onClick={() => pickTopic(t.id, false)}
-              className={`text-left p-3 rounded-xl border text-xs transition-colors ${topicId === t.id ? 'border-[#7c5cff] bg-[#7c5cff]/10' : 'border-aria-border bg-[#15171c] hover:border-[#444]'}`}>
-              <span className="block font-medium text-[#e8e8e8] text-[13px]">{t.name}</span>
-              <span className="block text-[10px] text-[#888] mt-0.5">{t.focus.split(',')[0]}</span>
+              className={`text-left p-3 rounded-xl border text-xs transition-colors ${topicId === t.id ? 'border-[#D97757] bg-[#D97757]/10' : 'border-aria-border bg-[#262624] hover:border-[#5C5851]'}`}>
+              <span className="block font-medium text-[#F0EEE9] text-[13px]">{t.name}</span>
+              <span className="block text-[10px] text-[#8F8A80] mt-0.5">{t.focus.split(',')[0]}</span>
               {m?.attempts > 0 && (
-                <span className="block mt-1.5 h-1 rounded-full bg-[#24272e] overflow-hidden">
+                <span className="block mt-1.5 h-1 rounded-full bg-[#3B3835] overflow-hidden">
                   <span className={`block h-1 rounded-full ${m.accuracy >= 80 ? 'bg-green-500' : m.accuracy >= 60 ? 'bg-blue-500' : 'bg-amber-500'}`}
                     style={{ width: `${m.accuracy}%` }} />
                 </span>
               )}
-              {m?.attempts > 0 && <span className="block text-[10px] text-[#888] mt-1">{m.accuracy}% · {m.correct}/{m.attempts}</span>}
+              {m?.attempts > 0 && <span className="block text-[10px] text-[#8F8A80] mt-1">{m.accuracy}% · {m.correct}/{m.attempts}</span>}
             </button>
           )
         })}
@@ -169,7 +169,7 @@ export default function MathsAcceleratorPage() {
       {/* Extension section */}
       <div className="mt-3 mb-4">
         <div className="flex items-center justify-between mb-1.5">
-          <p className="text-[11px] uppercase tracking-wide text-[#888]">
+          <p className="text-[11px] uppercase tracking-wide text-[#8F8A80]">
             Extension · {topicsData?.extension_stage_label || 'next stage'}
             {topicsData?.extension_locked && ' 🔒'}
           </p>
@@ -179,57 +179,57 @@ export default function MathsAcceleratorPage() {
             const m = mastery[t.id]
             return (
               <button key={t.id} onClick={() => pickTopic(t.id, true)}
-                className={`text-left p-3 rounded-xl border text-xs transition-colors ${topicId === t.id ? 'border-amber-400 bg-amber-400/10' : 'border-aria-border bg-[#15171c] hover:border-[#444]'}`}>
-                <span className="block font-medium text-[#e8e8e8] text-[13px]">{t.name}</span>
-                <span className="block text-[10px] text-[#888] mt-0.5">{t.focus.split(',')[0]}</span>
-                {m?.attempts > 0 && <span className="block text-[10px] text-[#888] mt-1">{m.accuracy}% · {m.correct}/{m.attempts}</span>}
+                className={`text-left p-3 rounded-xl border text-xs transition-colors ${topicId === t.id ? 'border-amber-400 bg-amber-400/10' : 'border-aria-border bg-[#262624] hover:border-[#5C5851]'}`}>
+                <span className="block font-medium text-[#F0EEE9] text-[13px]">{t.name}</span>
+                <span className="block text-[10px] text-[#8F8A80] mt-0.5">{t.focus.split(',')[0]}</span>
+                {m?.attempts > 0 && <span className="block text-[10px] text-[#8F8A80] mt-1">{m.accuracy}% · {m.correct}/{m.attempts}</span>}
               </button>
             )
           })}
         </div>
         {topicsData?.extension_locked && (
-          <p className="text-[10px] text-[#888] mt-1.5 flex items-center gap-1">
+          <p className="text-[10px] text-[#8F8A80] mt-1.5 flex items-center gap-1">
             <Lock size={9} />
             Locked — finish every {topicsData?.stage_label || ''} maths outcome as confident in the Syllabus tracker ({topicsData?.extension_gate?.completion?.confident ?? 0}/{topicsData?.extension_gate?.completion?.total ?? '?'}).
           </p>
         )}
       </div>
-      {activeTopic && <p className="text-[11px] text-[#888] mb-3">Focus: {activeTopic.focus} · Needs: {activeTopic.prereq}</p>}
+      {activeTopic && <p className="text-[11px] text-[#8F8A80] mb-3">Focus: {activeTopic.focus} · Needs: {activeTopic.prereq}</p>}
 
       {/* Tier + options */}
       <div className="flex gap-2 mb-3">
         {TIER_LABELS.map(t => (
           <button key={t.id} onClick={() => setTier(t.id)}
-            className={`flex-1 py-2 rounded-xl text-xs transition-colors ${tier === t.id ? 'bg-[#7c5cff] text-white' : 'bg-[#15171c] border border-aria-border text-[#888] hover:text-[#e8e8e8]'} ${t.id === 'extension' && !extensionUnlocked ? 'opacity-60' : ''}`}>
+            className={`flex-1 py-2 rounded-xl text-xs transition-colors ${tier === t.id ? 'bg-[#D97757] text-white' : 'bg-[#262624] border border-aria-border text-[#8F8A80] hover:text-[#F0EEE9]'} ${t.id === 'extension' && !extensionUnlocked ? 'opacity-60' : ''}`}>
             <span className="block font-medium capitalize">{t.label}{t.id === 'extension' && !extensionUnlocked ? ' 🔒' : ''}</span>
             <span className="block text-[10px] opacity-70">{t.hint}</span>
           </button>
         ))}
       </div>
       {topicsData?.tiers?.[tier] && (
-        <p className="text-[11px] text-[#888] mb-3">
+        <p className="text-[11px] text-[#8F8A80] mb-3">
           {topicsData.tiers[tier].desc} · {topicsData.tiers[tier].marks_hint}
         </p>
       )}
 
       <div className="flex items-center gap-3 mb-4">
-        <span className="text-xs text-[#888]">Questions:</span>
+        <span className="text-xs text-[#8F8A80]">Questions:</span>
         {[3, 5, 8].map(n => (
           <button key={n} onClick={() => setCount(n)}
-            className={`w-10 h-8 rounded-lg text-xs ${count === n ? 'bg-[#7c5cff] text-white' : 'bg-[#15171c] border border-aria-border text-[#888]'}`}>{n}</button>
+            className={`w-10 h-8 rounded-lg text-xs ${count === n ? 'bg-[#D97757] text-white' : 'bg-[#262624] border border-aria-border text-[#8F8A80]'}`}>{n}</button>
         ))}
-        <label className="ml-auto flex items-center gap-1.5 text-xs text-[#888] cursor-pointer">
-          <input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)} className="accent-[#7c5cff]" />
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-[#8F8A80] cursor-pointer">
+          <input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)} className="accent-[#D97757]" />
           <Clock size={12} /> Timed (2 min/mark)
         </label>
         <button onClick={start} disabled={loading}
-          className="px-5 py-2 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm font-medium disabled:opacity-50">
+          className="px-5 py-2 rounded-xl bg-[#D97757] hover:bg-[#C15F3C] text-white text-sm font-medium disabled:opacity-50">
           {loading ? 'Writing…' : 'Generate set'}
         </button>
       </div>
 
       {questions.length > 0 && timed && !submitted && (
-        <div className={`mb-4 text-center text-sm font-mono ${secsLeft === 0 ? 'text-red-400' : 'text-[#a496ff]'}`}>
+        <div className={`mb-4 text-center text-sm font-mono ${secsLeft === 0 ? 'text-red-400' : 'text-[#E89B7E]'}`}>
           ⏱ {secsLeft === 0 ? 'Time! Finish up + self-mark.' : `${mmss} left`}
         </div>
       )}
@@ -237,33 +237,33 @@ export default function MathsAcceleratorPage() {
       {/* Questions */}
       <div className="space-y-3">
         {questions.map((q, i) => (
-          <div key={i} className="bg-[#15171c] border border-aria-border rounded-2xl p-4">
+          <div key={i} className="bg-[#262624] border border-aria-border rounded-2xl p-4">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-sm text-[#e8e8e8] flex-1">Q{i + 1}. <MathText>{q.question}</MathText></p>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#24272e] text-[#888] shrink-0">[{q.marks} marks]</span>
+              <p className="text-sm text-[#F0EEE9] flex-1">Q{i + 1}. <MathText>{q.question}</MathText></p>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#3B3835] text-[#8F8A80] shrink-0">[{q.marks} marks]</span>
             </div>
             {!revealed[i] ? (
               <button onClick={() => setRevealed(r => ({ ...r, [i]: true }))}
-                className="mt-3 text-xs px-3 py-1.5 rounded-lg bg-[#24272e] hover:bg-[#333] text-[#ccc]">
+                className="mt-3 text-xs px-3 py-1.5 rounded-lg bg-[#3B3835] hover:bg-[#45423C] text-[#CCC8BF]">
                 Reveal solution
               </button>
             ) : (
               <div className="mt-3 space-y-2 text-xs">
-                <div className="p-2.5 rounded-lg bg-[#0f1013] border border-aria-border">
-                  <p className="text-[#888] font-medium mb-1">Solution</p>
-                  <ol className="list-decimal ml-4 space-y-1 text-[#aaa]">
+                <div className="p-2.5 rounded-lg bg-[#1F1E1D] border border-aria-border">
+                  <p className="text-[#8F8A80] font-medium mb-1">Solution</p>
+                  <ol className="list-decimal ml-4 space-y-1 text-[#A8A196]">
                     {(q.solution_steps || []).map((s, j) => <li key={j}><MathText>{s}</MathText></li>)}
                   </ol>
                   <p className="mt-2 text-green-300">Answer: <MathText>{q.answer}</MathText></p>
                 </div>
                 {q.trap && <p className="flex gap-1.5 text-amber-300/90"><AlertTriangle size={12} className="shrink-0 mt-0.5" /><MathText>{q.trap}</MathText></p>}
-                {q.shortcut && <p className="flex gap-1.5 text-[#a496ff]"><Zap size={12} className="shrink-0 mt-0.5" /><MathText>{q.shortcut}</MathText></p>}
+                {q.shortcut && <p className="flex gap-1.5 text-[#E89B7E]"><Zap size={12} className="shrink-0 mt-0.5" /><MathText>{q.shortcut}</MathText></p>}
                 <div className="flex gap-2 pt-1">
-                  <span className="text-[11px] text-[#888] flex items-center gap-1"><Lightbulb size={11} /> Self-mark:</span>
+                  <span className="text-[11px] text-[#8F8A80] flex items-center gap-1"><Lightbulb size={11} /> Self-mark:</span>
                   <button onClick={() => toggleMark(i, true)}
-                    className={`text-[11px] px-3 py-1 rounded-full border ${marks[i] === true ? 'bg-green-500/20 border-green-500/50 text-green-300' : 'border-[#333] text-[#888]'}`}>✓ Got it</button>
+                    className={`text-[11px] px-3 py-1 rounded-full border ${marks[i] === true ? 'bg-green-500/20 border-green-500/50 text-green-300' : 'border-[#45423C] text-[#8F8A80]'}`}>✓ Got it</button>
                   <button onClick={() => toggleMark(i, false)}
-                    className={`text-[11px] px-3 py-1 rounded-full border ${marks[i] === false ? 'bg-red-500/20 border-red-500/50 text-red-300' : 'border-[#333] text-[#888]'}`}>✗ Missed</button>
+                    className={`text-[11px] px-3 py-1 rounded-full border ${marks[i] === false ? 'bg-red-500/20 border-red-500/50 text-red-300' : 'border-[#45423C] text-[#8F8A80]'}`}>✗ Missed</button>
                 </div>
               </div>
             )}

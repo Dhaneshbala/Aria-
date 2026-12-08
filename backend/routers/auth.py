@@ -53,8 +53,7 @@ async def register(request: Request):
     # (per-account profile). Bad values just fall back to the defaults so
     # sign-up never trips over a formatting slip.
     profile_fields = {
-        k: str(body.get(k) or "").strip()
-        for k in ("country", "language")
+        k: str(body.get(k) or "").strip() for k in ("country", "language")
     }
     if any(profile_fields.values()):
         from services import profile_service

@@ -1,7 +1,7 @@
 /** Country + language picker, shared by sign-up, onboarding and Admin.
  *
- * role="signup" just shows the selects and reports values upward (the
- * register request carries them). role="own" loads the signed-in
+ * | 'mode="signup"' just shows the selects and reports values upward (the
+ * register request carries them). mode="own" loads the signed-in
  * account's profile and PUTs changes straight away.
  * Changing the country re-defaults the language on the server side;
  * the "Auto" option removes an explicit language choice the same way.
@@ -33,7 +33,7 @@ const LANGUAGES = [
 ]
 
 export default function CountryLanguageFields({
-  role = 'own', // 'own' (live PUT) | 'signup' (values lifted by caller)
+  mode = 'own', // 'own' (live PUT) | 'signup' (values lifted by caller)
   country: countryProp,
   language: languageProp,
   onChange,
@@ -43,7 +43,7 @@ export default function CountryLanguageFields({
   const [profile, setProfile] = useState(null)
 
   useEffect(() => {
-    if (role === 'own') {
+    if (mode === 'own') {
       apiFetch('/api/v2/student/profile')
         .then((r) => r.json())
         .then((p) => {
@@ -54,8 +54,8 @@ export default function CountryLanguageFields({
     }
   }, [])
 
-  const cntry = role === 'signup' ? countryProp : profile?.country || 'au'
-  const lang = role === 'signup' ? languageProp : profile?.language || ''
+  const cntry = mode === 'signup' ? countryProp : profile?.country || 'au'
+  const lang = mode === 'signup' ? languageProp : profile?.language || ''
 
   const put = async (fields) => {
     try {
@@ -88,7 +88,7 @@ export default function CountryLanguageFields({
           className={selCls}
           value={cntry}
           onChange={(e) =>
-            role === 'signup'
+            mode === 'signup'
               ? onChange?.({ country: e.target.value })
               : put({ country: e.target.value })
           }
@@ -106,7 +106,7 @@ export default function CountryLanguageFields({
           className={selCls}
           value={lang}
           onChange={(e) =>
-            role === 'signup'
+            mode === 'signup'
               ? onChange?.({ language: e.target.value || undefined })
               : put({ language: e.target.value })
           }
@@ -116,7 +116,7 @@ export default function CountryLanguageFields({
           ))}
         </select>
       </label>
-      {role === 'own' && profile?.curriculum_system && (
+      {mode === 'own' && profile?.curriculum_system && (
         <p className="mt-1 text-[11px] text-aria-muted sm:col-span-2">
           {profile.curriculum_system} · {profile.grade_label}
         </p>

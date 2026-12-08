@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { checkAnswer, bulkAddSrCards, streamQuiz } from '../services/api'
 import { startTask, cancelTask, useBgTask } from '../services/tasks'
 import { useStore } from '../store'
-import { BookOpen, Trophy, RotateCcw, Sparkles } from 'lucide-react'
+import { BookOpen, Trophy, RotateCcw, Sparkles, Lightbulb } from 'lucide-react'
 
 const LEVELS = ['easy', 'medium', 'hard', 'olympiad']
 const LETTER = ['A', 'B', 'C', 'D']
@@ -206,32 +206,32 @@ export default function QuizPage() {
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter">
       <div className="flex items-center gap-2 mb-6">
-        <BookOpen size={20} className="text-[#7c5cff]" />
-        <h1 className="text-lg font-semibold text-[#e8e8e8]">Quiz Generator</h1>
+        <BookOpen size={20} className="text-[#D97757]" />
+        <h1 className="text-lg font-semibold text-[#F0EEE9]">Quiz Generator</h1>
       </div>
 
       {/* Setup */}
       {questions.length === 0 && !loading && (
         <div className="space-y-4">
           <div>
-            <label htmlFor="quiz-topic" className="text-xs text-[#888] mb-1.5 block">Topic</label>
+            <label htmlFor="quiz-topic" className="text-xs text-[#8F8A80] mb-1.5 block">Topic</label>
             <input
               id="quiz-topic"
               value={topic}
               onChange={e => setTopic(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && start()}
               placeholder="e.g. Quadratic equations, World War 2, Python lists..."
-              className="w-full bg-[#15171c] border border-aria-border rounded-xl px-4 py-2.5 text-sm text-[#e8e8e8] placeholder-[#444] outline-none focus:border-[#7c5cff]/50"
+              className="w-full bg-[#262624] border border-aria-border rounded-xl px-4 py-2.5 text-sm text-[#F0EEE9] placeholder-[#5C5851] outline-none focus:border-[#D97757]/50"
             />
           </div>
           <div className="flex gap-3">
             <div className="flex-1">
-            <p className="text-xs text-[#888] mb-1.5">Difficulty</p>
+            <p className="text-xs text-[#8F8A80] mb-1.5">Difficulty</p>
               <div className="flex gap-2">
                 {LEVELS.map(l => (
                   <button key={l} onClick={() => setLevel(l)}
                     className={`flex-1 py-2 rounded-lg text-xs capitalize transition-colors ${
-                      level === l ? 'bg-[#7c5cff] text-white' : 'bg-[#15171c] border border-aria-border text-[#888] hover:text-[#e8e8e8]'
+                      level === l ? 'bg-[#D97757] text-white' : 'bg-[#262624] border border-aria-border text-[#8F8A80] hover:text-[#F0EEE9]'
                     }`}>
                     {l}
                   </button>
@@ -240,18 +240,18 @@ export default function QuizPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <p className="text-xs text-[#888]">Questions:</p>
+            <p className="text-xs text-[#8F8A80]">Questions:</p>
             {[3, 5, 10, 15].map(n => (
               <button key={n} onClick={() => setCount(n)}
                 className={`w-10 h-8 rounded-lg text-xs transition-colors ${
-                  count === n ? 'bg-[#7c5cff] text-white' : 'bg-[#15171c] border border-aria-border text-[#888] hover:text-[#e8e8e8]'
+                  count === n ? 'bg-[#D97757] text-white' : 'bg-[#262624] border border-aria-border text-[#8F8A80] hover:text-[#F0EEE9]'
                 }`}>
                 {n}
               </button>
             ))}
           </div>
           <button onClick={start} disabled={!topic.trim()}
-            className="w-full py-3 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm font-medium transition-colors disabled:opacity-40">
+            className="w-full py-3 rounded-xl bg-[#D97757] hover:bg-[#C15F3C] text-white text-sm font-medium transition-colors disabled:opacity-40">
             Generate Quiz
           </button>
         </div>
@@ -259,26 +259,26 @@ export default function QuizPage() {
 
       {loading && (
         <div className="flex flex-col items-center py-16 gap-3 px-6">
-          <div className="w-8 h-8 border-2 border-[#7c5cff] border-t-transparent rounded-full animate-spin" />
-          <p className="text-[#888] text-sm">
+          <div className="w-8 h-8 border-2 border-[#D97757] border-t-transparent rounded-full animate-spin" />
+          <p className="text-[#8F8A80] text-sm">
             {progress.total > 0 && progress.done < progress.total
               ? `Verified ${progress.done} of ${progress.total} — questions appear as they're checked…`
               : `Generating verified quiz on "${topic}"... ${elapsed}s`}
           </p>
           {progress.total > 0 && (
             <div className="w-full max-w-xs">
-              <div className="w-full bg-[#24272e] rounded-full h-1.5 overflow-hidden">
-                <div className="bg-[#7c5cff] h-1.5 rounded-full transition-all duration-300"
+              <div className="w-full bg-[#3B3835] rounded-full h-1.5 overflow-hidden">
+                <div className="bg-[#D97757] h-1.5 rounded-full transition-all duration-300"
                   style={{ width: `${Math.round((progress.done / Math.max(progress.total, 1)) * 100)}%` }} />
               </div>
-              <p className="text-center text-[11px] text-[#888] mt-1.5">
+              <p className="text-center text-[11px] text-[#8F8A80] mt-1.5">
                 {questions.length > 0 ? `${questions.length} ready — rest verifying…` : 'Checking answers…'}
               </p>
             </div>
           )}
-          <p className="text-[#888] text-xs">Verified mode • keeps working if you leave this page</p>
+          <p className="text-[#8F8A80] text-xs">Verified mode • keeps working if you leave this page</p>
           {elapsed > 12 && progress.done === 0 && <p className="text-[#f59e0b] text-xs">Still verifying — checking answers</p>}
-          <button onClick={cancel} className="mt-2 px-4 py-1.5 rounded-full bg-[#24272e] text-xs text-[#888] hover:text-[#e8e8e8]">Cancel</button>
+          <button onClick={cancel} className="mt-2 px-4 py-1.5 rounded-full bg-[#3B3835] text-xs text-[#8F8A80] hover:text-[#F0EEE9]">Cancel</button>
         </div>
       )}
       {error && !loading && questions.length === 0 && (
@@ -289,18 +289,18 @@ export default function QuizPage() {
       {q && !done && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[#888]">Question {current + 1} of {questions.length}</span>
-            <span className="text-xs text-[#888]">Score: {score}/{current + (selected !== null ? 1 : 0)}</span>
+            <span className="text-xs text-[#8F8A80]">Question {current + 1} of {questions.length}</span>
+            <span className="text-xs text-[#8F8A80]">Score: {score}/{current + (selected !== null ? 1 : 0)}</span>
           </div>
-          <div className="bg-[#15171c] border border-aria-border rounded-xl p-5">
+          <div className="bg-[#262624] border border-aria-border rounded-xl p-5">
             <div className="flex items-center justify-between mb-4">
-              <p className="text-[#e8e8e8] text-base flex-1">{q.question}</p>
+              <p className="text-[#F0EEE9] text-base flex-1">{q.question}</p>
               {q.verified && (
                 <span className={`ml-2 px-2 py-0.5 rounded-full text-[9px] font-medium flex-shrink-0 ${
                   q.verified === 'triple_verified' ? 'bg-green-500/15 text-green-400 border border-green-500/30' :
                   q.verified === 'majority_verified' ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30' :
                   q.verified === 'disputed' ? 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30' :
-                  'bg-[#24272e] text-[#888] border border-[#333]'
+                  'bg-[#3B3835] text-[#8F8A80] border border-[#45423C]'
                 }`}>
                   {q.verified === 'triple_verified' ? '✓ Triple Verified' :
                    q.verified === 'majority_verified' ? '✓ Majority' :
@@ -318,10 +318,10 @@ export default function QuizPage() {
               {q.options.map((opt, i) => (
                 <button key={i} onClick={() => handleSelect(i)}
                   className={`w-full text-left px-4 py-3 rounded-xl border text-sm transition-all ${
-                    selected === null ? 'border-aria-border hover:border-[#7c5cff]/50 text-[#aaa]' :
+                    selected === null ? 'border-aria-border hover:border-[#D97757]/50 text-[#A8A196]' :
                     LETTER[i] === q.correct ? 'border-green-500 bg-green-500/10 text-green-300' :
                     selected === i ? 'border-red-500 bg-red-500/10 text-red-400' :
-                    'border-[#1f1f1f] text-[#888]'
+                    'border-[#1f1f1f] text-[#8F8A80]'
                   }`}>
                   <span className="font-mono text-xs mr-2">{LETTER[i]})</span>{opt}
                   {selected !== null && LETTER[i] === q.correct && (
@@ -334,14 +334,14 @@ export default function QuizPage() {
               ))}
             </div>
             {selected !== null && q.explanation && (
-              <div className="mt-4 p-3 bg-[#0f1013] border border-aria-border rounded-lg text-xs text-[#888]">
-                💡 {q.explanation}
+              <div className="mt-4 p-3 bg-[#1F1E1D] border border-aria-border rounded-lg text-xs text-[#8F8A80]">
+                <Lightbulb size={12} className="inline -mt-0.5 mr-1 text-[#E4B586]" />{q.explanation}
               </div>
             )}
           </div>
           {selected !== null && (
             <button onClick={next}
-              className="w-full py-2.5 rounded-xl bg-[#7c5cff]/20 text-[#a496ff] hover:bg-[#7c5cff]/30 transition-colors text-sm">
+              className="w-full py-2.5 rounded-xl bg-[#D97757]/20 text-[#E89B7E] hover:bg-[#D97757]/30 transition-colors text-sm">
               {current < questions.length - 1 ? 'Next Question →' : 'See Results'}
             </button>
           )}
@@ -352,8 +352,8 @@ export default function QuizPage() {
       {done && (
         <div className="text-center py-8">
           <Trophy size={48} className="text-yellow-400 mx-auto mb-4" />
-          <h2 className="text-2xl font-bold text-[#e8e8e8] mb-1">{score}/{questions.length}</h2>
-          <p className="text-[#888] mb-6">
+          <h2 className="text-2xl font-bold text-[#F0EEE9] mb-1">{score}/{questions.length}</h2>
+          <p className="text-[#8F8A80] mb-6">
             {score === questions.length ? 'Perfect score! Amazing! 🎉' :
              score >= questions.length * 0.7 ? 'Great job! Keep it up! 👏' :
              score >= questions.length * 0.5 ? 'Good effort! Keep practising! 💪' :
@@ -369,7 +369,7 @@ export default function QuizPage() {
                     a.question.verified === 'triple_verified' ? 'bg-green-500/20 text-green-400' :
                     a.question.verified === 'majority_verified' ? 'bg-blue-500/20 text-blue-400' :
                     a.question.verified === 'disputed' ? 'bg-yellow-500/20 text-yellow-400' :
-                    'bg-[#24272e] text-[#888]'
+                    'bg-[#3B3835] text-[#8F8A80]'
                   }`}>
                     {a.question.verified === 'triple_verified' ? '3x' :
                      a.question.verified === 'majority_verified' ? '2x' :
@@ -392,7 +392,7 @@ export default function QuizPage() {
             </div>
           )}
           <button onClick={() => { setQuestions([]); setTopic(''); setCardState({ sending: false, done: false, count: 0 }) }}
-            className="flex items-center gap-2 mx-auto px-6 py-2.5 rounded-xl bg-[#7c5cff] text-white text-sm">
+            className="flex items-center gap-2 mx-auto px-6 py-2.5 rounded-xl bg-[#D97757] text-white text-sm">
             <RotateCcw size={14} /> New Quiz
           </button>
         </div>

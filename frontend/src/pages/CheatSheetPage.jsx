@@ -69,23 +69,23 @@ export default function CheatSheetPage() {
     <div className="w-full max-w-2xl mx-auto px-6 py-8">
       <div className="flex items-center gap-2 mb-1">
         <Zap size={20} className="text-amber-400" />
-        <h1 className="text-2xl font-bold text-[#e8e8e8]">Cheat Sheets</h1>
+        <h1 className="text-2xl font-bold text-[#F0EEE9]">Cheat Sheets</h1>
       </div>
-      <p className="text-sm text-[#888] mb-6">One printable page per topic: formulas, definitions, gotchas. Made for the morning bus ride 🚌</p>
+      <p className="text-sm text-[#8F8A80] mb-6">One printable page per topic: formulas, definitions, gotchas. Made for the morning bus ride 🚌</p>
 
       {/* Generator form */}
-      <div className="bg-[#15171c] border border-aria-border rounded-2xl p-4 mb-4">
+      <div className="bg-[#262624] border border-aria-border rounded-2xl p-4 mb-4">
         <input
           value={topic}
           onChange={e => setTopic(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') generate() }}
           placeholder="Topic — e.g. Quadratic equations"
-          className="w-full bg-[#12141a] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#e8e8e8] outline-none focus:border-[#7c5cff]/60 mb-2"
+          className="w-full bg-[#1A1918] border border-aria-border rounded-xl px-3 py-2.5 text-sm text-[#F0EEE9] outline-none focus:border-[#D97757]/60 mb-2"
         />
         <div className="flex flex-wrap gap-1.5 mb-3">
           <button
             onClick={() => setSubject('')}
-            className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${!subject ? 'bg-[#7c5cff] text-white border-[#7c5cff]' : 'bg-[#12141a] text-[#999] border-aria-border'}`}
+            className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${!subject ? 'bg-[#D97757] text-white border-[#D97757]' : 'bg-[#1A1918] text-[#9C968A] border-aria-border'}`}
           >
             Any subject
           </button>
@@ -93,7 +93,7 @@ export default function CheatSheetPage() {
             <button
               key={s}
               onClick={() => setSubject(subject === s ? '' : s)}
-              className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${subject === s ? 'bg-[#7c5cff] text-white border-[#7c5cff]' : 'bg-[#12141a] text-[#999] border-aria-border hover:border-[#7c5cff]/50'}`}
+              className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${subject === s ? 'bg-[#D97757] text-white border-[#D97757]' : 'bg-[#1A1918] text-[#9C968A] border-aria-border hover:border-[#D97757]/50'}`}
             >
               {s}
             </button>
@@ -102,7 +102,7 @@ export default function CheatSheetPage() {
         <button
           onClick={() => generate()}
           disabled={busy}
-          className="w-full text-sm py-2.5 rounded-xl bg-[#7c5cff] text-white hover:bg-[#6946f3] disabled:opacity-50 transition-colors"
+          className="w-full text-sm py-2.5 rounded-xl bg-[#D97757] text-white hover:bg-[#C15F3C] disabled:opacity-50 transition-colors"
         >
           {busy ? 'Building your one-pager…' : '⚡ Generate cheat sheet'}
         </button>
@@ -111,7 +111,7 @@ export default function CheatSheetPage() {
             <button
               key={ex}
               onClick={() => { setTopic(ex); generate(ex) }}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-[#12141a] border border-aria-border text-[#888] hover:text-[#ccc] hover:border-[#7c5cff]/40 transition-colors"
+              className="text-[11px] px-2.5 py-1 rounded-full bg-[#1A1918] border border-aria-border text-[#8F8A80] hover:text-[#CCC8BF] hover:border-[#D97757]/40 transition-colors"
             >
               {ex}
             </button>
@@ -121,22 +121,22 @@ export default function CheatSheetPage() {
 
       {/* Result — print-friendly one-pager */}
       {sheet && (
-        <div className="bg-[#fafafa] text-[#15171c] rounded-2xl overflow-hidden mb-4">
+        <div className="bg-[#FAF9F5] text-[#262624] rounded-2xl overflow-hidden mb-4">
           <div className="flex items-center justify-between px-4 py-2.5 bg-[#f0edff] border-b border-[#e2dcff] print:hidden">
             <span className="text-xs font-semibold text-[#5b4bc4]">⚡ One-pager — {topic}</span>
             <div className="flex items-center gap-1.5">
-              <button onClick={copy} className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white border border-[#ddd] text-[#555] hover:text-black transition-colors">
+              <button onClick={copy} className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white border border-[#DDD9CF] text-[#6E6A62] hover:text-black transition-colors">
                 {copied ? <Check size={12} className="text-green-600" /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
               </button>
-              <button onClick={download} className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white border border-[#ddd] text-[#555] hover:text-black transition-colors">
+              <button onClick={download} className="flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white border border-[#DDD9CF] text-[#6E6A62] hover:text-black transition-colors">
                 <Download size={12} /> MD
               </button>
-              <button onClick={() => window.print()} className="flex items-center gap-1 text-[11px] px-3 py-1 rounded-full bg-[#7c5cff] text-white hover:bg-[#6946f3] transition-colors">
+              <button onClick={() => window.print()} className="flex items-center gap-1 text-[11px] px-3 py-1 rounded-full bg-[#D97757] text-white hover:bg-[#C15F3C] transition-colors">
                 <Printer size={12} /> Print
               </button>
             </div>
           </div>
-          <div ref={printRef} className="cheatsheet-print px-5 py-4 prose prose-sm max-w-none prose-headings:text-[#15171c] prose-strong:text-[#15171c] prose-li:marker:text-[#7c5cff]">
+          <div ref={printRef} className="cheatsheet-print px-5 py-4 prose prose-sm max-w-none prose-headings:text-[#262624] prose-strong:text-[#262624] prose-li:marker:text-[#D97757]">
             <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
               {sheet}
             </ReactMarkdown>
@@ -154,18 +154,18 @@ export default function CheatSheetPage() {
 function RecentSheets({ onOpen }) {
   let items = []
   try { items = JSON.parse(localStorage.getItem('aria_cheatsheets') || '[]') } catch {}
-  if (!items.length) return <p className="text-xs text-[#888] text-center py-6">No cheat sheets yet — generate your first one above.</p>
+  if (!items.length) return <p className="text-xs text-[#8F8A80] text-center py-6">No cheat sheets yet — generate your first one above.</p>
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold text-[#888] uppercase tracking-wide">Recent</p>
+      <p className="text-xs font-semibold text-[#8F8A80] uppercase tracking-wide">Recent</p>
       {items.slice(0, 8).map((r, i) => (
         <button
           key={i}
           onClick={() => onOpen(r)}
-          className="w-full text-left bg-[#15171c] border border-aria-border hover:border-[#7c5cff]/40 rounded-xl px-4 py-2.5 transition-colors"
+          className="w-full text-left bg-[#262624] border border-aria-border hover:border-[#D97757]/40 rounded-xl px-4 py-2.5 transition-colors"
         >
-          <span className="block text-sm text-[#e8e8e8] truncate">⚡ {r.topic}</span>
-          <span className="block text-[11px] text-[#888]">{r.subject || 'General'} · {new Date(r.ts).toLocaleDateString()}</span>
+          <span className="block text-sm text-[#F0EEE9] truncate">⚡ {r.topic}</span>
+          <span className="block text-[11px] text-[#8F8A80]">{r.subject || 'General'} · {new Date(r.ts).toLocaleDateString()}</span>
         </button>
       ))}
     </div>

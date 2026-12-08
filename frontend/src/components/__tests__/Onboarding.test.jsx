@@ -18,6 +18,8 @@ describe('Onboarding (updateConfig crash regression)', () => {
       target: { value: 'Zed' },
     })
     fireEvent.click(screen.getByRole('button', { name: /continue/i }))
+    // §14B added a country/language step — defaults are fine, keep going
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }))
     fireEvent.click(screen.getByRole('button', { name: /start learning/i }))
     await screen.findByText(/welcome, zed/i, {}, { timeout: 3000 }).catch(() => null)
     // let the async handler settle
@@ -29,6 +31,8 @@ describe('Onboarding (updateConfig crash regression)', () => {
   it('has no axe violations on the subjects step', async () => {
     useStore.setState(s => ({ config: { ...s.config, student_name: 'Student' } }))
     const { container } = render(<Onboarding onComplete={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }))
+    // through the country/language step to the subjects step
     fireEvent.click(screen.getByRole('button', { name: /continue/i }))
     const results = await axe(container)
     expect(results.violations).toEqual([])

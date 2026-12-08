@@ -1,0 +1,215 @@
+{
+  "results": [
+    {
+      "model": "qwen3.5:9b",
+      "tasks": [
+        {
+          "id": "math",
+          "ok": true,
+          "text": "Using the Pythagorean theorem ($a^2 + b^2 = c^2$), we calculate $6^2 + 8^2 = 36 + 64 = 100$. Therefore, the length of the hypotenuse is $\\sqrt{100}$, which equals 10 cm.",
+          "wall_s": 31.93,
+          "tokens": 70,
+          "tok_per_s": 25.7
+        },
+        {
+          "id": "explain",
+          "ok": true,
+          "text": "In the equation $y = 2x + 3$, the number 2 represents the gradient, meaning the line rises by 2 units vertically for every 1 unit it moves horizontally. This tells us that the line is getting steeper as we move from left to right at a constant rate of 2.",
+          "wall_s": 2.91,
+          "tokens": 64,
+          "tok_per_s": 25.7
+        },
+        {
+          "id": "code",
+          "ok": false,
+          "text": "The function converts the input string to lowercase, removes all whitespace characters, and then checks if the resulting sequence reads the same forwards and backwards. It returns `True` if this condition is met, otherwise `False`.",
+          "wall_s": 2.28,
+          "tokens": 43,
+          "tok_per_s": 21.0
+        },
+        {
+          "id": "word",
+          "ok": true,
+          "text": "To find the answer, divide your total money by the cost per lunch:\n\n$$40 \\div 6.50 = 6.15...$$\n\nThis means you can afford **6 full days** of lunch.\n\nTo find the remainder:\n*   Cost for 6 days: $6 \\times 6.50 = \\$39.00$\n*   Left over: $\\$40.00 - \\$39.00 = \\$1.00$\n\n**Answer:** You can buy lunch for **6 full days**, with **\u00a31.00** left over.",
+          "wall_s": 5.81,
+          "tokens": 132,
+          "tok_per_s": 24.6
+        }
+      ],
+      "ts": "2026-10-23T02:08:42.143785+00:00",
+      "checks_passed": 3,
+      "tasks_ran": 4,
+      "avg_tok_per_s": 24.2
+    }
+  ]
+}{
+  "results": [
+    {
+      "model": "qwen3.5:9b",
+      "tasks": [
+        {
+          "id": "math",
+          "ok": true,
+          "text": "Using the Pythagorean theorem ($a^2 + b^2 = c^2$), we calculate $6^2 + 8^2$, which equals $36 + 64 = 100$. The square root of 100 is 10, so the length of the hypotenuse is 10 cm.",
+          "wall_s": 16.14,
+          "tokens": 74,
+          "tok_per_s": 21.1
+        },
+        {
+          "id": "explain",
+          "ok": true,
+          "text": "In the equation $y = 2x + 3$, the number 2 represents the gradient, meaning the line rises by 2 units vertically for every 1 unit it moves horizontally. This tells us that the line is getting steeper as we move from left to right at a constant rate of 2.",
+          "wall_s": 3.13,
+          "tokens": 64,
+          "tok_per_s": 23.8
+        },
+        {
+          "id": "code",
+          "ok": false,
+          "text": "The function converts the input string to lowercase, removes all whitespace characters, and then checks if the resulting sequence reads the same forwards and backwards. It returns `True` if this condition is met, otherwise `False`.",
+          "wall_s": 2.12,
+          "tokens": 43,
+          "tok_per_s": 22.8
+        },
+        {
+          "id": "word",
+          "ok": true,
+          "text": "To find the number of full days you can buy lunch, divide your total money by the cost per day:\n\n$$40 \\div 6.50 \\approx 6.15$$\n\nSince you cannot buy a fraction of a lunch, you can afford **6 full days**.\n\nTo find the remainder, multiply the number of days by the cost and subtract from your total:\n$$(6 \\times 6.50) = 39.00$$\n$$40.00 - 39.00 = 1.00$$\n\n**Answer:** You can buy lunch for **6 full days**, with **\u00a31.00** left over.",
+          "wall_s": 5.67,
+          "tokens": 146,
+          "tok_per_s": 27.7
+        }
+      ],
+      "ts": "2026-10-23T05:12:25.832977+00:00",
+      "checks_passed": 3,
+      "tasks_ran": 4,
+      "avg_tok_per_s": 23.9
+    },
+    {
+      "model": "nemotron-3-nano:4b",
+      "tasks": [
+        {
+          "id": "math",
+          "ok": true,
+          "text": "The hypotenuse is 10 cm. This follows from the Pythagorean theorem: 6\u00b2 + 8\u00b2 = 10\u00b2.",
+          "wall_s": 3.6,
+          "tokens": 32,
+          "tok_per_s": 32.0
+        },
+        {
+          "id": "explain",
+          "ok": true,
+          "text": "The slope of the line y = 2x + 3 is 2, which means for every 1 unit you move to the right on the x-axis, the line goes up 2 units on the y-axis. It tells you how steep the line is.",
+          "wall_s": 1.91,
+          "tokens": 55,
+          "tok_per_s": 32.7
+        },
+        {
+          "id": "code",
+          "ok": false,
+          "text": "The function removes spaces and converts the string to lowercase, then checks if it reads the same forwards and backwards. It returns True if the processed string is a palindrome, otherwise False.",
+          "wall_s": 1.29,
+          "tokens": 37,
+          "tok_per_s": 32.2
+        },
+        {
+          "id": "word",
+          "ok": true,
+          "text": "Lunch costs $6.50 per day.  \n$40 \u00f7 $6.50 = 6.15 days.  \n\nSo, you can buy lunch for **6 full days**.  \nCost for 6 days: 6 \u00d7 $6.50 = $39.  \nLeftover: $40 \u2212 $39 = **$1.00**.  \n\nAnswer: 6 full days, $1.00 left.",
+          "wall_s": 3.35,
+          "tokens": 103,
+          "tok_per_s": 32.9
+        }
+      ],
+      "ts": "2026-10-23T05:12:52.887278+00:00",
+      "checks_passed": 3,
+      "tasks_ran": 4,
+      "avg_tok_per_s": 32.5
+    }
+  ]
+}{
+  "results": [
+    {
+      "model": "qwen3.5:9b",
+      "tasks": [
+        {
+          "id": "math",
+          "ok": true,
+          "text": "Using the Pythagorean theorem ($a^2 + b^2 = c^2$), we calculate $6^2 + 8^2$, which equals $36 + 64 = 100$. The square root of 100 is 10, so the length of the hypotenuse is 10 cm.",
+          "wall_s": 9.08,
+          "tokens": 74,
+          "tok_per_s": 25.9
+        },
+        {
+          "id": "explain",
+          "ok": true,
+          "text": "In the equation $y = 2x + 3$, the number 2 represents the gradient, meaning the line rises by 2 units vertically for every 1 unit it moves horizontally. This tells us that the line is getting steeper as we move from left to right at a constant rate of 2.",
+          "wall_s": 3.07,
+          "tokens": 64,
+          "tok_per_s": 24.1
+        },
+        {
+          "id": "code",
+          "ok": true,
+          "text": "```python\ndef is_palindrome(s):\n    cleaned = ''.join(char.lower() for char in s if char.isalnum())\n    return cleaned == cleaned[::-1]\n```\n\nThis function works by first filtering the input string to keep only alphanumeric characters and converting them to lowercase, then checking if the resulting sequence reads the same forwards and backwards.",
+          "wall_s": 3.43,
+          "tokens": 72,
+          "tok_per_s": 23.7
+        },
+        {
+          "id": "word",
+          "ok": true,
+          "text": "To find the number of full days you can buy lunch, divide your total money by the cost per day:\n\n$$40 \\div 6.50 \\approx 6.15$$\n\nSince you cannot buy a fraction of a lunch, you can afford **6 full days**.\n\nTo find the remainder, multiply the number of days by the cost and subtract from your total:\n$$(6 \\times 6.50) = 39.00$$\n$$40.00 - 39.00 = 1.00$$\n\n**Answer:** You can buy lunch for **6 full days**, with **\u00a31.00** left over.",
+          "wall_s": 5.75,
+          "tokens": 146,
+          "tok_per_s": 27.3
+        }
+      ],
+      "ts": "2026-10-23T05:13:28.029282+00:00",
+      "checks_passed": 4,
+      "tasks_ran": 4,
+      "avg_tok_per_s": 25.2
+    },
+    {
+      "model": "nemotron-3-nano:4b",
+      "tasks": [
+        {
+          "id": "math",
+          "ok": true,
+          "text": "The hypotenuse is 10 cm. This follows from the Pythagorean theorem: 6\u00b2 + 8\u00b2 = 10\u00b2.",
+          "wall_s": 3.21,
+          "tokens": 32,
+          "tok_per_s": 31.6
+        },
+        {
+          "id": "explain",
+          "ok": true,
+          "text": "The slope of the line y = 2x + 3 is 2, which means for every 1 unit you move to the right on the x-axis, the line goes up 2 units on the y-axis. It tells you how steep the line is.",
+          "wall_s": 1.98,
+          "tokens": 55,
+          "tok_per_s": 31.5
+        },
+        {
+          "id": "code",
+          "ok": true,
+          "text": "def is_palindrome(s): return s.replace(\" \", \"\").lower() == s.replace(\" \", \"\").lower()[::-1]  \nIt checks if the string reads the same forwards and backwards after removing spaces and ignoring case.",
+          "wall_s": 1.75,
+          "tokens": 49,
+          "tok_per_s": 32.3
+        },
+        {
+          "id": "word",
+          "ok": true,
+          "text": "Lunch costs $6.50 per day.  \n$40 \u00f7 $6.50 = 6.15 days.  \n\nSo, you can buy lunch for **6 full days**.  \nCost for 6 days: 6 \u00d7 $6.50 = $39.  \nLeftover: $40 \u2212 $39 = **$1.00**.  \n\nAnswer: 6 full days, $1.00 left.",
+          "wall_s": 3.49,
+          "tokens": 103,
+          "tok_per_s": 31.5
+        }
+      ],
+      "ts": "2026-10-23T05:13:49.353301+00:00",
+      "checks_passed": 4,
+      "tasks_ran": 4,
+      "avg_tok_per_s": 31.7
+    }
+  ]
+}

@@ -20,52 +20,70 @@ function VerificationBadge({ verification }) {
 }
 // ── Citations panel (source-grounded references) ──────────────────────────────
 
-function CitationsPanel({ citations, _sources }) {
+function CitationsPanel({ citations = [], sources = [] }) {
   const [expanded, setExpanded] = useState(false)
-  if (!citations?.length) return null
+  if (!citations?.length && !sources?.length) return null
 
-  // Group citations by source
-  const grouped = {}
-  citations.forEach(c => {
-    const key = `${c.source_type}-${c.source_url || c.source_title}`
-    if (!grouped[key]) {
-      grouped[key] = {
-        type: c.source_type,
-        title: c.source_title,
-        url: c.source_url,
-        count: 0,
-      }
+  // Prefer the complete registered source list: it also shows sources the
+  // model read but did not cite, which is exactly what a student needs when
+  // deciding whether an answer is well grounded.
+  const citedKeys = new Set(
+    (citations || []).map(c => `${c.source_type}-${c.source_url || c.source_title}`)
+  )
+  const items = (sources?.length ? sources : citations).map((s, i) => {
+    const type = s.type || s.source_type || 'source'
+    const title = s.title || s.source_title || 'Source'
+    const url = s.url || s.source_url || ''
+    const date = s.date || s.source_date || ''
+    return {
+      key: `${type}-${url || title}-${i}`,
+      index: s.index ?? i + 1,
+      type,
+      title,
+      url,
+      date,
+      snippet: s.snippet || '',
+      cited: citedKeys.size === 0 ? true : citedKeys.has(`${type}-${url || title}`),
     }
-    grouped[key].count++
   })
 
-  const unique = Object.values(grouped).sort((a, b) => b.count - a.count)
-
   return (
-    <div className="border border-[#222] rounded-xl overflow-hidden text-xs">
+    <div className="border border-[#2E2C2A] rounded-xl overflow-hidden text-xs">
       <button onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[#161616] transition-colors">
-        <BookOpen size={12} className="text-[#7c5cff]" />
-        <span className="text-[#888]">{citations.length} source{citations.length > 1 ? 's' : ''} cited</span>
-        <span className="ml-auto text-[#888]">{expanded ? <ChevronUp size={11}/> : <ChevronDown size={11}/>}</span>
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[#1B1A19] transition-colors">
+        <BookOpen size={12} className="text-[#D97757]" />
+        <span className="text-[#8F8A80]">
+          {citations?.length ? `${citations.length} citation${citations.length > 1 ? 's' : ''}` : 'Sources'}
+          {items.length > (citations?.length || 0) ? ` · ${items.length} source${items.length > 1 ? 's' : ''}` : ''}
+        </span>
+        <span className="ml-auto text-[#8F8A80]">{expanded ? <ChevronUp size={11}/> : <ChevronDown size={11}/>}</span>
       </button>
       {expanded && (
-        <div className="bg-[#111] border-t border-[#222] px-3 py-2 max-h-48 overflow-y-auto">
-          {unique.map((src, i) => (
-            <div key={i} className="mb-2 pb-2 border-b border-[#15171c] last:border-0">
+        <div className="bg-[#111] border-t border-[#2E2C2A] px-3 py-2 max-h-64 overflow-y-auto">
+          {items.map((src) => (
+            <div key={src.key} className="mb-2 pb-2 border-b border-[#262624] last:border-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-[#888] font-mono bg-[#15171c] rounded px-1.5 py-0.5">
+                <span className="text-[10px] text-[#F0EEE9] font-mono bg-[#262624] rounded px-1.5 py-0.5">
+                  [{src.index}]
+                </span>
+                <span className="text-[10px] text-[#8F8A80] font-mono bg-[#262624] rounded px-1.5 py-0.5">
                   {src.type}
                 </span>
                 {src.url ? (
-                  <a href={src.url} target="_blank" rel="noreferrer" className="text-[#7c5cff] hover:underline flex items-center gap-1">
-                    {src.title || 'Source'} <ExternalLink size={9} />
+                  <a href={src.url} target="_blank" rel="noreferrer" className="text-[#D97757] hover:underline flex items-center gap-1">
+                    {src.title} <ExternalLink size={9} />
                   </a>
                 ) : (
-                  <span className="text-[#888]">{src.title || 'Source'}</span>
+                  <span className="text-[#8F8A80]">{src.title}</span>
                 )}
-                <span className="text-[10px] text-[#888] ml-auto">{src.count}x</span>
+                {src.date && <span className="text-[10px] text-[#8F8A80] ml-auto whitespace-nowrap">{src.date}</span>}
+                {!src.cited && <span className="text-[10px] text-[#8F8A80]">read</span>}
               </div>
+              {src.snippet && (
+                <p className="mt-1 text-[11px] leading-snug text-[#A8A196] line-clamp-2">
+                  {src.snippet}
+                </p>
+              )}
             </div>
           ))}
         </div>

@@ -5,7 +5,7 @@ import { apiFetch, API_BASE as API } from '../services/api'
 import { Lock, Unlock, TrendingUp } from 'lucide-react'
 
 const NEXT = { none: 'learning', learning: 'confident', confident: 'none' }
-const DOT = { none: 'bg-[#555]', learning: 'bg-amber-400', confident: 'bg-green-400' }
+const DOT = { none: 'bg-[#6E6A62]', learning: 'bg-amber-400', confident: 'bg-green-400' }
 
 /**
  * SyllabusPage — NSW outcomes tracker with per-stage browsing (§14A).
@@ -128,7 +128,7 @@ export default function SyllabusPage() {
 
   if (!overview) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-2 text-[#888]">
+      <div className="flex flex-col items-center justify-center h-full gap-2 text-[#8F8A80]">
         <p className="text-3xl">📚</p>
         <p className="text-sm">Loading syllabus…</p>
       </div>
@@ -139,8 +139,8 @@ export default function SyllabusPage() {
 
   return (
     <div className="flex flex-col h-full w-full max-w-2xl mx-auto px-4 py-6 overflow-y-auto">
-      <h1 className="text-xl font-bold text-[#e8e8e8]">Syllabus · {overview.stage_label || overview.stage}</h1>
-      <p className="text-xs text-[#888] mt-1 mb-2">
+      <h1 className="text-xl font-bold text-[#F0EEE9]">Syllabus · {overview.stage_label || overview.stage}</h1>
+      <p className="text-xs text-[#8F8A80] mt-1 mb-2">
         {overview.stage_years ? `Years ${overview.stage_years}. ` : ''}
         Tap a code to cycle none → learning → confident. Practice drills it in chat.
       </p>
@@ -158,10 +158,10 @@ export default function SyllabusPage() {
                 : pickStage(stg.code))}
               className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${
                 active
-                  ? 'bg-[#7c5cff] text-white border-[#7c5cff]'
+                  ? 'bg-[#D97757] text-white border-[#D97757]'
                   : locked
-                    ? 'bg-[#15171c] text-[#666] border-aria-border'
-                    : 'bg-[#15171c] text-[#aaa] border-aria-border hover:border-[#7c5cff]/40'
+                    ? 'bg-[#262624] text-[#8A8578] border-aria-border'
+                    : 'bg-[#262624] text-[#A8A196] border-aria-border hover:border-[#D97757]/40'
               }`}
               title={stg.years ? `${stg.name} · Years ${stg.years}` : stg.name}>
               {locked && <Lock size={9} className="inline mr-0.5 -mt-0.5" />}
@@ -180,21 +180,21 @@ export default function SyllabusPage() {
             const showAdvance = s.is_own_stage && s.effective_stage === overview.stage
             return (
               <div key={s.kla}
-                className="text-left p-4 rounded-2xl bg-[#1e1f20] border border-[#1d2027] hover:border-[#2f343d] transition-colors cursor-pointer"
+                className="text-left p-4 rounded-2xl bg-[#2A2827] border border-[#302E2C] hover:border-[#4A4642] transition-colors cursor-pointer"
                 onClick={() => openSubject(s.kla)}>
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-sm font-medium text-[#e8e8e8]">{s.name}</p>
-                  <p className="text-xs text-[#a496ff]">{s.pct}%</p>
+                  <p className="text-sm font-medium text-[#F0EEE9]">{s.name}</p>
+                  <p className="text-xs text-[#E89B7E]">{s.pct}%</p>
                 </div>
                 <div className="w-full bg-[#131314] rounded-full h-2 overflow-hidden mb-2">
-                  <div className="bg-gradient-to-r from-[#7c5cff] to-[#22d3ee] h-2 rounded-full" style={{ width: `${s.pct}%` }} />
+                  <div className="bg-gradient-to-r from-[#D97757] to-[#E4B586] h-2 rounded-full" style={{ width: `${s.pct}%` }} />
                 </div>
-                <p className="text-[11px] text-[#888]">
+                <p className="text-[11px] text-[#8F8A80]">
                   {s.confident}/{s.total || 0} confident{s.learning ? ` · ${s.learning} learning` : ''}
                 </p>
                 <div className="flex items-center gap-2 mt-2" onClick={e => e.stopPropagation()}>
                   {isExtension && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#7c5cff]/15 border border-[#7c5cff]/30 text-[#a496ff]">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/15 border border-[#D97757]/30 text-[#E89B7E]">
                       Extension → {s.effective_label}
                     </span>
                   )}
@@ -205,14 +205,14 @@ export default function SyllabusPage() {
                     </button>
                   )}
                   {showAdvance && !canAdvance && s.total > 0 && (
-                    <span className="text-[10px] text-[#666] flex items-center gap-1">
+                    <span className="text-[10px] text-[#8A8578] flex items-center gap-1">
                       <Unlock size={9} />
                       {s.confident}/{s.total} to advance
                     </span>
                   )}
                   {isExtension && (
                     <button onClick={() => retreat(s.kla)} disabled={busy}
-                      className="text-[10px] text-[#666] hover:text-[#999] disabled:opacity-50">
+                      className="text-[10px] text-[#8A8578] hover:text-[#9C968A] disabled:opacity-50">
                       ✕ back
                     </button>
                   )}
@@ -224,21 +224,21 @@ export default function SyllabusPage() {
       ) : (
         <div>
           <button onClick={() => setKla(null)}
-            className="text-xs text-[#a496ff] hover:underline mb-3">← All subjects</button>
+            className="text-xs text-[#E89B7E] hover:underline mb-3">← All subjects</button>
           {loading ? (
-            <p className="text-sm text-[#888]">Loading outcomes…</p>
+            <p className="text-sm text-[#8F8A80]">Loading outcomes…</p>
           ) : (
             <div className="space-y-2">
               {outcomes.map(o => (
                 <div key={o.code}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-[#1e1f20] border border-[#1d2027]">
+                  className="flex items-center gap-3 p-3 rounded-xl bg-[#2A2827] border border-[#302E2C]">
                   <button onClick={() => cycle(o.code, o.status)}
                     aria-label={`Mark ${o.code} as ${NEXT[o.status] || 'learning'}`}
                     className={`w-3 h-3 rounded-full flex-shrink-0 ${DOT[o.status] || DOT.none}`} />
-                  <span className="text-sm font-mono text-[#e8e8e8]">{o.code}</span>
-                  <span className="text-[10px] text-[#888] uppercase">{o.status}</span>
+                  <span className="text-sm font-mono text-[#F0EEE9]">{o.code}</span>
+                  <span className="text-[10px] text-[#8F8A80] uppercase">{o.status}</span>
                   <button onClick={() => practice(o.code, overview.subjects.find(s => s.kla === kla)?.name || kla)}
-                    className="ml-auto text-xs text-[#a496ff] hover:underline flex-shrink-0">
+                    className="ml-auto text-xs text-[#E89B7E] hover:underline flex-shrink-0">
                     Practice →
                   </button>
                 </div>

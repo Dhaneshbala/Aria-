@@ -190,45 +190,45 @@ export default function FlashcardsPage() {
   if (cards.length === 0 && !loading) {
     return (
       <div className="h-full flex flex-col items-center justify-center px-4">
-        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#7c5cff] to-[#6946f3] flex items-center justify-center mb-6 shadow-lg shadow-[#7c5cff]/20">
+        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#D97757] to-[#C15F3C] flex items-center justify-center mb-6 shadow-lg shadow-[#D97757]/20">
           <CreditCard size={36} className="text-white" />
         </div>
-        <h1 className="text-2xl font-bold text-[#e8e8e8] mb-2">Flashcards</h1>
-        <p className="text-sm text-[#888] mb-8 max-w-xs text-center">Generate AI-powered flashcards for any topic and memorise them with spaced repetition</p>
+        <h1 className="text-2xl font-bold text-[#F0EEE9] mb-2">Flashcards</h1>
+        <p className="text-sm text-[#8F8A80] mb-8 max-w-xs text-center">Generate AI-powered flashcards for any topic and memorise them with spaced repetition</p>
 
         <div className="w-full max-w-sm space-y-4">
           <input value={topic} onChange={e => setTopic(e.target.value)} onKeyDown={e => e.key === 'Enter' && generate()}
             placeholder="What do you want to study?"
-            className="w-full bg-[#1d2027] border border-[#2f343d] rounded-xl px-4 py-3 text-sm text-[#e8e8e8] placeholder-[#555] outline-none focus:border-[#7c5cff] transition-colors" />
+            className="w-full bg-[#302E2C] border border-[#4A4642] rounded-xl px-4 py-3 text-sm text-[#F0EEE9] placeholder-[#6E6A62] outline-none focus:border-[#D97757] transition-colors" />
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[#888]">Number of cards</span>
+            <span className="text-xs text-[#8F8A80]">Number of cards</span>
             <div className="flex gap-1.5">
               {[5, 10, 15, 20].map(n => (
                 <button key={n} onClick={() => setCount(n)}
                   className={`w-10 h-8 rounded-lg text-xs font-medium transition-all ${
-                    count === n ? 'bg-[#7c5cff] text-white shadow-md shadow-[#7c5cff]/20' : 'bg-[#1d2027] border border-[#2f343d] text-[#888] hover:border-[#7c5cff]/50'
+                    count === n ? 'bg-[#D97757] text-white shadow-md shadow-[#D97757]/20' : 'bg-[#302E2C] border border-[#4A4642] text-[#8F8A80] hover:border-[#D97757]/50'
                   }`}>{n}</button>
               ))}
             </div>
           </div>
           <button onClick={generate} disabled={!topic.trim()}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-[#7c5cff] to-[#6946f3] text-white text-sm font-semibold disabled:opacity-40 hover:shadow-lg hover:shadow-[#7c5cff]/20 transition-all active:scale-[0.98]">
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D97757] to-[#C15F3C] text-white text-sm font-semibold disabled:opacity-40 hover:shadow-lg hover:shadow-[#D97757]/20 transition-all active:scale-[0.98]">
             Generate Flashcards
           </button>
           <div className="flex gap-2 pt-1">
             <button onClick={() => csvInputRef.current.click()} disabled={csvBusy}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1d2027] border border-[#2f343d] text-[#888] text-xs hover:text-[#e8e8e8] hover:border-[#444] disabled:opacity-40 transition-colors">
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#302E2C] border border-[#4A4642] text-[#8F8A80] text-xs hover:text-[#F0EEE9] hover:border-[#5C5851] disabled:opacity-40 transition-colors">
               <FileUp size={12} /> Import CSV
             </button>
             <button onClick={handleExportCsv} disabled={csvBusy}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#1d2027] border border-[#2f343d] text-[#888] text-xs hover:text-[#e8e8e8] hover:border-[#444] disabled:opacity-40 transition-colors">
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#302E2C] border border-[#4A4642] text-[#8F8A80] text-xs hover:text-[#F0EEE9] hover:border-[#5C5851] disabled:opacity-40 transition-colors">
               <FileDown size={12} /> Export CSV
             </button>
             <input ref={csvInputRef} type="file" accept=".csv,text/csv" className="hidden"
               onChange={e => { handleImportCsv(e.target.files[0]); e.target.value = '' }} />
           </div>
-          <p className="text-[10px] text-[#888] text-center">
-            CSV format: <code className="text-[#888]">front,back</code> — imports into Spaced Repetition
+          <p className="text-[10px] text-[#8F8A80] text-center">
+            CSV format: <code className="text-[#8F8A80]">front,back</code> — imports into Spaced Repetition
           </p>
         </div>
       </div>
@@ -240,13 +240,13 @@ export default function FlashcardsPage() {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-4">
         <div className="relative">
-          <div className="w-16 h-16 border-4 border-[#2f343d] border-t-[#7c5cff] rounded-full animate-spin" />
-          <Sparkles size={20} className="text-[#7c5cff] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+          <div className="w-16 h-16 border-4 border-[#4A4642] border-t-[#D97757] rounded-full animate-spin" />
+          <Sparkles size={20} className="text-[#D97757] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
         </div>
         <div className="text-center">
-          <p className="text-sm text-[#e8e8e8] font-medium">Creating flashcards</p>
-          <p className="text-xs text-[#888] mt-1">for "{topic}" — keeps working if you leave this page</p>
-          <button onClick={cancelGenerate} className="mt-3 px-4 py-1.5 rounded-full bg-[#2a2a2e] text-xs text-[#888] hover:text-[#e8e8e8]">Cancel</button>
+          <p className="text-sm text-[#F0EEE9] font-medium">Creating flashcards</p>
+          <p className="text-xs text-[#8F8A80] mt-1">for "{topic}" — keeps working if you leave this page</p>
+          <button onClick={cancelGenerate} className="mt-3 px-4 py-1.5 rounded-full bg-[#2a2a2e] text-xs text-[#8F8A80] hover:text-[#F0EEE9]">Cancel</button>
         </div>
       </div>
     )
@@ -259,35 +259,35 @@ export default function FlashcardsPage() {
         <div className="w-20 h-20 rounded-full bg-green-500/10 border border-green-500/20 flex items-center justify-center mb-6">
           <Check size={36} className="text-green-400" />
         </div>
-        <h1 className="text-2xl font-bold text-[#e8e8e8] mb-2">Session Complete!</h1>
-        <p className="text-sm text-[#888] mb-8">You reviewed all {order.length} cards</p>
+        <h1 className="text-2xl font-bold text-[#F0EEE9] mb-2">Session Complete!</h1>
+        <p className="text-sm text-[#8F8A80] mb-8">You reviewed all {order.length} cards</p>
 
         <div className="grid grid-cols-3 gap-4 mb-8 w-full max-w-sm">
-          <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 text-center">
+          <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 text-center">
             <div className="text-2xl font-bold text-green-400">{reviewed}</div>
-            <div className="text-[10px] text-[#888] mt-1">Known</div>
+            <div className="text-[10px] text-[#8F8A80] mt-1">Known</div>
           </div>
-          <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 text-center">
-            <div className="text-2xl font-bold text-[#7c5cff]">{order.length - reviewed}</div>
-            <div className="text-[10px] text-[#888] mt-1">To Review</div>
+          <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 text-center">
+            <div className="text-2xl font-bold text-[#D97757]">{order.length - reviewed}</div>
+            <div className="text-[10px] text-[#8F8A80] mt-1">To Review</div>
           </div>
-          <div className="bg-[#12141a] border border-aria-border rounded-xl p-4 text-center">
+          <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 text-center">
             <div className="text-2xl font-bold text-[#f59e0b]">{accuracy}%</div>
-            <div className="text-[10px] text-[#888] mt-1">Accuracy</div>
+            <div className="text-[10px] text-[#8F8A80] mt-1">Accuracy</div>
           </div>
         </div>
 
         <div className="w-full max-w-sm space-y-2">
           <button onClick={sendToSpacedRep}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#7c5cff]/10 border border-[#7c5cff]/20 text-[#7c5cff] text-sm font-medium hover:bg-[#7c5cff]/20 transition-colors">
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#D97757]/10 border border-[#D97757]/20 text-[#D97757] text-sm font-medium hover:bg-[#D97757]/20 transition-colors">
             <Send size={14} /> Send all to Spaced Repetition
           </button>
           <button onClick={restart}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#1d2027] border border-[#2f343d] text-[#888] text-sm font-medium hover:text-[#e8e8e8] hover:border-[#444] transition-colors">
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#302E2C] border border-[#4A4642] text-[#8F8A80] text-sm font-medium hover:text-[#F0EEE9] hover:border-[#5C5851] transition-colors">
             <RotateCcw size={14} /> Review Again
           </button>
           <button onClick={() => { setCards([]); setSessionDone(false) }}
-            className="w-full py-2 text-xs text-[#888] hover:text-[#888] transition-colors">
+            className="w-full py-2 text-xs text-[#8F8A80] hover:text-[#8F8A80] transition-colors">
             New Topic
           </button>
         </div>
@@ -301,8 +301,8 @@ export default function FlashcardsPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-3 flex-shrink-0">
         <div className="flex items-center gap-3">
-          <h2 className="text-sm font-semibold text-[#e8e8e8]">{topic}</h2>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#7c5cff]/10 text-[#7c5cff] border border-[#7c5cff]/20">
+          <h2 className="text-sm font-semibold text-[#F0EEE9]">{topic}</h2>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/10 text-[#D97757] border border-[#D97757]/20">
             {idx + 1} / {order.length}
           </span>
         </div>
@@ -312,7 +312,7 @@ export default function FlashcardsPage() {
               <Zap size={10} /> {streak} streak
             </span>
           )}
-          <button onClick={shuffle} className="p-1.5 rounded-lg text-[#888] hover:text-[#aaa] hover:bg-[#1d2027] transition-colors" title="Shuffle">
+          <button onClick={shuffle} className="p-1.5 rounded-lg text-[#8F8A80] hover:text-[#A8A196] hover:bg-[#302E2C] transition-colors" title="Shuffle">
             <Shuffle size={14} />
           </button>
         </div>
@@ -323,16 +323,16 @@ export default function FlashcardsPage() {
         {order.map((cardIdx, i) => (
           <div key={i} className={`flex-1 h-1 rounded-full transition-all ${
             i < idx ? (known.has(order[i]) ? 'bg-green-400' : 'bg-red-400') :
-            i === idx ? 'bg-[#7c5cff]' : 'bg-[#24272e]'
+            i === idx ? 'bg-[#D97757]' : 'bg-[#3B3835]'
           }`} />
         ))}
       </div>
 
       {/* Stats bar */}
-      <div className="flex items-center justify-between text-[10px] text-[#888] mb-4 flex-shrink-0">
+      <div className="flex items-center justify-between text-[10px] text-[#8F8A80] mb-4 flex-shrink-0">
         <span className="flex items-center gap-1"><Check size={10} className="text-green-400" /> {reviewed} known</span>
         <span>{remaining} remaining</span>
-        <Target size={10} className="text-[#7c5cff]" />
+        <Target size={10} className="text-[#D97757]" />
       </div>
 
       {/* Card */}
@@ -345,20 +345,20 @@ export default function FlashcardsPage() {
           aria-label="Flashcard — press Enter or Space to flip"
           className={`w-full max-w-lg aspect-[4/3] flex flex-col items-center justify-center text-center cursor-pointer rounded-2xl border-2 p-8 transition-all duration-300 select-none ${
             flipped
-              ? 'bg-gradient-to-br from-[#7c5cff]/10 to-[#6946f3]/10 border-[#7c5cff]/40 shadow-lg shadow-[#7c5cff]/10'
-              : 'bg-gradient-to-br from-[#1d2027] to-[#12141a] border-[#2f343d] hover:border-[#7c5cff]/30 hover:shadow-lg hover:shadow-[#7c5cff]/5'
+              ? 'bg-gradient-to-br from-[#D97757]/10 to-[#C15F3C]/10 border-[#D97757]/40 shadow-lg shadow-[#D97757]/10'
+              : 'bg-gradient-to-br from-[#302E2C] to-[#1A1918] border-[#4A4642] hover:border-[#D97757]/30 hover:shadow-lg hover:shadow-[#D97757]/5'
           }`}
         >
           <div className={`text-[10px] uppercase tracking-widest mb-4 font-medium ${
-            flipped ? 'text-[#7c5cff]' : 'text-[#888]'
+            flipped ? 'text-[#D97757]' : 'text-[#8F8A80]'
           }`}>
             {flipped ? 'Answer' : 'Question'}
           </div>
-          <p className={`leading-relaxed ${flipped ? 'text-lg text-[#06b6d4]' : 'text-xl text-[#e8e8e8]'}`}>
+          <p className={`leading-relaxed ${flipped ? 'text-lg text-[#06b6d4]' : 'text-xl text-[#F0EEE9]'}`}>
             {flipped ? currentCard.back : currentCard.front}
           </p>
           <div className="mt-auto pt-4">
-            <p className="text-[10px] text-[#777]">
+            <p className="text-[10px] text-[#84807A]">
               {flipped ? 'Press space or click to go back' : 'Click or press space to reveal'}
             </p>
           </div>
@@ -368,7 +368,7 @@ export default function FlashcardsPage() {
       {/* Controls */}
       <div className="flex items-center gap-3 flex-shrink-0 pb-2">
         <button onClick={prev} disabled={idx === 0}
-          className="p-3 rounded-xl bg-[#1d2027] border border-[#2f343d] text-[#888] hover:text-[#e8e8e8] hover:border-[#444] disabled:opacity-30 disabled:cursor-not-allowed transition-all">
+          className="p-3 rounded-xl bg-[#302E2C] border border-[#4A4642] text-[#8F8A80] hover:text-[#F0EEE9] hover:border-[#5C5851] disabled:opacity-30 disabled:cursor-not-allowed transition-all">
           <ChevronLeft size={18} />
         </button>
 
@@ -386,31 +386,31 @@ export default function FlashcardsPage() {
             </>
           ) : (
             <button onClick={() => setFlipped(true)}
-              className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[#7c5cff] to-[#6946f3] text-white text-sm font-semibold hover:shadow-lg hover:shadow-[#7c5cff]/20 transition-all active:scale-[0.98]">
+              className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[#D97757] to-[#C15F3C] text-white text-sm font-semibold hover:shadow-lg hover:shadow-[#D97757]/20 transition-all active:scale-[0.98]">
               Reveal Answer
             </button>
           )}
         </div>
 
         <button onClick={next} disabled={idx >= order.length - 1}
-          className="p-3 rounded-xl bg-[#1d2027] border border-[#2f343d] text-[#888] hover:text-[#e8e8e8] hover:border-[#444] disabled:opacity-30 disabled:cursor-not-allowed transition-all">
+          className="p-3 rounded-xl bg-[#302E2C] border border-[#4A4642] text-[#8F8A80] hover:text-[#F0EEE9] hover:border-[#5C5851] disabled:opacity-30 disabled:cursor-not-allowed transition-all">
           <ChevronRight size={18} />
         </button>
       </div>
 
       {/* Bottom actions */}
-      <div className="flex items-center justify-between flex-shrink-0 pt-2 border-t border-[#1d2027]">
+      <div className="flex items-center justify-between flex-shrink-0 pt-2 border-t border-[#302E2C]">
         <button onClick={sendToSpacedRep}
-          className="flex items-center gap-1.5 text-[10px] text-[#7c5cff] hover:text-[#a496ff] transition-colors">
+          className="flex items-center gap-1.5 text-[10px] text-[#D97757] hover:text-[#E89B7E] transition-colors">
           <Send size={10} /> Send to Spaced Rep
         </button>
-        <div className="flex gap-3 text-[10px] text-[#888]">
-          <span><kbd className="px-1 py-0.5 rounded bg-[#1d2027] border border-[#2f343d]">Space</kbd> flip</span>
-          <span><kbd className="px-1 py-0.5 rounded bg-[#1d2027] border border-[#2f343d]">Y</kbd> know</span>
-          <span><kbd className="px-1 py-0.5 rounded bg-[#1d2027] border border-[#2f343d]">N</kbd> don't know</span>
+        <div className="flex gap-3 text-[10px] text-[#8F8A80]">
+          <span><kbd className="px-1 py-0.5 rounded bg-[#302E2C] border border-[#4A4642]">Space</kbd> flip</span>
+          <span><kbd className="px-1 py-0.5 rounded bg-[#302E2C] border border-[#4A4642]">Y</kbd> know</span>
+          <span><kbd className="px-1 py-0.5 rounded bg-[#302E2C] border border-[#4A4642]">N</kbd> don't know</span>
         </div>
         <button onClick={() => { setCards([]); setSessionDone(false) }}
-          className="text-[10px] text-[#888] hover:text-[#888] transition-colors">
+          className="text-[10px] text-[#8F8A80] hover:text-[#8F8A80] transition-colors">
           New Topic
         </button>
       </div>

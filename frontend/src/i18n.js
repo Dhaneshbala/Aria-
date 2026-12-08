@@ -89,7 +89,14 @@ const DICTIONARIES = {
   },
 };
 
-let currentLang = localStorage.getItem("aria_ui_lang") || "en";
+let currentLang = "en";
+// Storage may be missing (SSR imports, some jsdom versions) or blocked
+// (private mode) — default to English rather than crashing at import.
+try {
+  currentLang = localStorage.getItem("aria_ui_lang") || "en";
+} catch {
+  /* no storage → English */
+}
 
 const listeners = new Set();
 
@@ -102,7 +109,11 @@ export function setUiLanguage(lang) {
   if (!DICTIONARIES[lang]) lang = "en";
   if (lang !== currentLang) {
     currentLang = lang;
-    localStorage.setItem("aria_ui_lang", lang);
+    try {
+      localStorage.setItem("aria_ui_lang", lang);
+    } catch {
+      /* persistence unavailable → language still applies this session */
+    }
     for (const fn of listeners) fn();
   }
 }

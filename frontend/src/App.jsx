@@ -8,7 +8,6 @@ import { getActiveAbort } from './hooks/useChat'
 import Sidebar from './components/Sidebar'
 import StatusBar from './components/StatusBar'
 import OfflineBadge from './components/OfflineBadge'
-import MobileNav from './components/MobileNav'
 import { BrandMark } from './components/Brand'
 import { ToastContainer, showToast } from './components/Toast'
 import BgTasks from './components/BgTasks'
@@ -95,7 +94,7 @@ function PageLoader() {
   return (
     <div className="flex flex-col items-center justify-center h-full w-full bg-aria-bg" role="status" aria-label="Loading page">
       <div className="w-8 h-8 border-2 border-aria-accent-light border-t-transparent rounded-full animate-spin mb-3" />
-      <p className="text-sm text-[#888]">Loading...</p>
+      <p className="text-sm text-[#8F8A80]">Loading...</p>
     </div>
   )
 }
@@ -136,9 +135,9 @@ function NotFound() {
   return (
     <div className="flex flex-col items-center justify-center h-full px-4">
       <p className="text-6xl mb-4">🔍</p>
-      <h1 className="text-xl font-semibold text-[#e8e8e8] mb-2">Page not found</h1>
-      <p className="text-sm text-[#888] mb-4">The page you're looking for doesn't exist.</p>
-      <a href="/chat" className="px-4 py-2 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm transition-colors">
+      <h1 className="text-xl font-semibold text-[#F0EEE9] mb-2">Page not found</h1>
+      <p className="text-sm text-[#8F8A80] mb-4">The page you're looking for doesn't exist.</p>
+      <a href="/chat" className="px-4 py-2 rounded-xl bg-[#D97757] hover:bg-[#C15F3C] text-white text-sm transition-colors">
         Go to Chat
       </a>
     </div>
@@ -151,13 +150,13 @@ function Forbidden() {
   return (
     <div className="flex flex-col items-center justify-center h-full px-4 text-center">
       <ShieldAlert size={40} className="text-[#f87171] mb-3" />
-      <h1 className="text-lg font-semibold text-[#e8e8e8] mb-2">Administrators only</h1>
-      <p className="text-sm text-[#888] max-w-sm mb-4">
+      <h1 className="text-lg font-semibold text-[#F0EEE9] mb-2">Administrators only</h1>
+      <p className="text-sm text-[#8F8A80] max-w-sm mb-4">
         This dashboard manages accounts, credits and system settings — your
         student account does not have access (and neither does your
         browser, only the server matters).
       </p>
-      <a href="/" className="px-4 py-2 rounded-xl bg-[#7c5cff] hover:bg-[#6946f3] text-white text-sm transition-colors">
+      <a href="/" className="px-4 py-2 rounded-xl bg-[#D97757] hover:bg-[#C15F3C] text-white text-sm transition-colors">
         Back to Dashboard
       </a>
     </div>
@@ -166,6 +165,24 @@ function Forbidden() {
 
 /** Route wrapper: admins and superadmins only (cosmetic — the backend
  * independently returns 403 for every admin API). */
+/* Claude keyboard muscle-memory: ⌘K starts a fresh chat from anywhere,
+   mirroring how claude.ai treats every screen as one conversation away. */
+function CmdK() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const onKey = e => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      if (useStore.getState().isStreaming) return // don't abandon a running answer
+      useStore.getState().newConversation()
+      navigate('/chat')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navigate])
+  return null
+}
+
 function RequireRole({ user, children }) {
   if (user?.role === 'admin' || user?.role === 'superadmin') return children
   return <Forbidden />
@@ -186,25 +203,26 @@ function GeminiHeader({ onToggleSidebar }) {
       else await document.documentElement.requestFullscreen()
     } catch {}
   }
+  // Claude: no header on desktop (the sidebar owns its own collapse);
+  // a slim bar stays for mobile where the hamburger is required.
   return (
-    <header className="gemini-header flex items-center justify-between px-3 sm:px-4 shrink-0 sticky top-0 z-20 backdrop-blur-md" style={{ background: 'rgba(19,19,20,0.9)' }}>
+    <header className="md:hidden gemini-header flex items-center justify-between px-3 sm:px-4 shrink-0 sticky top-0 z-20 backdrop-blur-md" style={{ background: 'rgba(19,19,20,0.9)' }}>
       <div className="flex items-center gap-3">
         <button onClick={onToggleSidebar} aria-label="Toggle menu"
-          className="p-2 rounded-full hover:bg-[#1d2027] text-aria-text transition-colors">
+          className="p-2 rounded-full hover:bg-[#302E2C] text-aria-text transition-colors">
           <Menu size={20} />
         </button>
         <div className="flex items-center gap-2.5 select-none">
           <BrandMark size={26} glow />
-          <span className="hidden sm:block text-[19px] font-semibold tracking-tight text-aria-text" style={{ fontFamily: "'Google Sans', Inter, sans-serif" }}>ARIA</span>
-          <span className="hidden lg:block text-[11px] text-aria-muted leading-none">AI Study Assistant</span>
+          <span className="text-[17px] font-semibold tracking-tight text-aria-text" style={{ fontFamily: "'Copernicus', ui-serif, Georgia, serif" }}>ARIA</span>
         </div>
       </div>
       <div className="flex items-center gap-1">
         <button onClick={toggleFullscreen} title={isFullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
-          className="p-2 rounded-full hover:bg-[#1d2027] text-aria-muted hover:text-aria-text transition-colors">
+          className="p-2 rounded-full hover:bg-[#302E2C] text-aria-muted hover:text-aria-text transition-colors">
           {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
-        <div title={config.student_name || 'Student'} className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7c5cff] to-[#22d3ee] flex items-center justify-center text-white text-xs font-medium ml-1">
+        <div title={config.student_name || 'Student'} className="w-8 h-8 rounded-full bg-gradient-to-br from-[#D97757] to-[#E4B586] flex items-center justify-center text-white text-xs font-medium ml-1">
           {initial}
         </div>
       </div>
@@ -286,7 +304,7 @@ export default function App() {
   if (!authReady) {
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[#0b0b0b]">
-        <div className="w-8 h-8 rounded-full border-2 border-[#7c5cff] border-t-transparent animate-spin" />
+        <div className="w-8 h-8 rounded-full border-2 border-[#D97757] border-t-transparent animate-spin" />
       </div>
     )
   }
@@ -310,7 +328,7 @@ export default function App() {
     <BrowserRouter>
       <RouteTitle />
       <GlobalShortcuts />
-      <a href="#aria-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#7c5cff] focus:text-white text-sm">
+      <a href="#aria-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#D97757] focus:text-white text-sm">
         Skip to content
       </a>
       <div className={`flex h-screen w-full bg-aria-bg text-aria-text overflow-hidden ${fontClass} ${uiPrefs.contrast ? 'aria-contrast' : ''}`}>
@@ -324,7 +342,7 @@ export default function App() {
             <ErrorBoundary>
               <Suspense fallback={<PageLoader />}>
                 <Routes>
-                  <Route path="/" element={<DashboardPage />} />
+                  <Route path="/" element={<Navigate to="/chat" replace />} />
                   <Route path="/chat" element={<ChatPage />} />
                   <Route path="/chat/:id" element={<ChatPage />} />
                   <Route path="/voice" element={<VoiceTutorPage />} />
@@ -365,7 +383,7 @@ export default function App() {
         </div>
         <ToastContainer />
         <BgTasks />
-        <MobileNav />
+        <CmdK />
         {!isAccountsMode || isAdmin ? <Onboarding /> : null}
         <InstallPrompt />
       </div>

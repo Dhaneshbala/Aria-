@@ -6,17 +6,17 @@ export default {
     extend: {
       colors: {
         aria: {
-          bg: '#0f1013',
-          surface: '#15171c',
-          'surface-variant': '#1d2027',
-          raised: '#21252d',
-          border: '#24272e',
-          'border-strong': '#2f343d',
-          accent: '#7c5cff',
-          'accent-light': '#a496ff',
-          'accent-dark': '#6946f3',
-          text: '#e8eaee',
-          muted: '#8f96a3',
+          bg: '#1F1E1D',
+          surface: '#262624',
+          'surface-variant': '#302E2C',
+          raised: '#383633',
+          border: '#3B3835',
+          'border-strong': '#4A4642',
+          accent: '#D97757',
+          'accent-light': '#E89B7E',
+          'accent-dark': '#C15F3C',
+          text: '#F0EEE9',
+          muted: '#9C968A',
           green: '#34d399',
           yellow: '#fbbf24',
           red: '#f87171',
@@ -26,10 +26,11 @@ export default {
       boxShadow: {
         card: '0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28)',
         pop: '0 16px 48px rgba(0, 0, 0, 0.45)',
-        'accent-glow': '0 4px 18px rgba(124, 92, 255, 0.35)',
+        'accent-glow': '0 4px 18px rgba(217, 119, 87, 0.35)',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        serif: ['Copernicus', 'ui-serif', 'Georgia', 'serif'],
         mono: ['JetBrains Mono', 'monospace'],
       }
     }

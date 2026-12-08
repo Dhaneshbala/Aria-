@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from models.database import MODELS, get_config
-from services.study_service import StudyService
+from services.study_service import StudyService, model_for_task
 
 router = APIRouter(prefix="/api/study", tags=["study"])
 study_svc = StudyService()
@@ -57,7 +57,7 @@ class SummaryResponse(BaseModel):
 @router.post("/quiz", response_model=QuizResponse)
 async def generate_quiz(req: StudyRequest):
     config = get_config()
-    model = config.get("model", config.get("reasoning_model", MODELS["main"]))
+    model = model_for_task(req.level, task="quiz")
     # verify flag: request body takes precedence; config/env also honoured.
     # Default is True (verified) as requested — no auto-quit.
     if req.verify is False:
@@ -80,8 +80,7 @@ async def stream_quiz(req: StudyRequest, request: Request):
     {"type":"progress","done":d,"total":n}, {"type":"error",...},
     {"type":"done","questions":[...]}. Same verification as POST /quiz.
     """
-    config = get_config()
-    model = config.get("model", config.get("reasoning_model", MODELS["main"]))
+    model = model_for_task(req.level, task="quiz")
 
     def _sse(obj: dict) -> str:
         return f"data: {_json.dumps(obj, ensure_ascii=False)}\n\n"
@@ -116,8 +115,7 @@ async def stream_quiz(req: StudyRequest, request: Request):
 
 @router.post("/flashcards")
 async def generate_flashcards(req: StudyRequest):
-    config = get_config()
-    model = config.get("model", config.get("reasoning_model", MODELS["main"]))
+    model = model_for_task(req.level)
     cards = await study_svc.generate_flashcards(req.topic, req.count, model)
     return {"cards": cards}
 
@@ -388,10 +386,9 @@ async def exam_plan_practice_set(plan_id: str, req: PracticeSetRequest):
         raise HTTPException(404, "Plan not found")
     topics = plan.get("assessment_topics") or plan.get("subjects") or ["General"]
     topic = ", ".join(topics[:3])[:160]
-    config = get_config()
-    model = config.get("model", config.get("reasoning_model", MODELS["main"]))
     count = max(3, min(10, int(req.count or 5)))
     level = req.level if req.level in ("medium", "hard", "exam", "olympiad") else "hard"
+    model = model_for_task(level, task="quiz")
     questions = await study_svc.generate_quiz(topic, level, count, model, verify=False)
     return {
         "plan_id": plan_id,
