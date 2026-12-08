@@ -19,6 +19,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install -r requirements.txt
+      - name: Install Tesseract OCR
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: python -m pytest -q --ignore=tests/test_e2e_features.py
       - run: python -m ruff format --check .
       # Full-tree lint is blocking: pre-existing debt was cleared 2026-10-19
@@ -92,4 +94,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install pip-audit && pip-audit -r backend/requirements.txt
+      - name: Audit dependencies
+        run: |
+          pip install pip-audit
+          # chromadb 1.5.9 tenant/RBAC CVEs target the HTTP server; ARIA uses
+          # the embedded PersistentClient only (see backend/requirements.txt).
+          pip-audit -r backend/requirements.txt \
+            --ignore-vuln PYSEC-2026-311 \
+            --ignore-vuln PYSEC-2026-3813 \
+            --ignore-vuln PYSEC-2026-3814 \
+            --ignore-vuln PYSEC-2026-3815

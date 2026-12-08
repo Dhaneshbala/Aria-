@@ -268,8 +268,9 @@ def test_image_caption_is_short_and_has_no_next_footer():
     assert "Next:" not in visible
 
     prompt = _build_system_prompt(["image_gen"], [], None, None, "", [], {})
-    assert "1-2 sentence caption" in prompt
-    assert "Do NOT give drawing instructions" in prompt
+    assert "describe what the image shows in 1-2 sentences" in prompt
+    assert "Do not narrate the generation process" in prompt
+    assert "never say you cannot create or generate images" in prompt
 
 
 def test_quiz_stream_hides_questions_and_answers():
@@ -377,3 +378,16 @@ def test_full_tutoring_prompt_keeps_mastery_loop():
     prompt = _build_system_prompt(["explain"], [], None, None, "", [], {})
     assert "DIRECT ANSWER MODE" not in prompt
     assert "MASTERY LOOP" in prompt
+
+
+def test_image_mode_drops_fabricated_image_links():
+    # The real generated image is attached by the app after the text. A link
+    # invented by the model would show a broken or unrelated picture instead.
+    raw = (
+        "A fluffy red panda sits at a desk.\n"
+        "https://fake.example/rp.png\n"
+        "![red panda](https://fake.example/rp2.jpg)\n"
+    )
+    visible = _polish(raw, {"image_gen"})
+    assert "fluffy red panda" in visible
+    assert "fake.example" not in visible

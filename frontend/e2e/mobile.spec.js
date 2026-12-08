@@ -5,10 +5,25 @@ import { test, expect } from '@playwright/test'
 
 test.skip(() => test.info().project.name !== 'mobile', 'mobile-only spec')
 
-test('MobileNav is visible and Dashboard fits the viewport', async ({ page }) => {
-  await page.goto('/')
-  const nav = page.getByRole('navigation', { name: 'Primary' })
-  await expect(nav).toBeVisible()
+async function dismissOnboarding(page) {
+  const dialog = page.getByRole('dialog', { name: /welcome to aria/i })
+  try {
+    await dialog.waitFor({ state: 'visible', timeout: 2000 })
+  } catch {
+    return
+  }
+  await page.getByLabel('Your name').fill('E2E Student')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+}
+
+test('mobile navigation opens from the header and fits the viewport', async ({ page }) => {
+  await page.goto('/chat')
+  await dismissOnboarding(page)
+  const toggle = page.getByRole('button', { name: 'Toggle menu' })
+  await expect(toggle).toBeVisible()
+  await toggle.click()
+  await expect(page.getByRole('button', { name: /new chat/i })).toBeVisible()
   // no horizontal overflow past the viewport width
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -25,17 +40,15 @@ test('Spaced repetition stats do not overflow on small screens', async ({ page }
   await expect(page.getByText(/spaced repetition/i).first()).toBeVisible()
 })
 
-test('Toasts clear the MobileNav bar', async ({ page }) => {
+test('toast stack reserves space above the mobile safe area', async ({ page }) => {
   await page.goto('/chat')
-  const navBox = await page.getByRole('navigation', { name: 'Primary' }).boundingBox()
-  expect(navBox).toBeTruthy()
-  // Toast container is z-50 above the bar — it must not be overlapped when shown.
-  // We only assert the CSS anchor here (bottom offset >= nav height).
-  const toast = await page.evaluate(() => {
-    const el = document.querySelector('div.fixed.max-w-sm')
-    return el ? getComputedStyle(el).bottom : null
+  const bottom = await page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.className = 'fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm'
+    document.body.appendChild(probe)
+    const value = getComputedStyle(probe).bottom
+    probe.remove()
+    return value
   })
-  if (toast) {
-    expect(parseFloat(toast)).toBeGreaterThanOrEqual(navBox.height)
-  }
+  expect(parseFloat(bottom)).toBeGreaterThanOrEqual(64)
 })

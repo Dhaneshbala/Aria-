@@ -4084,6 +4084,11 @@ class _TextPolishFilter:
     # Only the model's "Next: do this" / "What next?" footer, never a normal
     # prose transition like "Next, the vapour cools."
     _NEXT_LINE = re.compile(r"^(?:next|what next)\s*[:\-–—?]", re.IGNORECASE)
+    # The local model sometimes fabricates an image URL while the real
+    # generated image is attached separately by the app. Showing the fake
+    # link would render a broken or unrelated picture.
+    _BARE_URL = re.compile(r"^<?https?://\S+>?$", re.IGNORECASE)
+    _MD_IMAGE = re.compile(r"^!\[[^\]]*\]\(\s*https?://[^)]*\)\s*$")
     _FLASH_LABEL = re.compile(
         r"^[>*\-•\s]*[*_]{0,2}(?:front|back|flashcards?)"
         r"(?:[*_]{0,2}:|:\s*[*_]{0,2})\s*",
@@ -4179,8 +4184,14 @@ class _TextPolishFilter:
                 return True
             if self._NEXT_LINE.match(stripped):
                 return True
-        # An image is the answer; a "Next: draw…" footer is noise.
-        return bool("image_gen" in self.modes and self._NEXT_LINE.match(stripped))
+        # An image is the answer; a "Next: draw…" footer and fabricated image
+        # links are noise — the app attaches the real generated image itself.
+        if "image_gen" in self.modes:
+            if self._NEXT_LINE.match(stripped):
+                return True
+            if self._BARE_URL.match(stripped) or self._MD_IMAGE.match(stripped):
+                return True
+        return False
 
 
 def _diagram_refined_ok(refined: dict | None, instant: dict | None) -> bool:

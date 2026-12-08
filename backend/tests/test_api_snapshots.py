@@ -13,8 +13,9 @@ client = TestClient(main.app)
 
 
 def _scrub_health(body: dict) -> dict:
+    # Ollama availability depends on the machine/CI runner, not the API shape.
     return {
-        k: ("…" if k in ("disk_free_gb", "data_dir") else v)
+        k: ("…" if k in ("disk_free_gb", "data_dir", "ollama") else v)
         for k, v in sorted(body.items())
     }
 
