@@ -4,6 +4,7 @@ Covers: transcription shapes (dict + legacy str results), size/empty guards,
 language list shape, synthesis guards and audio transport.
 """
 
+import asyncio
 import os
 import sys
 
@@ -11,7 +12,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from services.voice_service import VoiceService
+from services.voice_service import VoiceService, _audio_suffix, sanitize_for_speech
 
 
 def _client():
@@ -107,6 +108,83 @@ class TestSynthesize:
         assert r.status_code == 400
 
     def test_oversize_text_rejected(self):
-        r = _client().post("/api/voice/synthesize", json={"text": "a" * 2001})
+        r = _client().post(
+            "/api/voice/synthesize",
+            json={"text": "a" * (VoiceService.MAX_INPUT_CHARS + 1)},
+        )
         assert r.status_code == 413
-        assert "max 2000" in r.json()["error"]
+        assert f"max {VoiceService.MAX_INPUT_CHARS}" in r.json()["error"]
+
+
+class TestSpeechSanitizer:
+    def test_markdown_is_rendered_as_prose(self):
+        raw = """## Photosynthesis
+
+**Plants** use *sunlight* to make [sugar](https://example.com).
+
+- Step 1: `CO2` and water
+- Step 2: oxygen
+
+```python
+print('hidden')
+```
+"""
+        spoken = sanitize_for_speech(raw)
+        assert "#" not in spoken
+        assert "*" not in spoken
+        assert "`" not in spoken
+        assert "https://" not in spoken
+        assert "Plants use sunlight to make sugar." in spoken
+        assert "Step 1: CO2 and water." in spoken
+        assert "print" not in spoken
+        assert "Code example shown on screen." in spoken
+
+    def test_math_and_symbols_are_speakable(self):
+        spoken = sanitize_for_speech(
+            r"The area is $\pi r^2$, $x \ge 3$, and $\frac{1}{2}$ of 100%."
+        )
+        assert "pi r to the power of 2" in spoken
+        assert "x greater than or equal to 3" in spoken
+        assert "1 over 2" in spoken
+        assert "100 percent" in spoken
+        assert "$" not in spoken
+        assert "\\" not in spoken
+
+    def test_tables_and_emoji_are_spoken_cleanly(self):
+        spoken = sanitize_for_speech(
+            "| Stage | What happens |\n|---|---|\n| Sun | Heats water ☀️ |"
+        )
+        assert "Stage, What happens." in spoken
+        assert "Sun, Heats water." in spoken
+        assert "☀" not in spoken
+
+    def test_inequalities_are_not_mistaken_for_html(self):
+        spoken = sanitize_for_speech("<b>Bold</b>, x < 3 and y > 2.")
+        assert "Bold" in spoken
+        assert "x less than 3" in spoken
+        assert "y greater than 2" in spoken
+        assert "<" not in spoken
+        assert ">" not in spoken
+
+    def test_synthesize_sanitizes_and_trims_long_text(self, monkeypatch):
+        svc = VoiceService()
+        seen = {}
+
+        def fake_tts(text):
+            seen["text"] = text
+            return b"AUDIO"
+
+        monkeypatch.setattr(svc, "_tts_sync", fake_tts)
+        raw = "**Hello** " + ("word " * 3000)
+        assert asyncio.run(svc.synthesize(raw)) == b"AUDIO"
+        assert "*" not in seen["text"]
+        assert len(seen["text"]) <= VoiceService.MAX_SYNTH_CHARS
+        assert seen["text"].endswith("The rest is on screen.")
+
+
+def test_audio_suffix_matches_browser_container():
+    assert _audio_suffix("audio/webm;codecs=opus") == ".webm"
+    assert _audio_suffix("audio/mp4") == ".m4a"
+    assert _audio_suffix("audio/ogg") == ".ogg"
+    assert _audio_suffix("audio/wav") == ".wav"
+    assert _audio_suffix(None) == ".webm"

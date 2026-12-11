@@ -1,24 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, Loader, History, X, MessageSquare, Trash2 } from 'lucide-react'
 import { streamChat, transcribeAudio, synthesizeSpeech, getMemoryConversations, getMemoryConversation, deleteMemoryConversation } from '../services/api'
+import { createRecorder, recorderBlob } from '../services/audio'
+import { stripDiagramJson } from '../components/diagramText'
 import { showToast } from '../components/Toast'
 
 const MAX_RECORD_SECS = 45
-
-function forSpeech(text) {
-  return (text || '')
-    .replace(/```[\s\S]*?```/g, ' [diagram shown on screen]. ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\$\$[\s\S]*?\$\$/g, ' [equation shown on screen]. ')
-    .replace(/\$([^$]+)\$/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/^[\s]*[-*]\s+/gm, '')
-    .replace(/\n{2,}/g, '. ')
-    .replace(/\n/g, ' ')
-    .slice(0, 3500)
-}
 
 export default function VoiceTutorPage() {
   const [phase, setPhase] = useState('idle')
@@ -38,6 +25,7 @@ export default function VoiceTutorPage() {
   const abortRef = useRef(null)
   const timerRef = useRef(null)
   const urlsRef = useRef([])
+  const speechSeqRef = useRef(0)
 
   const busy = phase !== 'idle'
 
@@ -49,6 +37,7 @@ export default function VoiceTutorPage() {
   }
 
   function stopEverything(updateLoop = true) {
+    speechSeqRef.current += 1
     if (updateLoop) { setLoop(false); loopRef.current = false }
     try { abortRef.current?.abort() } catch {}
     abortRef.current = null
@@ -70,13 +59,13 @@ export default function VoiceTutorPage() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
       chunksRef.current = []
-      const rec = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+      const rec = createRecorder(stream)
       recRef.current = rec
       rec.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data) }
       rec.onstop = () => {
         stopTracks()
         clearTimeout(timerRef.current)
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+        const blob = recorderBlob(chunksRef.current, rec)
         if (blob.size < 500) {
           if (loopRef.current) listen()
           else setPhase('idle')
@@ -89,6 +78,7 @@ export default function VoiceTutorPage() {
         try { if (recRef.current?.state === 'recording') recRef.current.stop() } catch {}
       }, MAX_RECORD_SECS * 1000)
     } catch {
+      stopTracks()
       showToast('Microphone blocked — allow mic access and try again', 'error')
       setLoop(false); loopRef.current = false
       setPhase('idle')
@@ -103,7 +93,13 @@ export default function VoiceTutorPage() {
       const data = await transcribeAudio(blob)
       text = (data?.transcript || data?.text || '').trim()
     } catch (e) {
+      if (!loopRef.current) return
       showToast('Transcribe failed: ' + e.message, 'error')
+    }
+    // The user may have pressed Stop while the request was in flight.
+    if (!loopRef.current) {
+      setPhase('idle')
+      return
     }
     if (!text) {
       showToast('Heard nothing — listening again', 'error')
@@ -142,10 +138,16 @@ export default function VoiceTutorPage() {
   }
 
   async function speak(text) {
+    const seq = ++speechSeqRef.current
     setTurns(t => [...t, { role: 'assistant', text }])
     setPhase('speaking')
     try {
-      const url = await synthesizeSpeech(forSpeech(text))
+      // VoiceService converts Markdown/LaTeX to spoken prose server-side.
+      const url = await synthesizeSpeech(stripDiagramJson(text))
+      if (seq !== speechSeqRef.current) {
+        URL.revokeObjectURL(url)
+        return
+      }
       urlsRef.current.push(url)
       const audio = new Audio(url)
       audioRef.current = audio
@@ -161,6 +163,7 @@ export default function VoiceTutorPage() {
       }
       await audio.play()
     } catch (e) {
+      if (seq !== speechSeqRef.current) return
       showToast('Speech failed: ' + e.message, 'error')
       if (loopRef.current) listen()
       else setPhase('idle')

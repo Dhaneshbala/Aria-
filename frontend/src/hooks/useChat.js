@@ -65,6 +65,10 @@ export function useChat() {
   const sendMessage = useCallback(async ({ text, image, document, documents, kbDocIds, isRetry }) => {
     // Normalize to array — supports single or multiple PDFs
     const docList = documents && documents.length ? documents : (document ? [document] : [])
+    // Attached notebooks (KB docs) — {file_hash, filename}; wire uses hashes.
+    // Declared before the empty-send guard: using it there after a later
+    // `const` declaration threw a TDZ ReferenceError for attachment-only sends.
+    const kbDocs = Array.isArray(kbDocIds) ? kbDocIds : []
     const { isStreaming: streamingNow, conversationId: liveConvId } = useStore.getState()
     if (streamingNow) return
     if (!isRetry && !text?.trim() && !image && docList.length === 0 && kbDocs.length === 0) return
@@ -72,8 +76,6 @@ export function useChat() {
 
     // Attached docs (single or multi)
     const docFiles = [...docList]
-    // Attached notebooks (KB docs) — {file_hash, filename}; wire uses hashes
-    const kbDocs = Array.isArray(kbDocIds) ? kbDocIds : []
     const kbIds = kbDocs.map(d => d.file_hash || d).filter(Boolean)
     const kbNames = kbDocs.map(d => d.title || d.filename || d.name || d).filter(Boolean)
 

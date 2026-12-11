@@ -10,6 +10,7 @@ import ExportButton from '../components/ExportButton'
 import PermissionCard from '../components/PermissionCard'
 import { BrandMark } from '../components/Brand'
 import ArtifactPanel from '../components/ArtifactPanel'
+import { stripDiagramJson } from '../components/diagramText'
 import { Zap, MessageCircleQuestion, Drama, Flame, Brain, Network, History, ListChecks } from 'lucide-react'
 
 const GEMINI_CHIPS = [
@@ -82,7 +83,9 @@ export default function ChatPage() {
         if (!Array.isArray(turns)) { setMessages([]); return }
         const msgs = turns.flatMap(t => ([
           { id: `u-${t.timestamp}`, role: 'user',      content: t.user, timestamp: t.timestamp },
-          { id: `a-${t.timestamp}`, role: 'assistant', content: t.ai,   timestamp: t.timestamp, tools: [], extras: null },
+          // Diagram specs are not persisted as rendered visuals yet. Strip
+          // any raw spec JSON from restored turns instead of showing it.
+          { id: `a-${t.timestamp}`, role: 'assistant', content: stripDiagramJson(t.ai), timestamp: t.timestamp, tools: [], extras: null },
         ]))
         setMessages(msgs)
       }).catch((e) => {

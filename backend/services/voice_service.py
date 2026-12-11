@@ -1,12 +1,272 @@
 """Voice service — Whisper STT + local TTS (multilingual)."""
 
 import asyncio
+import html
 import logging
+import re
 import subprocess
 import tempfile
+import unicodedata
+import uuid
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# macOS `say` pronounces Markdown symbols literally ("asterisk asterisk"),
+# so every TTS request is converted to plain spoken prose first. Keep the
+# output cap below the request cap: long answers are trimmed at a sentence
+# boundary rather than rejected by the API.
+_MAX_SPEECH_CHARS = 4000
+_MAX_SPEECH_INPUT_CHARS = 12000
+
+_FENCED_CODE_RE = re.compile(r"```[^\n]*\n?.*?```", re.DOTALL)
+_OPEN_FENCE_RE = re.compile(r"```.*$", re.DOTALL)
+_INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]+\)")
+_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_AUTOLINK_RE = re.compile(r"<https?://[^>]+>")
+_URL_RE = re.compile(r"\b(?:https?://|www\.)\S+", re.IGNORECASE)
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][^>]*>|<!--.*?-->", re.DOTALL)
+_CITATION_RE = re.compile(r"\[(?:\d{1,3}|\^[\w-]+)\]")
+_FOOTNOTE_RE = re.compile(r"^\s*\[\^[^\]]+\]:.*$", re.MULTILINE)
+_TABLE_SEPARATOR_RE = re.compile(r"^\s*\|?[\s:|-]+\|?\s*$")
+_HORIZONTAL_RULE_RE = re.compile(r"^\s*([-*_]\s*){3,}$")
+_HEADING_RE = re.compile(r"^#{1,6}\s+")
+_QUOTE_RE = re.compile(r"^>\s*")
+_BULLET_RE = re.compile(r"^(?:[-*+•]|\d{1,3}[.)])\s+")
+_ORDERED_RE = re.compile(r"^(\d{1,3})[.)]\s+(.*)$")
+_EMPHASIS_RE = re.compile(r"(\*\*|__)(.*?)\1")
+_ITALIC_STAR_RE = re.compile(r"(?<![\w*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![\w*])")
+_ITALIC_UNDER_RE = re.compile(r"(?<![\w_])_([^\s_](?:[^_\n]*?[^\s_])?)_(?![\w_])")
+_MULTI_SPACE_RE = re.compile(r"[ \t]+")
+_MULTI_PUNCT_RE = re.compile(r"([,.!?;:])(?:\s*\1)+")
+
+_SPEECH_SYMBOLS = (
+    ("→", " to "),
+    ("←", " from "),
+    ("↔", " both ways "),
+    ("⇒", " so "),
+    ("≤", " less than or equal to "),
+    ("≥", " greater than or equal to "),
+    ("≈", " about "),
+    ("±", " plus or minus "),
+    ("×", " times "),
+    ("÷", " divided by "),
+    ("°", " degrees "),
+    ("&", " and "),
+    ("%", " percent "),
+    ("+", " plus "),
+    ("=", " equals "),
+    ("<", " less than "),
+    (">", " greater than "),
+    ("^", " to the power of "),
+    ("*", " times "),
+    ("_", " "),
+    ("~", " about "),
+    ("—", ", "),
+    ("–", ", "),
+    ("…", "..."),
+    ("•", " "),
+    ("·", " "),
+    ("|", " "),
+)
+
+_LATEX_WORDS = {
+    r"\times": " times ",
+    r"\div": " divided by ",
+    r"\pm": " plus or minus ",
+    r"\approx": " about ",
+    r"\leq": " less than or equal to ",
+    r"\geq": " greater than or equal to ",
+    r"\le": " less than or equal to ",
+    r"\ge": " greater than or equal to ",
+    r"\neq": " not equal to ",
+    r"\ne": " not equal to ",
+    r"\pi": " pi ",
+    r"\theta": " theta ",
+    r"\alpha": " alpha ",
+    r"\beta": " beta ",
+    r"\gamma": " gamma ",
+    r"\delta": " delta ",
+    r"\lambda": " lambda ",
+    r"\mu": " mu ",
+    r"\sigma": " sigma ",
+    r"\infty": " infinity ",
+    r"\cdot": " times ",
+}
+
+
+def _latex_to_speech(expr: str) -> str:
+    """Make common school-level LaTeX readable instead of punctuation soup."""
+    expr = re.sub(r"\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}", r"\1 over \2", expr)
+    expr = re.sub(r"\\sqrt\s*\{([^{}]+)\}", r"square root of \1", expr)
+    for command, words in _LATEX_WORDS.items():
+        # Word-boundary match: a plain replace turns \\left into
+        # "less than or equal to ft".
+        expr = re.sub(re.escape(command) + r"(?![A-Za-z])", words, expr)
+    expr = re.sub(r"\\[a-zA-Z]+", " ", expr)
+    expr = expr.replace("{", " ").replace("}", " ")
+    expr = expr.replace("^", " to the power of ").replace("_", " ")
+    return expr
+
+
+def _replace_math(text: str) -> str:
+    text = re.sub(
+        r"\$\$(.+?)\$\$",
+        lambda m: f" {_latex_to_speech(m.group(1))} ",
+        text,
+        flags=re.DOTALL,
+    )
+    text = re.sub(
+        r"\\\[(.+?)\\\]",
+        lambda m: f" {_latex_to_speech(m.group(1))} ",
+        text,
+        flags=re.DOTALL,
+    )
+    text = re.sub(
+        r"\\\((.+?)\\\)",
+        lambda m: f" {_latex_to_speech(m.group(1))} ",
+        text,
+        flags=re.DOTALL,
+    )
+
+    def inline(match):
+        expr = match.group(1)
+        # Leave prices like "$5" alone; convert clear formula/variable spans.
+        if not (re.search(r"[\\^_=<>]", expr) or len(expr.strip()) <= 3):
+            return match.group(0)
+        return f" {_latex_to_speech(expr)} "
+
+    return re.sub(r"(?<![A-Za-z0-9])\$([^$\n]+)\$(?![A-Za-z0-9])", inline, text)
+
+
+def _is_emoji(ch: str) -> bool:
+    code = ord(ch)
+    return (
+        0x1F000 <= code <= 0x1FAFF
+        or 0x1F1E6 <= code <= 0x1F1FF
+        or 0x2600 <= code <= 0x27BF
+        or 0x2B00 <= code <= 0x2BFF
+        or 0xFE00 <= code <= 0xFE0F
+        or code == 0x200D
+    )
+
+
+def _audio_suffix(mime_type: str | None) -> str:
+    """Pick a truthful temp-file suffix so PyAV probes the right container.
+
+    Safari records MP4/AAC, not WebM. Naming an MP4 payload ``.wav`` made the
+    demuxer guess wrong on some machines; the suffix comes from the actual
+    upload MIME type instead.
+    """
+    mime = (mime_type or "").lower()
+    if "webm" in mime:
+        return ".webm"
+    if "ogg" in mime or "opus" in mime:
+        return ".ogg"
+    if "mp4" in mime or "m4a" in mime or "aac" in mime:
+        return ".m4a"
+    if "mpeg" in mime or "mp3" in mime:
+        return ".mp3"
+    if "wav" in mime or "wave" in mime:
+        return ".wav"
+    if "aiff" in mime or "aif" in mime:
+        return ".aiff"
+    return ".webm"
+
+
+def _trim_for_speech(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    suffix = " The rest is on screen."
+    budget = max(0, limit - len(suffix))
+    cut = text[:budget]
+    matches = list(re.finditer(r"[.!?](?:\s|$)", cut))
+    if matches and matches[-1].end() >= budget * 0.55:
+        cut = cut[: matches[-1].end()].rstrip()
+    else:
+        cut = cut.rsplit(" ", 1)[0].rstrip()
+    return (cut + suffix).strip()
+
+
+def sanitize_for_speech(text: str) -> str:
+    """Convert Markdown/HTML/LaTeX answer text into natural spoken prose.
+
+    This is intentionally conservative: it keeps the meaning and removes
+    syntax the TTS engine would otherwise pronounce literally. It never
+    raises; callers can always fall back to the original text.
+    """
+    text = html.unescape(str(text or ""))
+    text = _FENCED_CODE_RE.sub(" Code example shown on screen. ", text)
+    text = _OPEN_FENCE_RE.sub(" ", text)
+    text = _IMAGE_RE.sub(r"\1", text)
+    text = _LINK_RE.sub(r"\1", text)
+    text = _AUTOLINK_RE.sub(" link ", text)
+    text = _URL_RE.sub(" ", text)
+    text = _replace_math(text)
+    text = _HTML_TAG_RE.sub(" ", text)
+    text = _FOOTNOTE_RE.sub("", text)
+    text = _CITATION_RE.sub(" ", text)
+
+    lines: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if (
+            not line
+            or _TABLE_SEPARATOR_RE.match(line)
+            or _HORIZONTAL_RULE_RE.match(line)
+        ):
+            continue
+        ordered = _ORDERED_RE.match(line)
+        is_heading = bool(_HEADING_RE.match(line))
+        is_list = (
+            ordered is not None or bool(_BULLET_RE.match(line)) or line.startswith("|")
+        )
+        line = _HEADING_RE.sub("", line)
+        line = _QUOTE_RE.sub("", line)
+        if ordered:
+            line = f"Step {ordered.group(1)}: {ordered.group(2)}"
+        else:
+            line = _BULLET_RE.sub("", line)
+        if "|" in line:
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            cells = [c for c in cells if c and not _TABLE_SEPARATOR_RE.match(c)]
+            if cells:
+                line = ", ".join(cells)
+                is_list = True
+        line = _IMAGE_RE.sub(r"\1", line)
+        line = _LINK_RE.sub(r"\1", line)
+        line = _INLINE_CODE_RE.sub(r"\1", line)
+        line = _EMPHASIS_RE.sub(r"\2", line)
+        line = _ITALIC_STAR_RE.sub(r"\1", line)
+        line = _ITALIC_UNDER_RE.sub(r"\1", line)
+        line = line.replace("`", "").replace("~~", "")
+        line = line.replace("**", "").replace("__", "").replace("#", "")
+        line = line.strip(" \t|")
+        if not line:
+            continue
+        if (is_heading or is_list) and not re.search(r"[.!?;:]$", line):
+            line += "."
+        lines.append(line)
+
+    text = " ".join(lines)
+    for symbol, words in _SPEECH_SYMBOLS:
+        text = text.replace(symbol, words)
+    text = "".join(ch if not _is_emoji(ch) else " " for ch in text)
+    text = "".join(
+        ch
+        for ch in text
+        if unicodedata.category(ch) not in {"Cc", "Cf", "Cs", "Co", "Cn"}
+    )
+    text = text.replace("\\", " ")
+    text = _MULTI_SPACE_RE.sub(" ", text)
+    text = _MULTI_PUNCT_RE.sub(r"\1", text)
+    text = re.sub(r"\s+([,.;:!?])", r"\1", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if text and text[-1] not in ".!?":
+        text += "."
+    return text
+
 
 # Cache models — reloading on every request was slow + broke language detection.
 # small (244M, fast) for everyday use, large-v3-turbo (809M, near-large accuracy)
@@ -153,7 +413,8 @@ def _get_model(name: str = "small"):
 
 class VoiceService:
     MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB — mirrors router cap (defense in depth)
-    MAX_SYNTH_CHARS = 2000
+    MAX_INPUT_CHARS = _MAX_SPEECH_INPUT_CHARS
+    MAX_SYNTH_CHARS = _MAX_SPEECH_CHARS
 
     async def transcribe(
         self,
@@ -162,7 +423,9 @@ class VoiceService:
         language: str | None = None,
     ) -> dict:
         """Speech-to-text, multilingual. Returns {text, language, language_prob}.
-        language: optional BCP-47 hint from browser (e.g. 'ta', 'ta-IN', 'hi')."""
+        language: optional BCP-47 hint from browser (e.g. 'ta', 'ta-IN', 'hi').
+        It is a fallback hint, not a forced language — Whisper detection wins
+        when it is confident, so an English browser can still dictate Tamil."""
         if len(audio_data) > self.MAX_AUDIO_BYTES:
             raise ValueError("Audio too large (max 25MB)")
         loop = asyncio.get_running_loop()
@@ -173,7 +436,7 @@ class VoiceService:
     def _transcribe_sync(
         self, audio_data: bytes, mime_type: str, language: str | None = None
     ) -> dict:
-        ext = ".webm" if "webm" in mime_type else ".wav"
+        ext = _audio_suffix(mime_type)
         with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as f:
             f.write(audio_data)
             tmp_path = f.name
@@ -204,7 +467,9 @@ class VoiceService:
                 except Exception as e:
                     logger.warning("Whisper language detect failed: %s", e)
                     detected, prob = "", 0.0
-                # Explicit user choice always wins; else trust detection >=0.6, else browser hint
+                # Detection wins when confident; the browser language is only
+                # a fallback. Forcing the browser hint made English-browser
+                # users' Tamil/Hindi speech transcribe as English.
                 if lang_override:
                     use_lang = lang_override
                 else:
@@ -232,13 +497,10 @@ class VoiceService:
                 )
                 return text, final_lang, final_prob, use_lang
 
-            # If user explicitly picked a language, force it on the fast model first
-            text, final_lang, final_prob, _use_lang = _run(
-                model,
-                lang_override=hint
-                if hint and language and language.strip().lower() not in ("auto", "")
-                else None,
-            )
+            # Do not force the browser hint: Whisper auto-detection handles
+            # multilingual speech better, and the hint is used only when
+            # detection is unavailable or low-confidence.
+            text, final_lang, final_prob, _use_lang = _run(model)
             model_used = "small"
 
             # Cascade: if unsure (<0.7), empty, or very short — retry with large-v3-turbo (much better for all 99 langs)
@@ -246,7 +508,7 @@ class VoiceService:
             if needs_big:
                 try:
                     big = _get_model("large-v3-turbo")
-                    t2, l2, p2, _ = _run(big, lang_override=hint if hint else None)
+                    t2, l2, p2, _ = _run(big)
                     # Prefer big if it produced text with higher confidence
                     if t2 and (p2 > final_prob or not text):
                         text, final_lang, final_prob = t2, l2, p2
@@ -274,16 +536,25 @@ class VoiceService:
             Path(tmp_path).unlink(missing_ok=True)
 
     async def synthesize(self, text: str) -> bytes:
-        """Text-to-speech — returns audio bytes (m4a on macOS, mp3 fallback)."""
-        if len(text or "") > self.MAX_SYNTH_CHARS:
-            raise ValueError("Text too long (max 2000 chars)")
+        """Text-to-speech — returns audio bytes (m4a on macOS, mp3 fallback).
+
+        Markdown/LaTeX is converted to plain prose before synthesis. Long
+        answers are trimmed at a sentence boundary with a spoken pointer to
+        the rest, instead of failing the whole Listen action.
+        """
+        clean = sanitize_for_speech(text)
+        if not clean:
+            return b""
+        clean = _trim_for_speech(clean, self.MAX_SYNTH_CHARS)
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, self._tts_sync, text)
+        return await loop.run_in_executor(None, self._tts_sync, clean)
 
     def _tts_sync(self, text: str) -> bytes:
-        # 1) macOS built-in `say` — zero deps, natural voices
+        # 1) macOS built-in `say` — zero deps, natural voices.
+        # A unique path avoids two simultaneous Listen requests for the same
+        # answer clobbering each other's output file.
+        out = Path(tempfile.gettempdir()) / f"aria_tts_{uuid.uuid4().hex}.m4a"
         try:
-            out = Path(tempfile.gettempdir()) / f"aria_tts_{abs(hash(text))}.m4a"
             cmd = [
                 "say",
                 "-o",
@@ -294,11 +565,11 @@ class VoiceService:
             ]
             result = subprocess.run(cmd, capture_output=True, timeout=120, check=False)
             if result.returncode == 0 and out.exists() and out.stat().st_size > 0:
-                data = out.read_bytes()
-                out.unlink(missing_ok=True)
-                return data
+                return out.read_bytes()
         except Exception:
             pass
+        finally:
+            out.unlink(missing_ok=True)
         # 2) pyttsx3 fallback (mp3)
         try:
             import pyttsx3

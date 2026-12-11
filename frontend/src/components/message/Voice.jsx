@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Mic, MicOff, Loader, Volume2 } from 'lucide-react'
 import { transcribeAudio, synthesizeSpeech } from '../../services/api'
+import { createRecorder, recorderBlob } from '../../services/audio'
 
 // ── Voice follow-up (STT) — Ask ARIA aloud without typing ───────────────────
 
@@ -13,14 +14,15 @@ function VoiceFollowUp({ onSuggest }) {
 
   const start = async () => {
     setError('')
+    let stream = null
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const rec = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const rec = createRecorder(stream)
       chunksRef.current = []
       rec.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data) }
       rec.onstop = async () => {
         stream.getTracks().forEach(t => t.stop())
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+        const blob = recorderBlob(chunksRef.current, rec)
         if (blob.size < 500) { setError('No audio'); setRecording(false); return }
         setProcessing(true)
         try {
@@ -39,7 +41,8 @@ function VoiceFollowUp({ onSuggest }) {
       rec.start()
       setRecording(true)
     } catch {
-      setError('Mic denied')
+      stream?.getTracks().forEach(t => t.stop())
+      setError('Mic unavailable')
     }
   }
   const stop = () => {

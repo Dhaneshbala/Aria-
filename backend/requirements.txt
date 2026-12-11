@@ -20,6 +20,10 @@ opencv-python-headless
 
 # Voice (STT/TTS — imported in voice_service.py, youtube fallback)
 faster-whisper>=1.0.0
+# PyAV 19 removed the metadata_errors argument used by faster-whisper 1.2.x's
+# decode_audio(), so every transcription failed with a TypeError. Keep the
+# compatible 18.x line until faster-whisper supports PyAV 19.
+av>=16,<19
 pyttsx3>=2.90
 
 # Memory / RAG

@@ -1256,23 +1256,36 @@ class DiagramService:
         model: str | None = None,
         max_tokens: int = 500,
     ) -> dict:
-        """Compat wrapper: instant spec + one refinement attempt."""
+        """Return a usable visual immediately when the source is real text.
+
+        The old implementation always waited for a second LLM pass (up to 20s)
+        before returning the visual. That made the inline Visualize button feel
+        broken. The instant/grounded spec wins now; an LLM pass is only a
+        short, bounded last resort for genuinely empty inputs.
+        """
         prompt = (prompt or "").strip()[:1200]
         if not prompt:
             return {"error": "Prompt cannot be empty"}
         base = await self.instant(prompt, visual_type)
         hint = (visual_type or "").lower().strip() or detect_visual_type(prompt)
-        if base.get("spec"):
-            instant_spec = base["spec"]
-            refined = await self.refine(
-                prompt, hint, model=model, max_tokens=max_tokens
-            )
-            if refined and _spec_is_usable(refined["spec"]):
-                if instant_spec.get("quality") == "curated" and len(
-                    refined["spec"].get("nodes", [])
-                ) < max(4, int(len(instant_spec.get("nodes", [])) * 0.7)):
-                    return base
-                return refined
+        if not base.get("spec"):
+            return base
+        instant_spec = base["spec"]
+        if _spec_is_usable(instant_spec):
+            return base
+        # The prompt is often the finished answer (Visualize sends the reply).
+        # Ground the visual in its headings/bullets/sentences first — instant
+        # and grounded is better than a 20-second placeholder.
+        grounded = self.from_text(prompt, prompt, visual_type or hint)
+        if _spec_is_usable(grounded.get("spec") or {}):
+            return grounded
+        # Last resort: one short attempt. Never let a slow local model hold
+        # the Visualize panel open.
+        refined = await self.refine(
+            prompt, hint, model=model, max_tokens=max_tokens, timeout=6.0
+        )
+        if refined and _spec_is_usable(refined["spec"]):
+            return refined
         return base
 
     async def instant(self, prompt: str, visual_type: str | None = None) -> dict:

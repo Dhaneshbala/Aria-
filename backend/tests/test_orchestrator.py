@@ -8,6 +8,7 @@ fakes for every service so no network/model is needed.
 
 import asyncio
 import json
+import time
 
 import pytest
 
@@ -515,6 +516,69 @@ async def test_orchestrate_image_generation_is_a_background_job(fakes, monkeypat
     # The stream must finish without waiting for diffusion: no image frame
     # is emitted inline for a queued job.
     assert not [e for e in events if e["type"] == "image"]
+    assert events[-1]["type"] == "done"
+
+
+async def test_orchestrate_grounds_pending_diagram_without_waiting(fakes, monkeypatch):
+    from services import diagram_service as diagram_mod
+
+    class FakeDiagram:
+        refine_called = False
+
+        async def instant(self, prompt, visual_type=None):
+            return {
+                "type": "napkin",
+                "prompt": prompt,
+                "spec": {
+                    "visual_type": "mindmap",
+                    "title": "Unknown topic",
+                    "nodes": [],
+                    "edges": [],
+                    "pending": True,
+                },
+            }
+
+        def from_text(self, answer, prompt, visual_type=None):
+            return {
+                "type": "napkin",
+                "prompt": prompt,
+                "spec": {
+                    "visual_type": "mindmap",
+                    "title": "Grounded answer",
+                    "nodes": [
+                        {"id": "n1", "label": "First idea", "sub": ""},
+                        {"id": "n2", "label": "Second idea", "sub": ""},
+                        {"id": "n3", "label": "Third idea", "sub": ""},
+                    ],
+                    "edges": [],
+                },
+            }
+
+        async def refine(self, *_args, **_kwargs):
+            FakeDiagram.refine_called = True
+
+    monkeypatch.setattr(diagram_mod, "DiagramService", FakeDiagram)
+
+    started = time.monotonic()
+    events = _collect(
+        [
+            c
+            async for c in orchestrate(
+                "draw a diagram of an imaginary quantum flux",
+                "c1",
+                config={},
+            )
+        ]
+    )
+    elapsed = time.monotonic() - started
+
+    diagrams = [e for e in events if e["type"] == "diagram"]
+    assert diagrams
+    final_spec = diagrams[-1]["content"]["spec"]
+    assert final_spec["nodes"]
+    assert final_spec.get("pending") is not True
+    assert not FakeDiagram.refine_called
+    assert elapsed < 2.0
     assert events[-1]["type"] == "done"
 
 

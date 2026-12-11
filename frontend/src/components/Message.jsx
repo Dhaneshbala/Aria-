@@ -912,9 +912,9 @@ function VisualizeButton({ text, msgId, savedSpec }) {
       if (data?.error) throw new Error(data.error)
       if (data?.spec) setSpec(data.spec)
       else throw new Error('No visual returned')
-    } catch {
+    } catch (e) {
       if (!mountedRef.current) return
-      if (e?.name !== 'AbortError') setError(e.message || 'Could not create visual')
+      if (e?.name !== 'AbortError') setError(e?.message || 'Could not create visual')
     } finally {
       if (mountedRef.current) setGenerating(null)
     }

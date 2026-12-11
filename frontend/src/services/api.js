@@ -399,21 +399,29 @@ export const getHealth = () => apiFetch(`${BASE}/health`).then(r => r.json()).th
 
 export const transcribeAudio = (blob, language) => {
   const form = new FormData()
-  form.append('audio', blob, 'recording.webm')
+  const type = String(blob?.type || '')
+  const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'
+  form.append('audio', blob, `recording.${ext}`)
   // Send browser language hint so Tamil/hi/ko aren't misdetected as English.
-  // e.g. navigator.language 'ta-IN' -> backend normalizes to 'ta'.
+  // The backend treats this as a fallback hint, not a forced language.
   const hint = language || (typeof navigator !== 'undefined' ? navigator.language : '')
   if (hint) form.append('language', hint)
   return apiFetch(`${BASE}/voice/transcribe`, { method: 'POST', body: form }).then(r => r.json())
 }
 
 export const synthesizeSpeech = async (text) => {
+  // The backend strips Markdown and trims spoken output safely. Send the
+  // full reply up to the request cap so Listen doesn't fail on long answers.
   const resp = await apiFetch(`${BASE}/voice/synthesize`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: text.slice(0, 3500) }),
+    body: JSON.stringify({ text: String(text || '').slice(0, 12000) }),
   })
-  if (!resp.ok) throw new Error(`TTS failed (${resp.status})`)
+  const contentType = resp.headers.get('content-type') || ''
+  if (!contentType.startsWith('audio/')) {
+    const data = await resp.json().catch(() => ({}))
+    throw new Error(data.error || 'TTS not available')
+  }
   const blob = await resp.blob()
   return URL.createObjectURL(blob)
 }

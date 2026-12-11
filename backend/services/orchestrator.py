@@ -1573,8 +1573,6 @@ async def orchestrate(
             doc_text = (doc_text or "") + computer_ctx
 
     # ── Step 6d: Diagram generation (Napkin-style — LLM → spec JSON, frontend renders) ──
-    refine_task = None  # parallel refine; emitted between text chunks
-    _diag_refined = False  # refine task has been read
     _diag_emitted = False  # a real (non-pending) diagram reached the UI
     _instant_spec = None
     _diag_prompt = None
@@ -1668,14 +1666,11 @@ async def orchestrate(
                         },
                     }
                 )
-                # Always refine in the background. It runs in parallel with
-                # the answer stream, so this costs no extra latency, and it
-                # catches the nested {center, branches} shape too. The old
-                # "draw_first" gate skipped refinement for asks like "I need
-                # a mind map…", leaving placeholder cards on screen forever.
-                refine_task = asyncio.ensure_future(
-                    diag_svc.refine(prompt, visual_hint, timeout=20.0)
-                )
+                # Do NOT start a second LLM call here. On a local model it
+                # competes with the answer stream for the same queue, and the
+                # old 20s end-of-stream wait was the main "visual takes ages"
+                # bug. A pending skeleton is grounded from the finished answer
+                # below; refinement is only a short last resort.
             else:
                 err = (
                     result.get("error", "Diagram failed")
@@ -2276,20 +2271,6 @@ async def orchestrate(
                     if _chunk:
                         full_response += _chunk
                         yield _sse({"type": "text", "content": _chunk})
-                    # Diagram refinement runs in parallel with this stream —
-                    # surface the upgraded spec the moment it lands (between
-                    # chunks), as a second diagram frame the frontend swaps
-                    # in place. Zero added latency for the text itself.
-                    if (
-                        refine_task is not None
-                        and not _diag_refined
-                        and refine_task.done()
-                    ):
-                        _diag_refined = True
-                        refined = refine_task.result()
-                        if _diagram_refined_ok(refined, _instant_spec):
-                            _diag_emitted = True
-                            yield _sse({"type": "diagram", "content": refined})
                 # Release anything the filters were still holding (a diagram
                 # fence that never got its closing ```, trailing backticks, or
                 # a half-written citation token).
@@ -2301,24 +2282,13 @@ async def orchestrate(
                 if _tail:
                     full_response += _tail
                     yield _sse({"type": "text", "content": _tail})
-                # Last chance: refine still running when the answer finished —
-                # give it a short, bounded grace (refine has its own timeout).
-                if refine_task is not None and not _diag_refined:
-                    refined = None
-                    try:
-                        _diag_refined = True
-                        refined = await asyncio.wait_for(
-                            asyncio.shield(refine_task), timeout=20.0
-                        )
-                    except Exception:
-                        pass
-                    if _diagram_refined_ok(refined, _instant_spec):
-                        _diag_emitted = True
-                        yield _sse({"type": "diagram", "content": refined})
                 # If we only showed a skeleton (or nothing), ground the visual
-                # in the answer we just generated instead of leaving a blank
-                # card. This is the safety net for slow/unavailable models.
+                # in the answer we just generated. This is fast, uses real
+                # answer content, and never makes the student wait on a second
+                # 20-second model call. One short bounded refinement attempt
+                # follows only when the answer itself had nothing usable.
                 if _instant_spec is not None and not _diag_emitted:
+                    fallback = None
                     try:
                         fallback = diag_svc.from_text(
                             full_response or raw_response,
@@ -2333,25 +2303,37 @@ async def orchestrate(
                         ):
                             _diag_emitted = True
                             yield _sse({"type": "diagram", "content": fallback})
-                        else:
-                            yield _sse(
-                                {
-                                    "type": "diagram",
-                                    "content": {
-                                        "type": "napkin",
-                                        "error": (
-                                            "I couldn't turn that into a clean visual. "
-                                            "Try asking again with a little more detail."
-                                        ),
-                                        "prompt": _diag_prompt or prompt,
-                                        "spec": fallback.get("spec")
-                                        if fallback
-                                        else {},
-                                    },
-                                }
-                            )
                     except Exception as e:
                         logger.info("Diagram text fallback failed: %s", e)
+
+                    if not _diag_emitted:
+                        try:
+                            refined = await diag_svc.refine(
+                                _diag_prompt or message,
+                                _diag_hint,
+                                timeout=6.0,
+                            )
+                            if _diagram_refined_ok(refined, _instant_spec):
+                                _diag_emitted = True
+                                yield _sse({"type": "diagram", "content": refined})
+                        except Exception as e:
+                            logger.info("Diagram refinement fallback failed: %s", e)
+
+                    if not _diag_emitted:
+                        yield _sse(
+                            {
+                                "type": "diagram",
+                                "content": {
+                                    "type": "napkin",
+                                    "error": (
+                                        "I couldn't turn that into a clean visual. "
+                                        "Try asking again with a little more detail."
+                                    ),
+                                    "prompt": _diag_prompt or prompt,
+                                    "spec": fallback.get("spec") if fallback else {},
+                                },
+                            }
+                        )
                 # Background verification/suggestions/title must use the model
                 # that actually answered, not a failed primary.
                 reasoning_model = model_name

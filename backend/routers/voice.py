@@ -7,7 +7,9 @@ router = APIRouter(prefix="/api/voice", tags=["voice"])
 voice_svc = VoiceService()
 
 MAX_AUDIO_SIZE = 25 * 1024 * 1024  # 25 MB — whisper can't handle hours-long audio
-MAX_SYNTH_CHARS = 2000  # TTS queue/clarity cap — long docs should use audio overview
+# Raw request cap; the service converts Markdown to speech and trims the
+# spoken output to VoiceService.MAX_SYNTH_CHARS at a sentence boundary.
+MAX_SYNTH_CHARS = VoiceService.MAX_INPUT_CHARS
 
 
 @router.post("/transcribe")

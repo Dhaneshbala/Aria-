@@ -43,6 +43,31 @@ def _sse_error_frame(info: str) -> str:
     return f"data: {_json.dumps({'type': 'error', 'content': f'ARIA hit an internal error while answering: {info}'})}\n\n"
 
 
+def _normalize_chat_message(
+    message: str,
+    *,
+    has_image: bool = False,
+    has_document: bool = False,
+    has_kb_docs: bool = False,
+) -> str:
+    """Validate text and turn attachment-only sends into a real instruction."""
+    if len(message) > 8000:
+        raise HTTPException(400, "Message too long (max 8000 chars)")
+    # Strip control chars except newline/tab
+    message = "".join(c for c in message if c == "\n" or c == "\t" or ord(c) >= 32)
+    if message.strip():
+        return message
+    # Attaching a photo/document/notebook without typing is a valid send in
+    # the composer. Give the model a real instruction instead of rejecting it.
+    if has_image:
+        return "What can you tell me about this image?"
+    if has_document:
+        return "Please explain the attached document."
+    if has_kb_docs:
+        return "Please explain the attached notebook material."
+    raise HTTPException(400, "Message cannot be empty")
+
+
 MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20 MB
 MAX_DOC_SIZE = 50 * 1024 * 1024  # 50 MB
 
@@ -60,13 +85,12 @@ async def chat(
     temp: str = Form(default="false"),
     kb_doc_ids: str = Form(default=""),
 ):
-    # Input validation — prevent abuse / prompt injection via huge payloads
-    if len(message) > 8000:
-        raise HTTPException(400, "Message too long (max 8000 chars)")
-    # Strip control chars except newline/tab
-    message = "".join(c for c in message if c == "\n" or c == "\t" or ord(c) >= 32)
-    if not message.strip():
-        raise HTTPException(400, "Message cannot be empty")
+    message = _normalize_chat_message(
+        message,
+        has_image=image is not None,
+        has_document=document is not None or bool(documents),
+        has_kb_docs=bool(kb_doc_ids.strip()),
+    )
     if mode not in ("normal", "think", "fast", "socratic", "hype"):
         mode = "normal"
     # Simple conversation_id sanitization (uuid or hex)

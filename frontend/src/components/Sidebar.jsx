@@ -8,7 +8,8 @@ import {
   UserCog, Wallet as WalletIcon, ShieldCheck, LifeBuoy,
 } from 'lucide-react'
 import { BrandMark } from './Brand'
-import { t, useI18n } from '../i18n'
+import { showToast } from './Toast'
+import { useI18n } from '../i18n'
 import { logout, clearToken } from '../services/auth'
 import { renameConversation } from '../services/api'
 

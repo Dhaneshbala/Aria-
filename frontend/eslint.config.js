@@ -1,3 +1,4 @@
+import globals from 'globals'
 import eslintReact from 'eslint-plugin-react'
 import eslintHooks from 'eslint-plugin-react-hooks'
 import eslintA11y from 'eslint-plugin-jsx-a11y'
@@ -11,12 +12,7 @@ export default [
       ecmaVersion: 2024,
       sourceType: 'module',
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: {
-        window: 'readonly', document: 'readonly', navigator: 'readonly',
-        localStorage: 'readonly', sessionStorage: 'readonly',
-        fetch: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
-        URL: 'readonly', Blob: 'readonly', FormData: 'readonly',
-      },
+      globals: { ...globals.browser },
     },
     plugins: { react: eslintReact, 'react-hooks': eslintHooks, 'jsx-a11y': eslintA11y, 'unused-imports': eslintUnusedImports },
     settings: { react: { version: 'detect' } },
@@ -35,6 +31,9 @@ export default [
       'jsx-a11y/no-noninteractive-tabindex': 'warn',
       'react/jsx-uses-react': 'off',
       'react/react-in-jsx-scope': 'off',
+      // Catches undefined variables such as an `e` referenced from a bare
+      // `catch {}` block — the class of bug that broke Visualize silently.
+      'no-undef': 'error',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^React$' }],
       'unused-imports/no-unused-imports': 'warn',
       'no-empty': ['warn', { allowEmptyCatch: true }],

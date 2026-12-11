@@ -1,8 +1,12 @@
 """Thin-router coverage — system/backup/voice endpoints, no model needed."""
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import main
+from routers.chat import _normalize_chat_message
+from services.voice_service import VoiceService
 
 client = TestClient(main.app)
 
@@ -58,5 +62,18 @@ def test_voice_languages():
 def test_voice_synthesize_caps():
     r = client.post("/api/voice/synthesize", json={"text": ""})
     assert r.status_code == 400
-    r = client.post("/api/voice/synthesize", json={"text": "x" * 2001})
+    r = client.post(
+        "/api/voice/synthesize",
+        json={"text": "x" * (VoiceService.MAX_INPUT_CHARS + 1)},
+    )
     assert r.status_code == 413
+
+
+def test_chat_attachment_only_messages_get_an_instruction():
+    assert "image" in _normalize_chat_message(" ", has_image=True).lower()
+    assert "document" in _normalize_chat_message(" ", has_document=True).lower()
+    assert "notebook" in _normalize_chat_message(" ", has_kb_docs=True).lower()
+    assert _normalize_chat_message("  real question  ") == "  real question  "
+    with pytest.raises(HTTPException) as exc:
+        _normalize_chat_message("   ")
+    assert exc.value.status_code == 400

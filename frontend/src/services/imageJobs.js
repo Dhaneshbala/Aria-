@@ -70,7 +70,7 @@ export function startImageJobPolling(jobId, messageId, { interval = 1500, timeou
       }
       patchMessage(messageId, { imageJob: job })
       timers.set(jobId, setTimeout(tick, interval))
-    } catch (err) {
+    } catch {
       failures += 1
       if (failures >= 4) {
         patchMessage(messageId, {

@@ -5,6 +5,8 @@ untrusted JSON. These tests pin the boundary: no malformed spec, broken edge,
 duplicate ID, or missing chain edge should reach the frontend.
 """
 
+import time
+
 from services.diagram_service import (
     DiagramService,
     _fallback_spec,
@@ -292,3 +294,23 @@ async def test_instant_and_suggest_return_valid_specs():
     suggested = await service.suggest("Show the water cycle")
     assert len(suggested["options"]) == 3
     assert suggested["preview"]["nodes"]
+
+
+async def test_generate_returns_usable_instant_spec_without_waiting(monkeypatch):
+    service = DiagramService()
+    refine_called = False
+
+    async def slow_refine(*_args, **_kwargs):
+        nonlocal refine_called
+        refine_called = True
+        return {"type": "napkin", "spec": {}}
+
+    monkeypatch.setattr(service, "refine", slow_refine)
+    started = time.monotonic()
+    result = await service.generate("Show the water cycle", visual_type="cycle")
+    elapsed = time.monotonic() - started
+
+    assert not refine_called
+    assert elapsed < 0.5
+    assert result["spec"]["nodes"]
+    assert result["spec"].get("pending") is not True
