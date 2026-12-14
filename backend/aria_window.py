@@ -14,6 +14,8 @@ from __future__ import annotations
 import html as _html
 import json
 import os
+import platform
+import plistlib
 import re
 import subprocess
 import sys
@@ -59,12 +61,20 @@ REQUIRED_MODELS = DEFAULT_MODELS
 DATA_DIR = Path(os.environ.get("ARIA_DATA_DIR", Path.home() / ".aria_data"))
 CONFIG_FILE = DATA_DIR / "config.json"
 APP_LOG = DATA_DIR / "aria-app.log"
+APP_LOG_MAX_BYTES = 2_000_000
+BUNDLE_DIR = ROOT / "Study Buddy.app"
 
 
 def log(msg: str) -> None:
     line = f"{time.strftime('%H:%M:%S')} [app] {msg}"
     try:
         APP_LOG.parent.mkdir(parents=True, exist_ok=True)
+        if APP_LOG.exists() and APP_LOG.stat().st_size >= APP_LOG_MAX_BYTES:
+            # Keep one previous file: enough to diagnose a crash without an
+            # unbounded launcher log on a machine that runs ARIA every day.
+            rotated = APP_LOG.with_name(APP_LOG.name + ".1")
+            rotated.unlink(missing_ok=True)
+            APP_LOG.replace(rotated)
         with open(APP_LOG, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:
@@ -277,6 +287,109 @@ def server_log_file() -> Path:
     return APP_LOG.parent / "aria-server.log"
 
 
+def _file_state(path: Path) -> dict:
+    try:
+        return {
+            "path": str(path),
+            "exists": path.exists(),
+            "bytes": path.stat().st_size if path.exists() else 0,
+        }
+    except Exception as exc:
+        return {"path": str(path), "exists": False, "error": str(exc)}
+
+
+def _bundle_info(bundle: Path | None = None) -> dict:
+    path = Path(bundle) if bundle is not None else BUNDLE_DIR
+    result = {
+        "path": str(path),
+        "present": path.is_dir(),
+        "bundle_id": None,
+        "version": None,
+        "signed": False,
+        "signature_error": None,
+    }
+    plist_path = path / "Contents" / "Info.plist"
+    if plist_path.is_file():
+        try:
+            with open(plist_path, "rb") as fh:
+                plist = plistlib.load(fh)
+            result["bundle_id"] = plist.get("CFBundleIdentifier")
+            result["version"] = plist.get("CFBundleShortVersionString")
+        except Exception as exc:
+            result["plist_error"] = str(exc)
+    if result["present"]:
+        try:
+            check = subprocess.run(
+                ["codesign", "--verify", "--deep", "--strict", str(path)],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=10,
+            )
+            result["signed"] = check.returncode == 0
+            if check.returncode != 0:
+                detail = (check.stderr or check.stdout or "not signed").strip()
+                result["signature_error"] = detail[:300]
+        except Exception as exc:
+            result["signature_error"] = str(exc)[:300]
+    return result
+
+
+def desktop_report() -> dict:
+    """Machine-readable, secret-free desktop diagnostics.
+
+    Used by ``ARIA_WINDOW_REPORT=1`` in CI or a support session where opening
+    a GUI would be unhelpful. It never starts Ollama and never prints tokens.
+    """
+    frontend_built, _frontend_message = ensure_frontend()
+    configured = configured_models()
+    installed = installed_models(timeout=2)
+    bundle = _bundle_info()
+    missing = missing_models(configured, installed) if installed is not None else []
+    warnings: list[str] = []
+    if not frontend_built:
+        warnings.append("frontend/dist/index.html is missing")
+    if not bundle["present"]:
+        warnings.append("Study Buddy.app bundle is missing")
+    if installed is None:
+        warnings.append("Ollama is unreachable")
+    if missing:
+        warnings.append("Missing configured models: " + ", ".join(missing))
+    if not bundle["signed"] and bundle["present"]:
+        warnings.append("Study Buddy.app is not code-signed")
+    return {
+        "ok": bool(frontend_built and bundle["present"]),
+        "warnings": warnings,
+        "root": str(ROOT),
+        "architecture": platform.machine(),
+        "macos": platform.mac_ver()[0],
+        "python": sys.executable,
+        "target_port": PORT,
+        "data_dir": str(DATA_DIR),
+        "frontend": {
+            "built": bool(frontend_built),
+            "index": str(ROOT / "frontend" / "dist" / "index.html"),
+        },
+        "bundle": bundle,
+        "ollama": {
+            "url": OLLAMA_URL,
+            "reachable": installed is not None,
+            "configured_models": configured,
+            "missing_models": missing,
+        },
+        "logs": {
+            "app": _file_state(APP_LOG),
+            "server": _file_state(server_log_file()),
+        },
+    }
+
+
+def run_report() -> int:
+    report = desktop_report()
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report["ok"] else 1
+
+
 def build_server_cmd(port: int) -> list[str]:
     """Sidecar argv: same venv interpreter, backend cwd (set at spawn).
 
@@ -446,6 +559,8 @@ def run_headless() -> int:
 
 def main() -> int:
     log("launch")
+    if os.environ.get("ARIA_WINDOW_REPORT") == "1":
+        return run_report()
     if is_headless():
         return run_headless()
 

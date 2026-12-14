@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react'
-import { getConfig, saveConfig, getModels, getProviderKeys, setProviderKey, getHealth, getDiagnostics, unloadModel, clearAllMemory, getUsageSummary } from '../services/api'
+import {
+  clearAllMemory, getComputerUseStatus, getConfig, getDiagnostics, getHealth,
+  getModels, getProviderKeys, getUsageSummary, panicComputerUse, saveConfig,
+  setProviderKey, unloadModel,
+} from '../services/api'
 import { getWebVitals, clearWebVitals } from '../services/perf'
 import { adminUnlock } from '../services/auth'
 import { showToast } from '../components/Toast'
 import CountryLanguageFields from '../components/CountryLanguageFields'
-import { Settings, Server, Cpu, HardDrive, RefreshCw, Check, Trash2, Zap, BarChart3, KeyRound, Lock } from 'lucide-react'
+import {
+  AlertTriangle, BarChart3, Check, Cpu, HardDrive, KeyRound, Lock,
+  MousePointer2, RefreshCw, Server, Settings, Trash2, Zap,
+} from 'lucide-react'
 import { useStore } from '../store'
 
 // 16 GB MacBook Air recommended models — 4B normal, 9B hard, one at a time
@@ -40,6 +47,8 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [computerUse, setComputerUse] = useState(null)
+  const [computerUseBusy, setComputerUseBusy] = useState(false)
   const [apiToken, setApiToken] = useState(() => {
     try { return localStorage.getItem('aria_api_token') ? '••••••••' : '' } catch { return '' }
   })
@@ -133,6 +142,7 @@ export default function AdminPage() {
     getUsageSummary(30).then(setUsage).catch((e) => console.warn('usage summary failed', e))
     getProviderKeys().then(setKeyState).catch((e) => console.warn('provider keys failed', e))
     refreshMemory()
+    refreshComputerUse()
   }, [])
 
   const saveKey = (field, value) => attempt(
@@ -168,6 +178,12 @@ export default function AdminPage() {
     getDiagnostics()
       .then(d => setMemory(d?.checks?.memory || null))
       .catch((e) => console.warn('admin memory failed', e))
+  }
+
+  const refreshComputerUse = () => {
+    getComputerUseStatus()
+      .then(setComputerUse)
+      .catch((e) => console.warn('computer-use status failed', e))
   }
 
   const freeRam = () => attempt(
@@ -210,6 +226,7 @@ export default function AdminPage() {
         const result = await saveConfig(config)
         setStoreConfig(result)
         setSaved(true)
+        refreshComputerUse()
         setTimeout(() => setSaved(false), 2500)
       } finally {
         setSaving(false)
@@ -238,8 +255,29 @@ export default function AdminPage() {
     )
   }
 
+  const revokeComputerUse = () => attempt(
+    'Revoke computer-use session',
+    async () => {
+      setComputerUseBusy(true)
+      try {
+        const snapshot = await panicComputerUse()
+        setComputerUse(snapshot)
+        showToast('Computer-use session revoked — pointer control is off', 'success', 3500)
+      } finally {
+        setComputerUseBusy(false)
+      }
+    },
+    (e) => showToast(`Could not revoke computer use — ${e.message || e}`, 'error', 3500),
+  )
+
   const modelNames = models.map(m => m.name || m)
   const totalDisk = models.reduce((sum, m) => sum + (m.size_gb || 0), 0)
+  const computerUseDefaultsOff = new Set([
+    'computer_access_enabled', 'computer_use_enabled', 'computer_allow_shell',
+  ])
+  const configuredApps = Array.isArray(config.computer_use_allow_apps)
+    ? config.computer_use_allow_apps
+    : []
 
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">
@@ -689,14 +727,124 @@ export default function AdminPage() {
             ['memory_enabled',     'Memory',         'Remember past conversations (uses ~50MB disk)'],
             ['image_gen_enabled',  'Image Generation','Generate images via Pollinations.ai (needs internet)'],
             ['computer_access_enabled', 'Computer Access', 'Let ARIA open files, folders and read browser tabs on this Mac — grants expire, students never get it'],
+            ['computer_use_enabled',    'Computer Use (pointer & keyboard)', 'Operator switch for clicks and typing — still requires a separate expiring session grant and an app allowlist'],
             ['computer_allow_shell',    'Shell Commands (ARIA)', 'Allow ARIA to run allowlisted shell commands — separate session grant required'],
           ].map(([key, label, desc]) => (
             <ToggleRow key={key}
               label={label} desc={desc}
-              value={config[key] !== false}
+              value={computerUseDefaultsOff.has(key) ? config[key] === true : config[key] !== false}
               onChange={v => setConfig(c => ({ ...c, [key]: v }))} />
           ))}
         </div>
+      </div>
+
+      {/* Computer use — two gates, app allowlist, OS permissions, panic */}
+      <div className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">
+        <div className="flex items-center gap-2 mb-1">
+          <MousePointer2 size={14} className="text-[#D97757]" />
+          <h3 className="text-sm font-medium text-[#F0EEE9]">Computer Use</h3>
+          <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] ${
+            computerUse?.grant_active
+              ? 'bg-green-500/10 text-green-400'
+              : 'bg-[#302E2C] text-[#8F8A80]'
+          }`}>
+            {computerUse?.grant_active ? 'session active' : 'no session'}
+          </span>
+        </div>
+        <p className="text-[10px] text-[#8F8A80] mb-3">
+          Pointer and keyboard control needs both the operator switch and a separate
+          expiring session grant. Every action is checked against the app allowlist and
+          written to the local audit log. Students never get this.
+        </p>
+
+        {computerUse ? (
+          <>
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <PermissionRow label="PyObjC available" value={computerUse.available} />
+              <PermissionRow label="Accessibility" value={computerUse.permissions?.accessibility} />
+              <PermissionRow label="Screen Recording" value={computerUse.permissions?.screen_recording} />
+              <div className="rounded-lg bg-[#1F1E1D] px-2.5 py-2">
+                <p className="text-[10px] text-[#8F8A80]">Frontmost app</p>
+                <p className="mt-0.5 truncate text-[11px] text-[#A8A196]" title={computerUse.frontmost?.bundle_id || ''}>
+                  {computerUse.frontmost?.name || 'Unknown'}
+                </p>
+              </div>
+            </div>
+
+            {computerUse.disabled_by_env ? (
+              <p className="mb-3 flex items-start gap-1.5 text-[10px] text-amber-400">
+                <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                Computer use is disabled by an environment flag; the Admin switch cannot override it.
+              </p>
+            ) : null}
+            {!computerUse.available ? (
+              <p className="mb-3 flex items-start gap-1.5 text-[10px] text-amber-400">
+                <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                PyObjC is not installed. Install the computer-use extra before enabling this.
+              </p>
+            ) : null}
+            {computerUse.permissions?.accessibility !== true || computerUse.permissions?.screen_recording !== true ? (
+              <p className="mb-3 text-[10px] leading-relaxed text-[#8F8A80]">
+                Grant permissions to the Study Buddy app in System Settings → Privacy &amp; Security.
+                Accessibility is required for clicks/typing; Screen Recording is only needed for screenshots.
+                {' '}<a className="text-[#D97757] hover:underline" href="x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" target="_blank" rel="noreferrer">Open Accessibility</a>
+                {' · '}<a className="text-[#D97757] hover:underline" href="x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" target="_blank" rel="noreferrer">Open Screen Recording</a>
+              </p>
+            ) : null}
+
+            <label htmlFor="aria-computer-use-apps" className="mb-1 block text-[10px] text-[#8F8A80]">
+              Allowed apps — one bundle ID or app name per line
+            </label>
+            <textarea
+              id="aria-computer-use-apps"
+              rows={3}
+              spellCheck={false}
+              value={configuredApps.join('\n')}
+              onChange={e => setConfig(c => ({
+                ...c,
+                computer_use_allow_apps: e.target.value
+                  .split(/[\n,]+/)
+                  .map(item => item.trim())
+                  .filter(Boolean),
+              }))}
+              placeholder={'com.apple.Safari\ncom.apple.Notes'}
+              className="w-full resize-y rounded-lg border border-aria-border bg-[#1F1E1D] px-3 py-2 font-mono text-[11px] text-[#F0EEE9] outline-none placeholder:text-[#8F8A80]/60 focus:border-[#D97757]/50"
+            />
+            <p className="mt-1 text-[10px] text-[#8F8A80]">
+              Empty means deny everything. Login window and SecurityAgent are always blocked.
+              Terminal/iTerm are high-risk even when listed. Save settings to apply.
+            </p>
+            {computerUse.allowlist?.unresolved?.length ? (
+              <p className="mt-1 break-words text-[10px] text-amber-400">
+                Unresolved: {computerUse.allowlist.unresolved.join(', ')}
+              </p>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={refreshComputerUse}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-aria-border px-3 py-1.5 text-[10px] text-[#A8A196] hover:bg-[#302E2C]"
+              >
+                <RefreshCw size={11} /> Refresh status
+              </button>
+              <button
+                type="button"
+                onClick={revokeComputerUse}
+                disabled={computerUseBusy}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/8 px-3 py-1.5 text-[10px] text-red-400 hover:bg-red-500/15 disabled:opacity-50"
+              >
+                <AlertTriangle size={11} />
+                {computerUseBusy ? 'Revoking…' : 'Revoke session now'}
+              </button>
+              <span className="text-[10px] text-[#8F8A80]">
+                {computerUse.rate_limit?.used || 0}/{computerUse.rate_limit?.limit || 0} actions in window
+              </span>
+            </div>
+          </>
+        ) : (
+          <p className="text-[10px] text-[#8F8A80]">Loading computer-use status…</p>
+        )}
       </div>
 
       {/* Memory management */}
@@ -758,6 +906,26 @@ export default function AdminPage() {
           </form>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function PermissionRow({ label, value }) {
+  const unknown = value === null || value === undefined
+  const ok = value === true
+  return (
+    <div className="flex items-center gap-2 rounded-lg bg-[#1F1E1D] px-2.5 py-2">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+        unknown ? 'bg-amber-400' : ok ? 'bg-green-400' : 'bg-red-400'
+      }`} />
+      <div className="min-w-0">
+        <p className="text-[10px] text-[#8F8A80]">{label}</p>
+        <p className={`truncate text-[11px] ${
+          unknown ? 'text-amber-400' : ok ? 'text-green-400' : 'text-red-400'
+        }`}>
+          {unknown ? 'Unknown' : ok ? 'Ready' : 'Not granted'}
+        </p>
+      </div>
     </div>
   )
 }

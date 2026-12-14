@@ -64,6 +64,17 @@ def test_openrouter_prefix_routes_to_openrouter():
     )
 
 
+def test_mlx_alias_uses_loaded_model_id(monkeypatch):
+    """mlx_lm.server treats an unknown id as an HF repo, so ARIA must send
+    the exact loaded path (or a configured override) instead of the alias."""
+    monkeypatch.setenv("ARIA_MLX_MODEL_ID", "/models/Qwen3.5-4B-4bit")
+    local = OpenAICompatProvider(vendor="mlx")
+    assert local._wire_model("qwen3.5-4b-aria") == "/models/Qwen3.5-4B-4bit"
+
+    cloud = OpenAICompatProvider(vendor="openrouter")
+    assert cloud._wire_model("qwen3.5-4b-aria") == "qwen3.5-4b-aria"
+
+
 # ── Consent gate (cloud off by default) ──────────────────────────────────────
 
 

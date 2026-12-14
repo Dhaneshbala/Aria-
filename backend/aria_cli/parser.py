@@ -184,6 +184,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ollama origin (default: $OLLAMA_URL or http://127.0.0.1:11434)",
     )
 
+    completion = subparsers.add_parser(
+        "completion",
+        help="print a shell completion script",
+        description=(
+            "Print a completion script for bash, zsh or fish. It is static and "
+            "needs no extra Python package."
+        ),
+    )
+    _globalized(completion)
+    completion.add_argument(
+        "shell",
+        choices=("bash", "zsh", "fish"),
+        help="shell to generate completions for",
+    )
+
     login = subparsers.add_parser(
         "login",
         help="sign in and store a session token",

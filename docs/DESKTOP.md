@@ -136,11 +136,59 @@ mode the shell also sets `ARIA_WARM_EMBED=0` for the child so it does not load
 an embedding model. You can set `ARIA_WARM_EMBED=0` yourself when starting
 uvicorn if you need a boot without inference.
 
+## Diagnostics report
+
+For a support session or CI smoke test, print a secret-free JSON snapshot
+without opening a window or starting Ollama:
+
+```bash
+ARIA_WINDOW_REPORT=1 .venv/bin/python backend/aria_window.py
+```
+
+It reports the architecture, macOS/Python versions, target port, whether
+`frontend/dist/index.html` exists, the app bundle's identifier/version and
+codesign status, configured vs installed models, Ollama reachability, and the
+size/existence of both logs. It exits `0` when the UI build and app bundle are
+present. The output contains no tokens, passwords or env-file contents.
+
+Run the normal headless health check separately (above) to actually start and
+stop a sidecar.
+
+## Signing and notarization
+
+The thin `Study Buddy.app` can be ad-hoc signed locally with no Apple account:
+
+```bash
+scripts/desktop_sign.sh
+ARIA_WINDOW_REPORT=1 .venv/bin/python backend/aria_window.py  # bundle.signed=true
+```
+
+The script clears Finder/quarantine metadata that makes codesign fail with
+“resource fork, Finder information, or similar detritus”, signs the bundle,
+and verifies it. Ad-hoc signing is for this Mac only: it is **not** notarized
+and cannot be distributed to another Mac without a Gatekeeper override.
+
+Distribution requires an Apple Developer ID certificate and a stored
+`notarytool` keychain profile (external credentials, never committed):
+
+```bash
+xcrun notarytool store-credentials aria-notary \
+  --apple-id "$APPLE_ID" --team-id "$TEAM_ID" --password "$APP_SPECIFIC_PASSWORD"
+scripts/desktop_sign.sh \
+  --identity "Developer ID Application: Your Name (TEAMID)" \
+  --notarize --profile aria-notary
+```
+
+The script adds the hardened runtime and timestamp, submits a temporary zip,
+staples the ticket, and runs `spctl`. Without the certificate/profile this step
+correctly remains blocked rather than being faked.
+
 ## Logs and data
 
 All runtime data stays in `~/.aria_data/` (override with `ARIA_DATA_DIR`):
 
-- `aria-app.log` — launcher phases, port choice, model warnings.
+- `aria-app.log` — launcher phases, port choice, model warnings. Rotated to
+  `aria-app.log.1` when it reaches 2 MB (one previous file is kept).
 - `aria-server.log` — stdout/stderr from the uvicorn sidecar.
 - `aria.log` — application log with request IDs.
 

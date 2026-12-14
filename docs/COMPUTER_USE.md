@@ -106,6 +106,17 @@ In accounts mode, admin/operator endpoints additionally need a bearer session
 token and a fresh admin step-up. The grant endpoints remain self-serve for a
 signed-in user.
 
+### Admin panel
+
+**Admin → Features → Computer Use** exposes the operator switch, a one-app-per-
+line allowlist editor, live PyObjC/Accessibility/Screen Recording status, the
+frontmost app, unresolved allowlist entries, the sliding rate-limit counter,
+and **Revoke session now** (the panic switch). The panel is local/operator only;
+the online deployment hard-blocks `/api/system*`, `/api/backup*` and the
+computer-use action routes. The allowlist textarea accepts comma or newline
+separators and is saved with **Save Settings**; the operator switch defaults to
+off when the key is absent.
+
 ## Grant, status, panic
 
 ### Grant (scope `computer_use`)

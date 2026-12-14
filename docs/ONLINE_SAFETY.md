@@ -17,7 +17,7 @@ launcher exports these before starting uvicorn:
 
 | Variable | Effect |
 | --- | --- |
-| `ARIA_LOCAL_TOOLS=0` | Hard-disables every local-tool surface: `/api/computer*`, `/api/agent*` (including `/api/agent-tasks`), and `/api/intelligence/agents*` (older folder-reading agents). |
+| `ARIA_LOCAL_TOOLS=0` | Hard-disables every local-tool/operator surface: `/api/computer*`, `/api/agent*` (including `/api/agent-tasks`), `/api/intelligence/agents*`, `/api/system*`, and `/api/backup*`. |
 | `ARIA_COMPUTER_DISABLED=1` | Disables file/browser/computer context in the orchestrator even for in-process callers. |
 | `ARIA_COMPUTER_USE_DISABLED=1` | Disables pointer/keyboard/app-focus actions. |
 | `ARIA_SERVE_UI=1` | Serves the built SPA during dev; required by the desktop shell, optional on the online instance. |
@@ -43,8 +43,11 @@ restart after changing the env file.
    the environment flags win. The flags cannot be overridden from the UI.
 
 Background agents (`/agents`, `/api/agent-tasks`, `/api/agent`) are local-only
-and are blocked on the online instance. Online users get chat + study tools
-first; the queue is not exposed publicly.
+and are blocked on the online instance. System diagnostics and backup
+list/download/restore (`/api/system*`, `/api/backup*`) are also blocked:
+they expose machine paths, logs and archives. Use `bin/aria-online backup`
+on the Mac instead. Online users get chat + study tools first; the queue is
+not exposed publicly.
 
 ## Per-account chat quotas
 
@@ -57,6 +60,8 @@ ARIA_CHAT_DAILY_QUOTA=100
 
 - Sliding windows, keyed by the authenticated username.
 - Counts persist in `$ARIA_DATA_DIR/chat_quota.json` across restarts.
+- Signup throttling is also persistent (`$ARIA_DATA_DIR/signup_claims.json`),
+  so restarting the launcher does not reset an abuser's hourly window.
 - Unset or `0` disables a window; the local app leaves both unset.
 - Exceeding a window returns HTTP `429` with `Retry-After` and a clear message.
 - A corrupt/unwritable quota file **fails open** and logs a warning: a storage
@@ -89,6 +94,11 @@ refuses to start when registration is open without both Turnstile keys.
 
 ## Verification
 
+`bin/aria-online doctor` runs these checks without printing secrets: env
+permissions, safety flags, Turnstile configuration, DB integrity, superadmin
+presence, local/public health, blocked routes, disk space and backup
+freshness.
+
 With the online instance running:
 
 ```bash
@@ -98,6 +108,8 @@ curl -i http://127.0.0.1:8001/api/computer/status
 
 curl -i http://127.0.0.1:8001/api/agent-tasks
 curl -i -X POST http://127.0.0.1:8001/api/intelligence/agents/summarise-folder
+curl -i http://127.0.0.1:8001/api/system/health
+curl -i http://127.0.0.1:8001/api/backup/list
 # same 403
 
 curl -s http://127.0.0.1:8001/api/health   # 200

@@ -20,14 +20,31 @@ export async function getAgentTask(taskId) {
   return resp.json()
 }
 
-export async function createAgentTask({ prompt, title, mode = 'normal' }) {
+export async function createAgentTask({ prompt, title, mode = 'normal', planOnly = false }) {
   const body = { prompt, mode }
   if (title && title.trim()) body.title = title.trim()
+  if (planOnly) body.plan_only = true
   const resp = await apiFetch(BASE, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+  return resp.json()
+}
+
+export async function approveAgentTask(taskId) {
+  const resp = await apiFetch(
+    `${BASE}/${encodeURIComponent(taskId)}/approve`,
+    { method: 'POST' },
+  )
+  return resp.json()
+}
+
+export async function retryAgentTask(taskId) {
+  const resp = await apiFetch(
+    `${BASE}/${encodeURIComponent(taskId)}/retry`,
+    { method: 'POST' },
+  )
   return resp.json()
 }
 

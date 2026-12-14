@@ -42,6 +42,9 @@ curl -X POST http://localhost:8000/api/agent-tasks \
 - `prompt` — required, 1–8000 characters after trimming.
 - `title` — optional, 1–80 characters; derived from the prompt when omitted.
 - `mode` — `normal` (default), `think`, `fast`, `socratic`, `hype`.
+- `plan_only` — optional boolean, default `false`. When `true`, ARIA writes a
+  plan with computer/shell tools disabled and waits for explicit approval
+  before execution. The UI enables this checkpoint by default.
 
 Returns `201` with the full task (status `queued`). A new `conversation_id`
 is allocated automatically and the turn is persisted like a normal chat when
@@ -105,6 +108,31 @@ curl -X POST http://localhost:8000/api/agent-tasks/<task_id>/cancel
   no-op and returns the task unchanged.
 - `404` for an unknown id.
 
+### Approve a plan checkpoint
+
+```bash
+curl -X POST http://localhost:8000/api/agent-tasks/<task_id>/approve
+```
+
+Only a finished (`done`) `plan_only` task can be approved. Approval queues a
+new task whose prompt contains the original request and the approved plan;
+the plan task records `approved_at` and `approved_task_id`. The new task is a
+normal task (no second checkpoint) with a fresh conversation id. `400` for a
+non-plan/empty plan, `404` for an unknown id.
+
+### Retry / resume a finished task
+
+```bash
+curl -X POST http://localhost:8000/api/agent-tasks/<task_id>/retry
+```
+
+A finished (`done`, `error` or `cancelled`) task can be retried as a fresh
+attempt with the same prompt, title, mode and `plan_only` setting. The new
+task carries `retry_of` and an incremented `attempt`; it gets a new
+conversation id. Running/queued tasks return `409` — cancel first. This is the
+supported resume path after a restart or a failed model call; in-flight
+streams themselves cannot be resumed.
+
 ### Delete / clear
 
 ```bash
@@ -127,6 +155,10 @@ returns `{"deleted": n}`.
 | `prompt` | Full instruction sent to `orchestrate()` |
 | `mode` | Chat mode used for the turn |
 | `status` | `queued` → `running` → `done` / `error` / `cancelled` |
+| `plan_only` | `true` while waiting for plan approval; cleared on the execution clone |
+| `attempt` | 1 for the first run, incremented by retry |
+| `retry_of` | Original task id when this is a retry |
+| `approved_from` / `approved_task_id` / `approved_at` | Links between a plan checkpoint and its execution task |
 | `created_at`, `started_at`, `finished_at` | UTC ISO timestamps |
 | `conversation_id` | Conversation created for this run |
 | `result` | Final accumulated assistant text (partial on timeout/cancel) |
@@ -153,6 +185,11 @@ the turn (`orchestrate` gates persistence on `memory_enabled`).
 
 `persist=True` means the finished turn is saved exactly like a normal chat;
 the UI's **Open conversation** button navigates to `/chat/<conversation_id>`.
+
+For `plan_only` tasks the worker adds a plan-only instruction and forces
+`computer_access_enabled`, `computer_use_enabled` and `computer_allow_shell`
+to `false` in the copied config. The resulting plan is still saved as a chat
+turn, but no execution task is queued until the user calls `/approve`.
 
 The worker parses the orchestrator's SSE frames (`data: {...}\n\n`):
 
@@ -211,7 +248,9 @@ tasks (older finished tasks are pruned on completion/load).
 - Sidebar: an **Agents** item in `frontend/src/components/Sidebar.jsx`.
 - API client: `frontend/src/services/agentTasks.js`.
 - Page: `frontend/src/pages/AgentsPage.jsx` — tabs per task, new-agent form,
-  live log, result, Cancel / Open conversation / Delete.
+  live timestamped timeline, result, Cancel / Approve & run / Retry /
+  Open conversation / Delete. The **Review plan before running** checkbox is
+  on by default.
 - Polling: every 2 s **only while a queued/running task exists**; the
   interval is cleared on unmount and when everything is finished.
 - `/agents` is intentionally not added to the global `N` new-chat shortcut.

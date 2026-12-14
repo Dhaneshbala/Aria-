@@ -16,6 +16,7 @@ from typing import Any
 
 from aria_cli.auth import clear_token, save_token
 from aria_cli.client import AriaClient, ChatStream, is_loopback_url
+from aria_cli.completions import completion_script
 from aria_cli.config import (
     ConfigState,
     configured_models,
@@ -579,6 +580,19 @@ async def cmd_run(
             console.err(str(stderr), end="" if str(stderr).endswith("\n") else "\n")
 
     return exit_code_for_returncode(result.get("returncode", 0))
+
+
+async def cmd_completion(
+    args: argparse.Namespace, client: AriaClient, console: Console
+) -> int:
+    """Print a static completion script for the requested shell."""
+    try:
+        script = completion_script(args.shell)
+    except ValueError as exc:
+        console.err(f"aria: {exc}")
+        return 2
+    console.out(script, end="")
+    return 0
 
 
 # ── Doctor ──────────────────────────────────────────────────────────────────

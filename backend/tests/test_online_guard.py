@@ -53,6 +53,14 @@ def guarded_app():
     async def graph():
         return {"ok": True, "surface": "graph"}
 
+    @app.get("/api/system/health")
+    async def system_health():
+        return {"ok": True, "surface": "system"}
+
+    @app.get("/api/backup/list")
+    async def backup_list():
+        return {"ok": True, "surface": "backup"}
+
     @app.get("/api/chat")
     async def chat():
         return {"ok": True, "surface": "chat"}
@@ -108,8 +116,11 @@ def test_blocked_prefixes():
     assert is_blocked_path("/api/agent-tasks")
     assert is_blocked_path("/api/computerish")
     assert is_blocked_path("/api/intelligence/agents/summarise-folder")
+    assert is_blocked_path("/api/system/health")
+    assert is_blocked_path("/api/backup/list")
     assert not is_blocked_path("/api/intelligence/knowledge-graph")
     assert not is_blocked_path("/api/chat")
+    assert not is_blocked_path("/api/admin/users")
 
 
 def test_local_app_is_untouched(guarded_app):
@@ -117,6 +128,8 @@ def test_local_app_is_untouched(guarded_app):
     assert client.get("/api/computer/status").status_code == 200
     assert client.post("/api/agent/terminal").status_code == 200
     assert client.get("/api/agent-tasks").status_code == 200
+    assert client.get("/api/system/health").status_code == 200
+    assert client.get("/api/backup/list").status_code == 200
 
 
 def test_online_blocks_computer_and_agent_paths(guarded_app, monkeypatch):
@@ -129,6 +142,8 @@ def test_online_blocks_computer_and_agent_paths(guarded_app, monkeypatch):
         ("GET", "/api/agent-tasks"),
         ("GET", "/api/computerish"),
         ("POST", "/api/intelligence/agents/summarise-folder"),
+        ("GET", "/api/system/health"),
+        ("GET", "/api/backup/list"),
     ):
         response = client.request(method, path)
         assert response.status_code == 403, path

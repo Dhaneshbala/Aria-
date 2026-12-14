@@ -217,6 +217,79 @@ def test_submit_runs_to_done_with_result_log_and_conversation(
     assert "memory_enabled" in calls[0]["config"]
 
 
+def test_plan_only_disables_tools_until_approved(make_service, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ats, "orchestrate", _done_factory(calls))
+    service = make_service()
+
+    task = service.submit("Design a five-day revision plan", plan_only=True)
+    assert task["plan_only"] is True
+    assert task["status"] == "queued"
+
+    planned = wait_for(lambda: _finished(service, task["id"]), label="plan done")
+    assert planned["status"] == "done"
+    assert calls[0]["message"].startswith("You are in PLAN-ONLY mode")
+    assert calls[0]["config"]["computer_access_enabled"] is False
+    assert calls[0]["config"]["computer_use_enabled"] is False
+    assert calls[0]["config"]["computer_allow_shell"] is False
+
+    approved = service.approve(task["id"])
+    assert approved["status"] == "queued"
+    assert approved["approved_from"] == task["id"]
+    assert approved["plan_only"] is False
+    assert "APPROVED PLAN" in approved["prompt"]
+
+    executed = wait_for(
+        lambda: _finished(service, approved["id"]), label="approved execution done"
+    )
+    assert executed["status"] == "done"
+    assert "APPROVED PLAN" in calls[1]["message"]
+    assert "Hello world" in calls[1]["message"]
+
+    original = service.get_task(task["id"])
+    assert original["approved_at"]
+    assert original["approved_task_id"] == approved["id"]
+
+
+def test_retry_creates_a_new_attempt_with_the_same_prompt(make_service, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ats, "orchestrate", _done_factory(calls))
+    service = make_service()
+
+    task = service.submit("Summarise chapter 4", title="Chapter 4", mode="fast")
+    wait_for(lambda: _finished(service, task["id"]), label="first attempt done")
+
+    retried = service.retry(task["id"])
+    assert retried["status"] == "queued"
+    assert retried["retry_of"] == task["id"]
+    assert retried["attempt"] == 2
+    assert retried["prompt"] == task["prompt"]
+    assert retried["title"] == task["title"]
+    assert retried["mode"] == "fast"
+
+    done = wait_for(lambda: _finished(service, retried["id"]), label="retry done")
+    assert done["status"] == "done"
+    assert calls[-1]["message"] == task["prompt"]
+
+
+def test_approve_rejects_non_plan_and_active_tasks(make_service, monkeypatch):
+    entered = threading.Event()
+    release = threading.Event()
+    monkeypatch.setattr(ats, "orchestrate", _blocking_factory(entered, release))
+    service = make_service()
+    task = service.submit("normal task")
+    wait_for(lambda: entered.is_set(), label="task started")
+
+    with pytest.raises(ats.InvalidTaskError):
+        service.approve(task["id"])
+    with pytest.raises(ats.TaskNotFinishedError):
+        service.retry(task["id"])
+
+    service.cancel(task["id"])
+    release.set()
+    service.shutdown(timeout=3.0)
+
+
 def test_error_frame_keeps_partial_text_and_reports_error(make_service, monkeypatch):
     def factory(**kwargs):
         async def gen():
@@ -543,6 +616,61 @@ def test_router_validation_and_unknown_ids(make_router_client):
     assert client.get("/api/agent-tasks/nope").status_code == 404
     assert client.post("/api/agent-tasks/nope/cancel").status_code == 404
     assert client.delete("/api/agent-tasks/nope").status_code == 404
+
+
+def test_router_plan_approval_and_retry(make_router_client):
+    calls = []
+    client, _ = make_router_client(_done_factory(calls, delay=0.01))
+
+    created = client.post(
+        "/api/agent-tasks",
+        json={"prompt": "Plan a science revision session", "plan_only": True},
+    )
+    assert created.status_code == 201
+    plan_id = created.json()["id"]
+
+    def plan_done():
+        body = client.get(f"/api/agent-tasks/{plan_id}").json()
+        return body if body["status"] in ats.FINISHED else None
+
+    plan = wait_for(plan_done, label="plan task finished")
+    assert plan["plan_only"] is True
+    assert plan["status"] == "done"
+
+    approved = client.post(f"/api/agent-tasks/{plan_id}/approve")
+    assert approved.status_code == 201, approved.text
+    assert approved.json()["approved_from"] == plan_id
+
+    executed_id = approved.json()["id"]
+    wait_for(
+        lambda: (
+            client.get(f"/api/agent-tasks/{executed_id}").json()["status"]
+            in ats.FINISHED
+        ),
+        label="approved task finished",
+    )
+    original = client.get(f"/api/agent-tasks/{plan_id}").json()
+    assert original["approved_task_id"] == executed_id
+
+    retried = client.post(f"/api/agent-tasks/{executed_id}/retry")
+    assert retried.status_code == 201, retried.text
+    assert retried.json()["retry_of"] == executed_id
+    assert retried.json()["attempt"] == 2
+
+
+def test_router_rejects_approving_a_normal_task(make_router_client):
+    client, _ = make_router_client(_done_factory([], delay=0.01))
+    created = client.post("/api/agent-tasks", json={"prompt": "normal"})
+    task_id = created.json()["id"]
+    wait_for(
+        lambda: (
+            client.get(f"/api/agent-tasks/{task_id}").json()["status"] in ats.FINISHED
+        ),
+        label="normal task finished",
+    )
+    response = client.post(f"/api/agent-tasks/{task_id}/approve")
+    assert response.status_code == 400
+    assert "plan-only" in response.json()["detail"]
 
 
 def test_router_running_delete_conflict_and_cancel(make_router_client):

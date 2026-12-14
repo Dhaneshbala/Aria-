@@ -23,11 +23,13 @@ from aria_cli.client import AriaClient, is_loopback_url, normalize_base_url
 from aria_cli.commands import (
     cmd_ask,
     cmd_chat,
+    cmd_completion,
     cmd_computer,
     cmd_doctor,
     cmd_run,
     exit_code_for_returncode,
 )
+from aria_cli.completions import completion_script
 from aria_cli.config import ConfigState, configured_models, load_config
 from aria_cli.errors import ApiError, CliError, StreamProtocolError
 from aria_cli.output import Console
@@ -226,6 +228,38 @@ def test_parser_run_options():
     assert args.cwd == "/tmp"
 
 
+def test_parser_completion_shells():
+    parser = build_parser()
+    assert parser.parse_args(["completion", "bash"]).shell == "bash"
+    assert parser.parse_args(["completion", "zsh"]).shell == "zsh"
+    assert parser.parse_args(["completion", "fish"]).shell == "fish"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["completion", "powershell"])
+
+
+@pytest.mark.parametrize(
+    ("shell", "needle"),
+    [
+        ("bash", "complete -F _aria_complete aria"),
+        ("zsh", "#compdef aria"),
+        ("fish", "complete -c aria -f"),
+    ],
+)
+def test_completion_scripts_cover_each_shell(shell, needle):
+    script = completion_script(shell)
+    assert needle in script
+    assert "computer" in script and "doctor" in script
+
+
+async def test_cmd_completion_prints_script_without_trailing_noise():
+    console, out, err = make_console()
+    args = build_parser().parse_args(["completion", "bash"])
+    code = await cmd_completion(args, object(), console)
+    assert code == 0
+    assert out.getvalue().startswith("# ARIA bash completion")
+    assert err.getvalue() == ""
+
+
 def test_parser_no_command():
     assert build_parser().parse_args([]).command is None
 
@@ -421,6 +455,7 @@ async def test_chat_http_error_is_wrapped_with_hint():
 
     assert info.value.status_code == 401
     assert "Sign in required." in str(info.value)
+    assert "aria login" in str(info.value)
     assert "--token" in str(info.value)
 
 

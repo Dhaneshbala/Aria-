@@ -47,6 +47,15 @@ MAX_QUEUED = 10
 MAX_FINISHED = 50
 LOG_LIMIT = 50
 DEFAULT_TIMEOUT = 900.0
+MAX_PROMPT = 8000
+
+_PLAN_PROMPT = (
+    "You are in PLAN-ONLY mode for a background task. Do not use computer, "
+    "shell, file or browser-control tools and do not make any changes. "
+    "Return a clear numbered plan with assumptions and risks, then stop. "
+    "The user must approve the plan before any work is executed.\n\n"
+    "ORIGINAL REQUEST:\n{prompt}"
+)
 
 
 class AgentTaskError(Exception):
@@ -131,6 +140,19 @@ def _default_title(prompt: str) -> str:
     return text[:60] + ("…" if len(text) > 60 else "")
 
 
+def _approved_prompt(original: str, plan: str) -> str:
+    """Carry the approved plan into a fresh follow-up task."""
+    header = (
+        "Execute the approved plan below for the original request. Follow the "
+        "plan, and stop to explain instead of guessing if a step is unsafe, "
+        "unclear or fails.\n\nORIGINAL REQUEST:\n"
+        f"{original}\n\nAPPROVED PLAN:\n"
+    )
+    footer = "\n\nThis plan was explicitly approved by the user."
+    room = max(0, MAX_PROMPT - len(header) - len(footer))
+    return header + plan[:room] + footer
+
+
 def _parse_frame(frame: str) -> dict[str, Any] | None:
     """Extract one JSON payload from an orchestrator SSE frame."""
     if not isinstance(frame, str):
@@ -213,6 +235,12 @@ class AgentTaskService:
                 task.setdefault("title", _default_title(task.get("prompt", "")))
                 task.setdefault("prompt", "")
                 task.setdefault("mode", "normal")
+                task.setdefault("attempt", 1)
+                task.setdefault("retry_of", None)
+                task.setdefault("plan_only", False)
+                task.setdefault("approved_from", None)
+                task.setdefault("approved_at", None)
+                task.setdefault("approved_task_id", None)
                 task.setdefault("created_at", _now())
                 task.setdefault("started_at", None)
                 task.setdefault("finished_at", None)
@@ -348,12 +376,14 @@ class AgentTaskService:
         title: str | None = None,
         mode: str = "normal",
         owner: str | None = None,
+        *,
+        plan_only: bool = False,
     ) -> dict[str, Any]:
         prompt = (prompt or "").strip()
         if not prompt:
             raise InvalidTaskError("prompt is required")
-        if len(prompt) > 8000:
-            raise InvalidTaskError("prompt is too long (max 8000 chars)")
+        if len(prompt) > MAX_PROMPT:
+            raise InvalidTaskError(f"prompt is too long (max {MAX_PROMPT} chars)")
         if mode not in MODES:
             raise InvalidTaskError(f"mode must be one of: {', '.join(MODES)}")
         clean_title = " ".join((title or "").split()) or _default_title(prompt)
@@ -373,6 +403,12 @@ class AgentTaskService:
                 "title": clean_title,
                 "prompt": prompt,
                 "mode": mode,
+                "attempt": 1,
+                "retry_of": None,
+                "plan_only": bool(plan_only),
+                "approved_from": None,
+                "approved_at": None,
+                "approved_task_id": None,
                 "status": "queued",
                 "created_at": _now(),
                 "started_at": None,
@@ -449,6 +485,99 @@ class AgentTaskService:
             # done/error/cancelled: idempotent no-op.
             return self._public(task, full=True)
 
+    def retry(self, task_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Start a fresh attempt of a finished task (same prompt/mode)."""
+        with self._lock:
+            task = self._find_locked(task_id, owner)
+            if task is None:
+                raise TaskNotFoundError("Agent task not found")
+            if task.get("status") not in FINISHED:
+                raise TaskNotFinishedError(
+                    "This agent is still running. Cancel it before retrying."
+                )
+            prompt = str(task.get("prompt") or "")
+            title = str(task.get("title") or "")
+            mode = str(task.get("mode") or "normal")
+            attempt = int(task.get("attempt") or 1) + 1
+            plan_only = bool(task.get("plan_only"))
+            task_owner = task.get("owner")
+
+        clone = self.submit(
+            prompt,
+            title=title,
+            mode=mode,
+            owner=task_owner,
+            plan_only=plan_only,
+        )
+        with self._lock:
+            new_task = self._find_locked(clone["id"])
+            if new_task is None:
+                raise TaskNotFoundError("Agent task not found after retry")
+            new_task["retry_of"] = task_id
+            new_task["attempt"] = attempt
+            self._append_log_locked(
+                new_task,
+                {
+                    "type": "status",
+                    "status": "queued",
+                    "label": f"Retry attempt {attempt}",
+                },
+            )
+            self._save_locked()
+            return self._public(new_task, full=True)
+
+    def approve(self, task_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Approve a finished plan-only task and queue its execution."""
+        with self._lock:
+            task = self._find_locked(task_id, owner)
+            if task is None:
+                raise TaskNotFoundError("Agent task not found")
+            if task.get("status") != "done" or not task.get("plan_only"):
+                raise InvalidTaskError(
+                    "Only a finished plan-only task can be approved."
+                )
+            plan = str(task.get("result") or "").strip()
+            if not plan:
+                raise InvalidTaskError(
+                    "The plan is empty; retry the plan before approving it."
+                )
+            original = str(task.get("prompt") or "")
+            title = str(task.get("title") or "")
+            mode = str(task.get("mode") or "normal")
+            task_owner = task.get("owner")
+
+        clone = self.submit(
+            _approved_prompt(original, plan),
+            title=title,
+            mode=mode,
+            owner=task_owner,
+        )
+        with self._lock:
+            new_task = self._find_locked(clone["id"])
+            if new_task is None:
+                raise TaskNotFoundError("Agent task not found after approval")
+            new_task["approved_from"] = task_id
+            self._append_log_locked(
+                new_task,
+                {
+                    "type": "status",
+                    "status": "queued",
+                    "label": "Running the approved plan",
+                },
+            )
+            task["approved_at"] = _now()
+            task["approved_task_id"] = new_task["id"]
+            self._append_log_locked(
+                task,
+                {
+                    "type": "status",
+                    "status": "approved",
+                    "label": "Plan approved — execution queued",
+                },
+            )
+            self._save_locked()
+            return self._public(new_task, full=True)
+
     def delete(self, task_id: str, owner: str | None = None) -> None:
         with self._lock:
             task = self._find_locked(task_id, owner)
@@ -520,6 +649,7 @@ class AgentTaskService:
             prompt = task["prompt"]
             conversation_id = task["conversation_id"]
             mode = task["mode"]
+            plan_only = bool(task.get("plan_only"))
             self._save_locked()
 
         # Scoped stores (KB, memory, todos) follow the account that submitted
@@ -537,6 +667,7 @@ class AgentTaskService:
                     conversation_id,
                     mode,
                     flag,
+                    plan_only=plan_only,
                 )
             )
         except Exception as exc:
@@ -551,6 +682,8 @@ class AgentTaskService:
         conversation_id: str,
         mode: str,
         cancel_event: threading.Event,
+        *,
+        plan_only: bool = False,
     ) -> tuple[str, str, str | None]:
         text_parts: list[str] = []
         status = "done"
@@ -558,11 +691,21 @@ class AgentTaskService:
         saw_done = False
         agen = None
         config = _app_config()
+        if plan_only:
+            # Belt-and-braces with the prompt instruction: plan-only tasks
+            # cannot receive computer tools even if the operator enabled them.
+            config = {
+                **config,
+                "computer_access_enabled": False,
+                "computer_use_enabled": False,
+                "computer_allow_shell": False,
+            }
+        run_prompt = _PLAN_PROMPT.format(prompt=prompt) if plan_only else prompt
 
         try:
             async with asyncio.timeout(self._timeout):
                 agen = orchestrate(
-                    message=prompt,
+                    message=run_prompt,
                     conversation_id=conversation_id,
                     config=config,
                     mode=mode,

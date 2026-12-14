@@ -27,6 +27,7 @@ class AgentTaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
     title: str | None = Field(default=None, min_length=1, max_length=80)
     mode: Literal["normal", "think", "fast", "socratic", "hype"] = "normal"
+    plan_only: bool = False
 
 
 def _owner(request: Request) -> str:
@@ -60,6 +61,7 @@ def create_agent_task(body: AgentTaskCreate, request: Request):
             title=body.title,
             mode=body.mode,
             owner=_owner(request),
+            plan_only=body.plan_only,
         )
     except AgentTaskError as exc:
         raise _http_error(exc) from exc
@@ -74,6 +76,22 @@ def list_agent_tasks(request: Request):
 def get_agent_task(task_id: str, request: Request):
     try:
         return get_service().get_task(task_id, owner=_owner(request))
+    except AgentTaskError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{task_id}/retry", status_code=201)
+def retry_agent_task(task_id: str, request: Request):
+    try:
+        return get_service().retry(task_id, owner=_owner(request))
+    except AgentTaskError as exc:
+        raise _http_error(exc) from exc
+
+
+@router.post("/{task_id}/approve", status_code=201)
+def approve_agent_task(task_id: str, request: Request):
+    try:
+        return get_service().approve(task_id, owner=_owner(request))
     except AgentTaskError as exc:
         raise _http_error(exc) from exc
 

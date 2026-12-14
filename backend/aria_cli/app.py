@@ -14,6 +14,7 @@ from aria_cli.client import AriaClient
 from aria_cli.commands import (
     cmd_ask,
     cmd_chat,
+    cmd_completion,
     cmd_computer,
     cmd_doctor,
     cmd_login,
@@ -33,6 +34,7 @@ async def _dispatch(
     handlers = {
         "ask": cmd_ask,
         "chat": cmd_chat,
+        "completion": cmd_completion,
         "doctor": cmd_doctor,
         "computer": cmd_computer,
         "run": cmd_run,

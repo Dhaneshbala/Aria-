@@ -170,7 +170,7 @@ class AriaClient:
         detail = _extract_detail(body)
         hint = ""
         if status == 401:
-            hint = "set ARIA_API_TOKEN or pass --token"
+            hint = "run `aria login` (or pass --token / set ARIA_API_TOKEN)"
         return ApiError(
             f"ARIA returned HTTP {status} for {url}: {detail}",
             status_code=status,

@@ -435,3 +435,67 @@ def test_show_error_headless_prints_instead_of_opening_window(monkeypatch, capsy
     )
     aria_window.show_error("UI not built", "Run <code>npm run build</code>")
     assert "UI not built" in capsys.readouterr().err
+
+
+def test_log_rotates_at_threshold(monkeypatch, tmp_path):
+    app_log = tmp_path / "aria-app.log"
+    app_log.write_text("x" * 40, encoding="utf-8")
+    monkeypatch.setattr(aria_window, "APP_LOG", app_log)
+    monkeypatch.setattr(aria_window, "APP_LOG_MAX_BYTES", 10)
+
+    aria_window.log("hello")
+
+    rotated = tmp_path / "aria-app.log.1"
+    assert rotated.read_text(encoding="utf-8") == "x" * 40
+    assert app_log.read_text(encoding="utf-8").endswith("[app] hello\n")
+    assert app_log.stat().st_size < 40
+
+
+def test_desktop_report_is_json_safe_and_secret_free(monkeypatch, tmp_path):
+    bundle = tmp_path / "Study Buddy.app"
+    (bundle / "Contents").mkdir(parents=True)
+    with open(bundle / "Contents" / "Info.plist", "wb") as fh:
+        import plistlib
+
+        plistlib.dump(
+            {
+                "CFBundleIdentifier": "com.studybuddy.app",
+                "CFBundleShortVersionString": "2.5",
+            },
+            fh,
+        )
+    app_log = tmp_path / "aria-app.log"
+    app_log.write_text("log", encoding="utf-8")
+    monkeypatch.setattr(aria_window, "APP_LOG", app_log)
+    monkeypatch.setattr(aria_window, "BUNDLE_DIR", bundle)
+    monkeypatch.setattr(aria_window, "ROOT", tmp_path)
+    monkeypatch.setattr(aria_window, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(aria_window, "ensure_frontend", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(
+        aria_window, "installed_models", lambda timeout=10: ["qwen3.5:4b"]
+    )
+    monkeypatch.setattr(
+        aria_window, "configured_models", lambda *a, **k: ["qwen3.5:4b"]
+    )
+
+    report = aria_window.desktop_report()
+
+    assert report["ok"] is True
+    assert report["bundle"]["bundle_id"] == "com.studybuddy.app"
+    assert report["frontend"]["built"] is True
+    assert report["ollama"]["reachable"] is True
+    assert report["logs"]["app"]["exists"] is True
+    encoded = json.dumps(report).lower()
+    assert "token" not in encoded
+    assert "password" not in encoded
+
+
+def test_main_report_mode_prints_json_without_gui(monkeypatch, capsys, no_window):
+    monkeypatch.setenv("ARIA_WINDOW_REPORT", "1")
+    monkeypatch.setattr(
+        aria_window, "desktop_report", lambda: {"ok": True, "warnings": []}
+    )
+
+    assert aria_window.main() == 0
+
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "warnings": []}

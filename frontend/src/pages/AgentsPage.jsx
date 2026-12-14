@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle, Ban, Bot, CheckCircle2, Clock, Loader2, MessageSquare,
-  Plus, Send, Trash2, Wrench, XCircle,
+  Play, Plus, RotateCcw, Send, ShieldCheck, Trash2, Wrench, XCircle,
 } from 'lucide-react'
 import { showToast } from '../components/Toast'
 import {
-  cancelAgentTask, createAgentTask, deleteAgentTask, getAgentTask,
-  listAgentTasks,
+  approveAgentTask, cancelAgentTask, createAgentTask, deleteAgentTask,
+  getAgentTask, listAgentTasks, retryAgentTask,
 } from '../services/agentTasks'
 
 const ACTIVE_STATUSES = new Set(['queued', 'running'])
@@ -84,6 +84,31 @@ function formatTime(iso) {
   })
 }
 
+function formatClock(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+function formatDuration(start, end) {
+  if (!start) return ''
+  const from = new Date(start).getTime()
+  const to = end ? new Date(end).getTime() : Date.now()
+  if (Number.isNaN(from) || Number.isNaN(to) || to < from) return ''
+  const seconds = Math.max(0, Math.round((to - from) / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  if (minutes < 60) return `${minutes}m ${rest.toString().padStart(2, '0')}s`
+  const hours = Math.floor(minutes / 60)
+  return `${hours}h ${(minutes % 60).toString().padStart(2, '0')}m`
+}
+
 function StatusBadge({ status, compact = false }) {
   const meta = statusMeta(status)
   const Icon = meta.icon
@@ -101,6 +126,19 @@ function StatusBadge({ status, compact = false }) {
   )
 }
 
+function LogTime({ at }) {
+  const time = formatClock(at)
+  if (!time) return null
+  return (
+    <span
+      className="shrink-0 font-mono text-[10px] tabular-nums text-aria-muted/70"
+      title={formatTime(at)}
+    >
+      {time}
+    </span>
+  )
+}
+
 function LogEntry({ entry }) {
   if (entry.type === 'tool') {
     return (
@@ -114,7 +152,10 @@ function LogEntry({ entry }) {
             </p>
           )}
         </div>
-        <span className="text-[10px] text-aria-muted/70 shrink-0">tool</span>
+        <div className="flex shrink-0 flex-col items-end gap-0.5">
+          <span className="text-[10px] text-aria-muted/70">tool</span>
+          <LogTime at={entry.at} />
+        </div>
       </li>
     )
   }
@@ -125,6 +166,7 @@ function LogEntry({ entry }) {
         <p className="min-w-0 flex-1 break-words text-xs text-aria-red">
           {entry.message || 'Agent error'}
         </p>
+        <LogTime at={entry.at} />
       </li>
     )
   }
@@ -135,6 +177,7 @@ function LogEntry({ entry }) {
         <p className="min-w-0 flex-1 text-xs text-aria-muted">
           {entry.label || entry.status || 'Status update'}
         </p>
+        <LogTime at={entry.at} />
       </li>
     )
   }
@@ -160,6 +203,7 @@ function LogEntry({ entry }) {
       {typeof entry.pct === 'number' && (
         <span className="shrink-0 text-[10px] text-aria-muted">{entry.pct}%</span>
       )}
+      <LogTime at={entry.at} />
     </li>
   )
 }
@@ -227,6 +271,31 @@ function NewAgentForm({ form, setForm, onSubmit, busy, activeCount, maxQueued })
           </div>
         </div>
 
+        <div className="flex items-start gap-2.5 rounded-xl border border-aria-border bg-aria-bg/50 p-3">
+          <input
+            id="agent-plan-only"
+            type="checkbox"
+            checked={form.planOnly}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, planOnly: event.target.checked }))
+            }
+            className="mt-0.5 h-4 w-4 shrink-0 accent-aria-accent"
+          />
+          <div className="min-w-0">
+            <label
+              htmlFor="agent-plan-only"
+              className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-aria-text"
+            >
+              <ShieldCheck size={13} className="text-aria-accent-light" />
+              Review plan before running
+            </label>
+            <label htmlFor="agent-plan-only" className="mt-0.5 block cursor-pointer text-[11px] leading-relaxed text-aria-muted">
+              Recommended. ARIA writes a plan first with computer tools disabled;
+              nothing executes until you approve it.
+            </label>
+          </div>
+        </div>
+
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="sm:w-52">
             <label
@@ -272,7 +341,9 @@ function NewAgentForm({ form, setForm, onSubmit, busy, activeCount, maxQueued })
   )
 }
 
-function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
+function TaskDetail({
+  task, loading, busy, onCancel, onDelete, onOpenChat, onApprove, onRetry,
+}) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-aria-muted">
@@ -292,6 +363,9 @@ function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
   const active = ACTIVE_STATUSES.has(task.status)
   const finished = FINISHED_STATUSES.has(task.status)
   const log = Array.isArray(task.log) ? task.log : []
+  const planReady = task.status === 'done' && task.plan_only && !task.approved_at
+  const duration = formatDuration(task.started_at, task.finished_at)
+  const attempt = Number(task.attempt) || 1
 
   return (
     <div className="space-y-4">
@@ -307,6 +381,10 @@ function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
               </span>
               {task.started_at && <span>Started {formatTime(task.started_at)}</span>}
               {task.finished_at && <span>Finished {formatTime(task.finished_at)}</span>}
+              {duration && <span>{task.finished_at ? 'Took' : 'Running for'} {duration}</span>}
+              {attempt > 1 && <span>Attempt {attempt}</span>}
+              {task.retry_of && <span>Retry</span>}
+              {task.approved_from && <span>Approved plan</span>}
             </div>
           </div>
           <StatusBadge status={task.status} />
@@ -326,6 +404,28 @@ function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
             <AlertCircle size={15} className="mt-0.5 shrink-0 text-aria-red" />
             <p className="break-words text-xs text-aria-red">{task.error}</p>
           </div>
+        )}
+
+        {planReady && (
+          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-aria-accent/30 bg-aria-accent/10 px-3 py-2.5">
+            <ShieldCheck size={15} className="mt-0.5 shrink-0 text-aria-accent-light" />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-aria-text">
+                Plan checkpoint — nothing has run yet
+              </p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-aria-muted">
+                Review the plan below. Approve it to queue execution; retry to
+                ask for a different plan.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {task.plan_only && task.approved_at && (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-aria-green">
+            <CheckCircle2 size={12} /> Plan approved
+            {task.approved_task_id ? ` — execution ${task.approved_task_id.slice(0, 8)}` : ''}
+          </p>
         )}
 
         {task.status === 'queued' && (
@@ -352,13 +452,33 @@ function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
               <Ban size={13} /> Cancel
             </button>
           )}
+          {planReady && (
+            <button
+              type="button"
+              onClick={onApprove}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-aria-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-aria-accent-dark disabled:opacity-50"
+            >
+              <Play size={13} /> Approve &amp; run
+            </button>
+          )}
           {task.status === 'done' && task.conversation_id && (
             <button
               type="button"
               onClick={onOpenChat}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-aria-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-aria-accent-dark"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-aria-border bg-aria-surface-variant px-3 py-2 text-xs font-medium text-aria-text transition-colors hover:bg-aria-raised"
             >
-              <MessageSquare size={13} /> Open conversation
+              <MessageSquare size={13} /> {task.plan_only ? 'Open plan chat' : 'Open conversation'}
+            </button>
+          )}
+          {finished && (
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-aria-border bg-aria-surface-variant px-3 py-2 text-xs font-medium text-aria-text transition-colors hover:bg-aria-raised disabled:opacity-50"
+            >
+              <RotateCcw size={13} /> {planReady ? 'Re-plan' : 'Retry'}
             </button>
           )}
           {finished && (
@@ -376,9 +496,9 @@ function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
 
       <section className="rounded-2xl border border-aria-border bg-aria-surface p-4 shadow-card sm:p-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-aria-text">Steps</h3>
+          <h3 className="text-sm font-semibold text-aria-text">Timeline</h3>
           <span className="text-[10px] text-aria-muted">
-            {log.length ? `${log.length} latest` : 'No steps yet'}
+            {log.length ? `${log.length} latest events` : 'No events yet'}
           </span>
         </div>
         {log.length === 0 ? (
@@ -386,7 +506,12 @@ function TaskDetail({ task, loading, busy, onCancel, onDelete, onOpenChat }) {
             {active ? 'Waiting for the first update…' : 'This agent produced no step log.'}
           </p>
         ) : (
-          <ul className="mt-3 max-h-80 space-y-1.5 overflow-y-auto pr-1">
+          <ul
+            className="mt-3 max-h-80 space-y-1.5 overflow-y-auto pr-1"
+            aria-live="polite"
+            aria-relevant="additions text"
+            aria-label="Agent timeline"
+          >
             {log.map((entry, index) => (
               <LogEntry key={`${entry.at || 'step'}-${index}`} entry={entry} />
             ))}
@@ -427,7 +552,9 @@ export default function AgentsPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [form, setForm] = useState({ prompt: '', title: '', mode: 'think' })
+  const [form, setForm] = useState({
+    prompt: '', title: '', mode: 'think', planOnly: true,
+  })
 
   const aliveRef = useRef(true)
   const selectedIdRef = useRef(selectedId)
@@ -540,11 +667,20 @@ export default function AgentsPage() {
         prompt,
         title: form.title,
         mode: form.mode,
+        planOnly: form.planOnly,
       })
       setTasks((prev) => [...prev.filter((item) => item.id !== task.id), task])
-      setForm((prev) => ({ prompt: '', title: '', mode: prev.mode }))
+      setForm((prev) => ({
+        prompt: '', title: '', mode: prev.mode, planOnly: prev.planOnly,
+      }))
       setSelectedId(task.id)
-      showToast('Agent queued — it will run one at a time', 'success', 2500)
+      showToast(
+        form.planOnly
+          ? 'Plan queued — review it before anything runs'
+          : 'Agent queued — it will run one at a time',
+        'success',
+        2500,
+      )
     } catch (err) {
       showToast(apiErrorMessage(err, "Couldn't start the agent"), 'error')
     } finally {
@@ -581,6 +717,42 @@ export default function AgentsPage() {
       )
     } catch (err) {
       showToast(apiErrorMessage(err, "Couldn't cancel the agent"), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleApprove = async () => {
+    if (!detail) return
+    setBusy(true)
+    try {
+      const task = await approveAgentTask(detail.id)
+      setTasks((prev) => [...prev.filter((item) => item.id !== task.id), task])
+      setSelectedId(task.id)
+      setDetail(task)
+      showToast('Plan approved — execution queued', 'success', 3000)
+    } catch (err) {
+      showToast(apiErrorMessage(err, "Couldn't approve the plan"), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRetry = async () => {
+    if (!detail) return
+    setBusy(true)
+    try {
+      const task = await retryAgentTask(detail.id)
+      setTasks((prev) => [...prev.filter((item) => item.id !== task.id), task])
+      setSelectedId(task.id)
+      setDetail(task)
+      showToast(
+        detail.plan_only ? 'New plan queued' : 'Retry queued',
+        'success',
+        2500,
+      )
+    } catch (err) {
+      showToast(apiErrorMessage(err, "Couldn't retry the agent"), 'error')
     } finally {
       setBusy(false)
     }
@@ -704,6 +876,8 @@ export default function AgentsPage() {
               onCancel={handleCancel}
               onDelete={handleDelete}
               onOpenChat={() => navigate(`/chat/${detail.conversation_id}`)}
+              onApprove={handleApprove}
+              onRetry={handleRetry}
             />
           )}
         </div>

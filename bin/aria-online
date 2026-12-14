@@ -10,6 +10,8 @@
 #    bin/aria-online [start] [--no-tunnel] [--env FILE]
 #    bin/aria-online stop   [--env FILE]
 #    bin/aria-online status [--env FILE]
+#    bin/aria-online backup [--out DIR] [--keep N] [--env FILE]
+#    bin/aria-online doctor [--env FILE]
 #
 #  Env file defaults to ~/.aria_online.env (never committed). See
 #  deploy/online.env.example and docs/ONLINE.md.
@@ -22,6 +24,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 COMMAND="start"
 USE_TUNNEL=1
+BACKUP_OUT=""
+BACKUP_KEEP=""
 ENV_FILE="${ARIA_ONLINE_ENV_FILE:-$HOME/.aria_online.env}"
 PID_DIR=""
 DATA_DIR=""
@@ -38,16 +42,25 @@ Usage:
   bin/aria-online [start] [--no-tunnel] [--env FILE]
   bin/aria-online stop   [--env FILE]
   bin/aria-online status [--env FILE]
+  bin/aria-online backup [--out DIR] [--keep N] [--env FILE]
+  bin/aria-online doctor [--env FILE]
 
 Commands:
   start        Start the online backend (+ ngrok unless --no-tunnel).
                This is the default command.
   stop         Stop the launcher and every child it started.
   status       Show process/health/URL state.
+  backup       Create a private, consistent offline snapshot of the online
+               data directory (safe while the backend is running).
+  doctor       Check env permissions, DB integrity, safety flags, blocked
+               routes, tunnel health, quotas and backup freshness.
 
 Options:
   --env FILE   Env file to source (default: ~/.aria_online.env).
   --no-tunnel  Do not start ngrok; the instance stays loopback-only.
+  --out DIR    Backup directory (default: $ARIA_ONLINE_BACKUP_DIR or
+               ~/.aria_backups/online).
+  --keep N     Number of backup archives to retain (default: 10).
   -h, --help   Show this help.
 
 The online instance uses its own data dir (~/.aria_data_online by default)
@@ -60,7 +73,7 @@ die() { printf 'aria-online: %s\n' "$*" >&2; exit 1; }
 
 while (($# > 0)); do
   case "$1" in
-    start|stop|status) COMMAND="$1"; shift ;;
+    start|stop|status|backup|doctor) COMMAND="$1"; shift ;;
     --no-tunnel) USE_TUNNEL=0; shift ;;
     --env)
       (($# >= 2)) || die "--env needs a file path"
@@ -68,6 +81,18 @@ while (($# > 0)); do
       shift 2
       ;;
     --env=*) ENV_FILE="${1#*=}"; shift ;;
+    --out)
+      (($# >= 2)) || die "--out needs a directory"
+      BACKUP_OUT="$2"
+      shift 2
+      ;;
+    --out=*) BACKUP_OUT="${1#*=}"; shift ;;
+    --keep)
+      (($# >= 2)) || die "--keep needs a number"
+      BACKUP_KEEP="$2"
+      shift 2
+      ;;
+    --keep=*) BACKUP_KEEP="${1#*=}"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
@@ -376,6 +401,27 @@ cmd_stop() {
   printf 'ARIA online stopped.\n'
 }
 
+cmd_backup() {
+  load_env_file 1
+  normalize_env
+  PYTHON_BIN="${ARIA_PYTHON:-$ROOT_DIR/.venv/bin/python}"
+  local out="${BACKUP_OUT:-${ARIA_ONLINE_BACKUP_DIR:-$HOME/.aria_backups/online}}"
+  local keep="${BACKUP_KEEP:-${ARIA_ONLINE_BACKUP_KEEP:-10}}"
+  [[ "$keep" =~ ^[0-9]+$ ]] || die "--keep must be a non-negative integer"
+  printf 'Backing up online data: %s\n' "$DATA_DIR"
+  (
+    cd "$ROOT_DIR"
+    ARIA_DATA_DIR="$DATA_DIR" \
+      "$PYTHON_BIN" "$ROOT_DIR/scripts/backup_online.py" \
+        --data-dir "$DATA_DIR" --backup-dir "$out" --keep "$keep"
+  )
+}
+
+cmd_doctor() {
+  PYTHON_BIN="${ARIA_PYTHON:-$ROOT_DIR/.venv/bin/python}"
+  "$PYTHON_BIN" "$ROOT_DIR/scripts/online_doctor.py" --env "$ENV_FILE"
+}
+
 cmd_status() {
   load_env_file 0
   normalize_env
@@ -420,5 +466,7 @@ case "$COMMAND" in
   start) cmd_start ;;
   stop) cmd_stop ;;
   status) cmd_status ;;
+  backup) cmd_backup ;;
+  doctor) cmd_doctor ;;
   *) usage >&2; die "unknown command: $COMMAND" ;;
 esac

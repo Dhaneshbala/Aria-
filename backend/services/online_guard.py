@@ -32,15 +32,18 @@ logger = logging.getLogger(__name__)
 
 LOCAL_TOOLS_DISABLED_DETAIL = "Local tools are disabled on this instance."
 
-# Anything under these roots is a local-tool surface. This deliberately
-# includes siblings such as /api/agent-tasks (prefix match) and the older
-# background-agent folder reader (which can walk the Mac's filesystem), while
-# leaving /api/chat, /api/auth, /api/health, /api/system, /api/admin and
-# /api/backup untouched.
+# Anything under these roots is a local-tool or operator surface. This
+# deliberately includes siblings such as /api/agent-tasks (prefix match) and
+# the older background-agent folder reader (which can walk the Mac's
+# filesystem). /api/system and /api/backup are also local-only: they expose
+# machine paths, logs and archive download/restore, which must never cross
+# the public tunnel. Admin user management stays available under /api/admin.
 BLOCKED_PREFIXES = (
     "/api/computer",
     "/api/agent",
     "/api/intelligence/agents",
+    "/api/system",
+    "/api/backup",
 )
 
 _OFF_VALUES = frozenset({"0", "false", "off", "no"})

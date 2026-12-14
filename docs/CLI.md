@@ -73,6 +73,11 @@ aria computer status
 
 # Run a command through the agent (local callers only).
 aria run "ls -la" --cwd ~/Documents
+
+# Optional: install tab completion for your shell.
+aria completion bash >> ~/.bashrc     # or:
+aria completion zsh > ~/.zsh/completions/_aria
+aria completion fish > ~/.config/fish/completions/aria.fish
 ```
 
 ## Global options and environment
@@ -263,6 +268,23 @@ aria run --json "wc -l README.md"
   request is rejected.
 - The CLI refuses a non-loopback `--base-url` for `run` before sending
   anything. This mirrors the backend's local-only agent policy.
+
+### `aria completion`
+
+Print a static completion script for bash, zsh or fish. No extra Python
+package is required.
+
+```bash
+aria completion bash >> ~/.bashrc
+# zsh (create the directory first):
+aria completion zsh > ~/.zsh/completions/_aria
+# fish:
+aria completion fish > ~/.config/fish/completions/aria.fish
+```
+
+The script completes top-level commands, `computer status|grant|revoke`,
+chat modes and the common options. Completion works through the same symlinked
+`bin/aria` launcher.
 
 ## JSON output
 

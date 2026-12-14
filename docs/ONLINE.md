@@ -39,7 +39,8 @@ ngrok static domain ──► 127.0.0.1:8001 (uvicorn, loopback only)
   clear `503` — ARIA never silently accepts an unverified sign-up.
 - **Sign-up throttling** limits completed registrations per client IP per
   hour (`ARIA_SIGNUP_HOURLY_LIMIT`, template value `3`). Exceeding it
-  returns `429` with `Retry-After`.
+  returns `429` with `Retry-After`; the window persists across launcher
+  restarts in `$ARIA_DATA_DIR/signup_claims.json`.
 - **Secrets stay outside git.** All live settings live in
   `~/.aria_online.env` (mode 600). No keys belong in this repo or in the
   launchd plist.
@@ -150,6 +151,8 @@ cd backend && ../.venv/bin/python -m tools.superadmin <username>
 bin/aria-online start              # default; starts backend + ngrok + caffeinate
 bin/aria-online start --no-tunnel  # loopback only (local smoke test)
 bin/aria-online status
+bin/aria-online doctor             # non-secret safety/health checklist
+bin/aria-online backup             # private offline snapshot (safe while running)
 bin/aria-online stop
 ```
 
@@ -249,9 +252,13 @@ old configuration.
 - The online instance stores everything under `~/.aria_data_online`
   (SQLite `app.db`, per-user folders, logs, pid files). The local
   `~/.aria_data` is a different directory and is not migrated or shared.
-- Back up the online data dir like any other SQLite app: stop the
-  launcher, copy the directory (or use the in-app admin backup) and keep
-  it private. It contains accounts and student data.
+- Back up the online data dir with `bin/aria-online backup`. It uses
+  SQLite's online backup API, so it is safe while the backend is running;
+  the archive goes to `~/.aria_backups/online` by default with mode `600`,
+  a SHA-256 sidecar, and ten-archive retention. `/api/backup*` and
+  `/api/system*` are blocked through the tunnel; restore is an offline
+  operator action. The archive contains accounts and student data, so keep
+  it private.
 - Never commit `~/.aria_online.env`, ngrok tokens, Turnstile secrets or
   the online data dir.
 - The tunnel exposes only the online instance. Port 8000, local Ollama
