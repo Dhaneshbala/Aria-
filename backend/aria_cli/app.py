@@ -1,0 +1,98 @@
+"""Entry point and dispatch for the ``aria`` CLI."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import sys
+import traceback
+from collections.abc import Sequence
+
+from aria_cli.client import AriaClient
+from aria_cli.commands import (
+    cmd_ask,
+    cmd_chat,
+    cmd_computer,
+    cmd_doctor,
+    cmd_run,
+)
+from aria_cli.errors import CliError
+from aria_cli.output import Console
+from aria_cli.parser import build_parser
+
+
+async def _dispatch(
+    args: argparse.Namespace, client: AriaClient, console: Console
+) -> int:
+    handlers = {
+        "ask": cmd_ask,
+        "chat": cmd_chat,
+        "doctor": cmd_doctor,
+        "computer": cmd_computer,
+        "run": cmd_run,
+    }
+    handler = handlers.get(args.command)
+    if handler is None:
+        console.err(f"aria: unknown command {args.command!r}")
+        return 2
+    return await handler(args, client, console)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    client: AriaClient | None = None,
+    console: Console | None = None,
+) -> int:
+    """Parse arguments, run one command and return a process exit status."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return 2
+
+    console = console or Console()
+    console.json_mode = bool(getattr(args, "json", False))
+    if getattr(args, "no_color", False):
+        console.color = False
+
+    owns_client = client is None
+    try:
+        if client is None:
+            client = AriaClient(
+                getattr(args, "base_url", None),
+                token=getattr(args, "token", None)
+                or os.environ.get("ARIA_API_TOKEN", ""),
+                agent_token=getattr(args, "agent_token", None)
+                or os.environ.get("ARIA_AGENT_TOKEN", ""),
+                ollama_url=getattr(args, "ollama_url", None),
+            )
+
+        async def run() -> int:
+            if owns_client:
+                async with client:
+                    return await _dispatch(args, client, console)
+            return await _dispatch(args, client, console)
+
+        return asyncio.run(run())
+    except KeyboardInterrupt:
+        console.err("aria: interrupted")
+        return 130
+    except BrokenPipeError:
+        return 0
+    except CliError as exc:
+        console.err(f"aria: {exc}")
+        if getattr(args, "debug", False):
+            traceback.print_exc()
+        return exc.exit_code
+    except Exception as exc:
+        console.err(f"aria: unexpected error: {exc}")
+        if getattr(args, "debug", False):
+            traceback.print_exc()
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
