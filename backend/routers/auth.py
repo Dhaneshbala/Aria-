@@ -8,10 +8,15 @@ the CLI bootstrap and superadmin-only admin endpoints.
 from __future__ import annotations
 
 import logging
+import math
+import os
+import threading
+import time
+from collections import deque
 
 from fastapi import APIRouter, HTTPException, Request
 
-from services import accounts, credits, gate
+from services import accounts, credits, gate, turnstile
 from services.audit import log as audit_log
 
 logger = logging.getLogger(__name__)
@@ -19,6 +24,88 @@ logger = logging.getLogger(__name__)
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# ── Per-IP sign-up throttle (in-memory, per process) ────────────────────────
+# ARIA_SIGNUP_HOURLY_LIMIT=3 allows at most three *completed* registrations
+# from one client address in a rolling hour. Unset/0 disables it. The
+# launcher runs one worker, so an in-memory window is exact rather than
+# approximate; the reservation is released when verification or account
+# creation fails so a typo/expired widget does not burn the quota.
+_SIGNUP_WINDOW_SECONDS = 3600.0
+_MAX_TRACKED_IPS = 10_000
+_signup_lock = threading.Lock()
+_signup_claims: dict[str, deque[float]] = {}
+
+
+def _signup_hourly_limit() -> int:
+    raw = os.environ.get("ARIA_SIGNUP_HOURLY_LIMIT", "").strip()
+    if not raw:
+        return 0
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        logger.warning("Ignoring invalid ARIA_SIGNUP_HOURLY_LIMIT=%r", raw)
+        return 0
+
+
+def _prune_signup_claims(now: float) -> None:
+    """Drop expired windows and cap memory; called with the lock held."""
+    for key in list(_signup_claims):
+        claims = _signup_claims[key]
+        while claims and now - claims[0] >= _SIGNUP_WINDOW_SECONDS:
+            claims.popleft()
+        if not claims:
+            del _signup_claims[key]
+    while len(_signup_claims) > _MAX_TRACKED_IPS:
+        _signup_claims.pop(next(iter(_signup_claims)), None)
+
+
+def _claim_signup_slot(remote_ip: str) -> tuple[int, float | None]:
+    """Reserve one registration slot for this IP.
+
+    Returns ``(retry_after_seconds, claim)``: a non-zero retry value means
+    the caller should answer 429; otherwise the claim timestamp must be
+    handed to :func:`_release_signup_slot` if the attempt does not become
+    a real account.
+    """
+    limit = _signup_hourly_limit()
+    if limit <= 0:
+        return 0, None
+    now = time.monotonic()
+    key = remote_ip or "unknown"
+    with _signup_lock:
+        if len(_signup_claims) > _MAX_TRACKED_IPS:
+            _prune_signup_claims(now)
+        claims = _signup_claims.setdefault(key, deque())
+        while claims and now - claims[0] >= _SIGNUP_WINDOW_SECONDS:
+            claims.popleft()
+        if len(claims) >= limit:
+            retry_after = max(1, math.ceil(_SIGNUP_WINDOW_SECONDS - (now - claims[0])))
+            return retry_after, None
+        claims.append(now)
+        return 0, now
+
+
+def _release_signup_slot(remote_ip: str, claim: float | None) -> None:
+    if claim is None:
+        return
+    key = remote_ip or "unknown"
+    with _signup_lock:
+        claims = _signup_claims.get(key)
+        if claims is None:
+            return
+        try:
+            claims.remove(claim)
+        except ValueError:
+            pass
+        if not claims:
+            _signup_claims.pop(key, None)
+
+
+def _reset_signup_throttle() -> None:
+    """Test/helper hook: clear the in-memory signup window."""
+    with _signup_lock:
+        _signup_claims.clear()
 
 
 def _me_payload(user: dict) -> dict:
@@ -33,6 +120,22 @@ def _me_payload(user: dict) -> dict:
     }
 
 
+@router.get("/config")
+async def config():
+    """Public sign-in/sign-up capabilities — safe unauthenticated.
+
+    The login page fetches this before anyone has a session: accounts mode
+    and open/closed registration decide which tab makes sense, and the
+    Turnstile site key decides whether a widget is needed. No secrets are
+    returned (the site key is public by design).
+    """
+    return {
+        "accounts_mode": accounts.accounts_enabled(),
+        "open_registration": accounts.open_registration(),
+        "turnstile_site_key": turnstile.widget_site_key(),
+    }
+
+
 @router.post("/register")
 async def register(request: Request):
     if accounts.accounts_enabled() and not accounts.open_registration():
@@ -44,9 +147,47 @@ async def register(request: Request):
     username = str(body.get("username", "")).strip().lower()
     password = str(body.get("password", ""))
     display = str(body.get("display_name", "")).strip()[:64] or None
+    remote_ip = request.client.host if request.client else "unknown"
+
+    retry_after, signup_claim = _claim_signup_slot(remote_ip)
+    if retry_after:
+        audit_log(
+            None,
+            username or "unknown",
+            "register",
+            outcome="throttled",
+            meta={"ip": remote_ip},
+        )
+        raise HTTPException(
+            status_code=429,
+            detail="Too many sign-ups from this address. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    # Bot protection, when configured, runs before any account work. A
+    # failed/expired/missing token is a normal 400; a siteverify outage is
+    # a fail-closed 503 so an unverified signup can never slip through.
+    turnstile_token = str(body.get("turnstile_token") or "")
+    try:
+        human = await turnstile.verify(turnstile_token, remote_ip)
+    except turnstile.TurnstileUnavailable:
+        _release_signup_slot(remote_ip, signup_claim)
+        raise HTTPException(
+            status_code=503,
+            detail="Human verification is temporarily unavailable. Please try"
+            " again in a moment.",
+        ) from None
+    if not human:
+        _release_signup_slot(remote_ip, signup_claim)
+        raise HTTPException(
+            status_code=400,
+            detail="Human verification failed. Please refresh the page and try again.",
+        )
+
     try:
         user = accounts.create_user(username, password, display)
     except ValueError as e:
+        _release_signup_slot(remote_ip, signup_claim)
         raise HTTPException(status_code=400, detail=str(e)) from e
     credits.ensure_wallet(user["id"])
     # New students can state their country + teaching language at sign-up

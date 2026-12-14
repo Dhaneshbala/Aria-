@@ -4,7 +4,8 @@
 - ``local`` (default): unchanged single-user behaviour. Zero auth needed;
   everything is attributed to the built-in ``local-owner`` account.
 - ``accounts``: every /api call needs `Authorization: Bearer ses_…`.
-  Opening paths: /api/health, /api/auth/register, /api/auth/login.
+  Opening paths: /api/health, /api/auth/config, /api/auth/register,
+  /api/auth/login.
   ``/api/admin*``/``/api/v2/admin*`` plus the operator surfaces
   (``/api/system*``, ``/api/backup*``, ``/api/agent*``) require the
   admin/superadmin role, and **mutating** calls on those paths require a
@@ -36,7 +37,12 @@ from services.audit import log as audit_log
 
 logger = logging.getLogger(__name__)
 
-_OPEN_PREFIXES = ("/api/health", "/api/auth/register", "/api/auth/login")
+_OPEN_PREFIXES = (
+    "/api/health",
+    "/api/auth/config",
+    "/api/auth/register",
+    "/api/auth/login",
+)
 _ADMIN_PREFIXES = ("/api/admin", "/api/v2/admin")
 # Operator surfaces (stage 2): system logs/diagnostics, full-data backups
 # and the agent's server-side terminal/file tools are the operator's
