@@ -44,6 +44,11 @@ async function authJson(path, options = {}, expectOk = true) {
   return resp.json()
 }
 
+/** Public sign-in capabilities — no session needed (safe to call early). */
+export function fetchAuthConfig() {
+  return authJson('/auth/config', { method: 'GET' })
+}
+
 /** Who is signed in (works in both modes — local returns the owner). */
 export function fetchMe() {
   return authJson('/auth/me')
@@ -56,10 +61,18 @@ export function login(username, password) {
   })
 }
 
-export function register(username, password, displayName = '', extras = {}) {
+export function register(
+  username,
+  password,
+  displayName = '',
+  extras = {},
+  turnstileToken = '',
+) {
+  const body = { username, password, display_name: displayName, ...extras }
+  if (turnstileToken) body.turnstile_token = turnstileToken
   return authJson('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ username, password, display_name: displayName, ...extras }),
+    body: JSON.stringify(body),
   })
 }
 

@@ -1,15 +1,45 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { LogIn, UserPlus, AlertTriangle } from 'lucide-react'
-import { login, register, setToken } from '../services/auth'
+import { fetchAuthConfig, login, register, setToken } from '../services/auth'
 import { useStore } from '../store'
 import { BrandMark, BRAND } from '../components/Brand'
 import CountryLanguageFields from '../components/CountryLanguageFields'
 import { t } from '../i18n'
+
+const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+const TURNSTILE_FAILED = 'Human verification could not load. Check your connection, then retry. You can still sign in.'
+
+/** Load Cloudflare's explicit-render script once, sharing the promise. */
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve()
+  if (!window.__ariaTurnstileLoad) {
+    window.__ariaTurnstileLoad = new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = TURNSTILE_SCRIPT
+      script.async = true
+      script.defer = true
+      script.onload = () => resolve()
+      script.onerror = () => {
+        window.__ariaTurnstileLoad = null
+        script.remove()
+        reject(new Error('Turnstile failed to load'))
+      }
+      document.head.appendChild(script)
+    })
+  }
+  return window.__ariaTurnstileLoad
+}
+
 /**
  * The sign-in / sign-up page (Section 13). Shown only when the backend
  * runs in accounts mode and no valid session exists. Local mode never
  * routes here — the family keeps exactly its open behavior.
+ *
+ * The public online instance adds Cloudflare Turnstile on the register
+ * tab when the backend reports a site key. With no site key (local mode,
+ * or an intentionally unprotected pilot) this page behaves exactly as
+ * before: no script is loaded and no token is required.
  */
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -24,11 +54,110 @@ export default function LoginPage() {
   const [language, setLanguage] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Public sign-up capabilities (accounts mode, registration, Turnstile key)
+  const [authConfig, setAuthConfig] = useState(null)
+  const [configError, setConfigError] = useState('')
+  const [configAttempt, setConfigAttempt] = useState(0)
+  // Turnstile widget state — empty when no site key is configured
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileError, setTurnstileError] = useState('')
+  const [turnstileAttempt, setTurnstileAttempt] = useState(0)
+  const turnstileContainer = useRef(null)
+  const turnstileWidget = useRef(null)
 
   const from = location.state?.from || '/'
+  const siteKey = authConfig?.turnstile_site_key || ''
+  const configLoading = authConfig === null && !configError
+  const needsTurnstile = tab === 'register' && !!siteKey
+
+  // Fetch the public config once: it decides whether this page renders a
+  // Turnstile widget at all. A failure must never break the login tab.
+  useEffect(() => {
+    let alive = true
+    setConfigError('')
+    fetchAuthConfig()
+      .then(cfg => {
+        if (alive) setAuthConfig(cfg)
+      })
+      .catch(() => {
+        if (!alive) return
+        setAuthConfig(null)
+        setConfigError(t('Could not load sign-up settings. Check your connection and reload the page.'))
+      })
+    return () => { alive = false }
+  }, [configAttempt])
+
+  // Explicit Turnstile render on the register tab, only when configured.
+  useEffect(() => {
+    if (!needsTurnstile) return undefined
+    let alive = true
+    setTurnstileToken('')
+    setTurnstileError('')
+    const container = turnstileContainer.current
+    loadTurnstile()
+      .then(() => {
+        if (!alive || !container) return
+        try {
+          turnstileWidget.current = window.turnstile.render(container, {
+            sitekey: siteKey,
+            theme: 'dark',
+            callback: token => {
+              if (!alive) return
+              setTurnstileToken(token || '')
+              setTurnstileError('')
+            },
+            'expired-callback': () => {
+              if (!alive) return
+              setTurnstileToken('')
+              setTurnstileError(t('Human verification expired — please complete it again.'))
+            },
+            'error-callback': () => {
+              if (!alive) return
+              setTurnstileToken('')
+              setTurnstileError(t('Human verification failed to load. Please retry.'))
+            },
+          })
+        } catch {
+          setTurnstileError(t(TURNSTILE_FAILED))
+        }
+      })
+      .catch(() => {
+        if (alive) setTurnstileError(t(TURNSTILE_FAILED))
+      })
+    return () => {
+      alive = false
+      const id = turnstileWidget.current
+      turnstileWidget.current = null
+      if (id != null) {
+        try { window.turnstile?.remove(id) } catch {}
+      }
+      if (container) container.innerHTML = ''
+    }
+  }, [needsTurnstile, siteKey, turnstileAttempt])
+
+  function resetTurnstile() {
+    setTurnstileToken('')
+    const id = turnstileWidget.current
+    if (id != null && window.turnstile?.reset) {
+      try { window.turnstile.reset(id) } catch {}
+    }
+  }
 
   async function submit(e) {
     e.preventDefault()
+    if (busy) return
+    if (tab === 'register' && configError) {
+      setError(configError)
+      return
+    }
+    if (tab === 'register' && configLoading) {
+      setError(t('Still checking sign-up protection — try again in a moment.'))
+      return
+    }
+    if (needsTurnstile && !turnstileToken) {
+      setError(t('Please complete the human verification first.'))
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -37,12 +166,14 @@ export default function LoginPage() {
         : await register(username.trim().toLowerCase(), password, displayName.trim(), {
             country,
             ...(language ? { language } : {}),
-          })
+          }, needsTurnstile ? turnstileToken : '')
       setToken(me.token)
       setAuth(me)
       navigate(from, { replace: true })
     } catch (err) {
       setError(err.message || 'Something went wrong.')
+      // Turnstile tokens are single-use; a failed attempt needs a fresh one.
+      if (needsTurnstile) resetTurnstile()
     } finally {
       setBusy(false)
     }
@@ -132,6 +263,38 @@ export default function LoginPage() {
             )}
           </label>
 
+          {needsTurnstile && (
+            <div className="rounded-lg border border-aria-border bg-aria-bg px-3 py-3">
+              <div ref={turnstileContainer} className="flex justify-center min-h-[65px]" />
+              {turnstileError && (
+                <div className="mt-2 flex items-start justify-between gap-2">
+                  <p className="text-[11px] text-red-300 break-words">{turnstileError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setTurnstileAttempt(n => n + 1)}
+                    className="text-[11px] text-aria-accent-light hover:underline shrink-0"
+                  >
+                    {t('Retry')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'register' && configError && (
+            <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2">
+              <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-200 break-words flex-1">{configError}</p>
+              <button
+                type="button"
+                onClick={() => setConfigAttempt(n => n + 1)}
+                className="text-[11px] text-aria-accent-light hover:underline shrink-0"
+              >
+                {t('Retry')}
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/25 rounded-lg px-3 py-2">
               <AlertTriangle size={14} className="text-red-400 shrink-0 mt-0.5" />
@@ -141,7 +304,11 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={busy || !username || !password}
+            disabled={
+              busy || !username || !password ||
+              (tab === 'register' &&
+                (configLoading || !!configError || (!!siteKey && !turnstileToken)))
+            }
             className="w-full py-2.5 rounded-full bg-aria-accent hover:bg-aria-accent-dark shadow-accent-glow disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none text-white text-sm font-medium transition-all"
           >
             {busy ? 'Please wait…' : tab === 'login' ? t('Sign in') : t('Create account')}

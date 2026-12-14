@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  ARIA online — launchd template (example, no secrets in this file).
+
+  Install (replace YOUR_USERNAME first):
+    cp deploy/com.aria.online.plist.example ~/Library/LaunchAgents/com.aria.online.plist
+    # edit the three /Users/YOUR_USERNAME/... paths below
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aria.online.plist
+
+  Remove:
+    launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.aria.online.plist
+
+  The launcher reads ~/.aria_online.env itself; keep the secrets there.
+  KeepAlive restarts it after a crash; run `bin/aria-online stop` (which
+  unloads nothing) only after bootout, otherwise launchd restarts it.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.aria.online</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOUR_USERNAME/Projects/ARIA/aria-2/bin/aria-online</string>
+    <string>start</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/YOUR_USERNAME/Projects/ARIA/aria-2</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>/Users/YOUR_USERNAME</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/YOUR_USERNAME/.aria_data_online/logs/launchd.out.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/YOUR_USERNAME/.aria_data_online/logs/launchd.err.log</string>
+</dict>
+</plist>

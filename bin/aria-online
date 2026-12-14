@@ -1,0 +1,415 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────
+#  ARIA online launcher — a SEPARATE, public instance on 127.0.0.1:8001
+#
+#  This never touches the local app on :8000. It runs its own data dir,
+#  accounts mode, the built frontend, an optional ngrok tunnel, and
+#  caffeinate so the Mac stays awake while students are connected.
+#
+#  Usage:
+#    bin/aria-online [start] [--no-tunnel] [--env FILE]
+#    bin/aria-online stop   [--env FILE]
+#    bin/aria-online status [--env FILE]
+#
+#  Env file defaults to ~/.aria_online.env (never committed). See
+#  deploy/online.env.example and docs/ONLINE.md.
+# ─────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+COMMAND="start"
+USE_TUNNEL=1
+ENV_FILE="${ARIA_ONLINE_ENV_FILE:-$HOME/.aria_online.env}"
+PID_DIR=""
+DATA_DIR=""
+PORT=""
+NGROK_PID=""
+BACKEND_PID=""
+CAFFEINATE_PID=""
+
+usage() {
+  cat <<'USAGE'
+ARIA online launcher (separate instance on 127.0.0.1:8001)
+
+Usage:
+  bin/aria-online [start] [--no-tunnel] [--env FILE]
+  bin/aria-online stop   [--env FILE]
+  bin/aria-online status [--env FILE]
+
+Commands:
+  start        Start the online backend (+ ngrok unless --no-tunnel).
+               This is the default command.
+  stop         Stop the launcher and every child it started.
+  status       Show process/health/URL state.
+
+Options:
+  --env FILE   Env file to source (default: ~/.aria_online.env).
+  --no-tunnel  Do not start ngrok; the instance stays loopback-only.
+  -h, --help   Show this help.
+
+The online instance uses its own data dir (~/.aria_data_online by default)
+and never serves or binds the local app's port 8000.
+USAGE
+}
+
+warn() { printf 'aria-online: %s\n' "$*" >&2; }
+die() { printf 'aria-online: %s\n' "$*" >&2; exit 1; }
+
+while (($# > 0)); do
+  case "$1" in
+    start|stop|status) COMMAND="$1"; shift ;;
+    --no-tunnel) USE_TUNNEL=0; shift ;;
+    --env)
+      (($# >= 2)) || die "--env needs a file path"
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*) ENV_FILE="${1#*=}"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+done
+
+case "$ENV_FILE" in
+  "~/"*) ENV_FILE="$HOME/${ENV_FILE#\~/}" ;;
+esac
+
+registration_open() {
+  # Mirrors services/accounts.open_registration(): anything except an
+  # explicit 0/false/no keeps public signup open (and needs Turnstile).
+  case "$(printf '%s' "${1:-1}" | tr '[:upper:]' '[:lower:]')" in
+    0|false|no) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+load_env_file() {
+  local required="${1:-0}"
+  if [[ ! -f "$ENV_FILE" ]]; then
+    if [[ "$required" == "1" ]]; then
+      die "env file not found: $ENV_FILE
+Copy deploy/online.env.example to ~/.aria_online.env, fill it in, then:
+  chmod 600 ~/.aria_online.env"
+    fi
+    warn "env file not found: $ENV_FILE (using defaults for $COMMAND)"
+    return 0
+  fi
+  [[ -r "$ENV_FILE" ]] || die "env file is not readable: $ENV_FILE"
+  if [[ "$required" == "1" ]]; then
+    local perms
+    perms="$(stat -f '%Lp' "$ENV_FILE" 2>/dev/null || stat -c '%a' "$ENV_FILE" 2>/dev/null || true)"
+    case "$perms" in
+      400|600|"") ;;
+      *) warn "env file is readable by other users ($perms); run: chmod 600 $ENV_FILE" ;;
+    esac
+  fi
+  set -a
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  set +a
+}
+
+normalize_env() {
+  PORT="${ARIA_ONLINE_PORT:-8001}"
+  DATA_DIR="${ARIA_DATA_DIR:-$HOME/.aria_data_online}"
+  case "$DATA_DIR" in
+    "~/"*) DATA_DIR="$HOME/${DATA_DIR#\~/}" ;;
+  esac
+  PID_DIR="$DATA_DIR/pids"
+  LOG_DIR="$DATA_DIR/logs"
+}
+
+pid_alive() {
+  local pid="${1:-}"
+  [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
+pid_matches() {
+  local pid="$1" needle="$2" cmd
+  cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+  [[ -n "$cmd" && "$cmd" == *"$needle"* ]]
+}
+
+read_pid() {
+  local file="$1"
+  [[ -f "$file" ]] || return 1
+  cat "$file" 2>/dev/null
+}
+
+terminate_pidfile() {
+  local file="$1" needle="$2" pid
+  pid="$(read_pid "$file" || true)"
+  [[ -n "$pid" ]] || return 0
+  pid_alive "$pid" || return 0
+  [[ -z "$needle" ]] || pid_matches "$pid" "$needle" || return 0
+  kill -TERM "$pid" 2>/dev/null || true
+}
+
+cleanup() {
+  trap - EXIT INT TERM HUP
+  set +e
+  [[ -n "${PID_DIR:-}" ]] || return 0
+  local pids=() file pid
+  for file in "$PID_DIR/ngrok.pid" "$PID_DIR/backend.pid" "$PID_DIR/caffeinate.pid"; do
+    pid="$(read_pid "$file" || true)"
+    if pid_alive "$pid"; then
+      pids+=("$pid")
+      kill -TERM "$pid" 2>/dev/null || true
+    fi
+    rm -f "$file"
+  done
+  # Give uvicorn/ngrok a moment for a graceful shutdown, then insist.
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    local alive=0
+    for pid in "${pids[@]:-}"; do
+      pid_alive "$pid" && alive=1
+    done
+    ((alive)) || break
+    sleep 0.5
+  done
+  for pid in "${pids[@]:-}"; do
+    pid_alive "$pid" && kill -KILL "$pid" 2>/dev/null || true
+  done
+  rm -f "$PID_DIR/launcher.pid"
+}
+
+on_signal() {
+  printf '\nStopping ARIA online...\n'
+  exit 0
+}
+
+require_start_config() {
+  [[ "$AUTH_MODE" == "accounts" ]] || die \
+    "ARIA_AUTH_MODE must be 'accounts' for the public online instance (got '$AUTH_MODE')."
+
+  [[ "$PORT" =~ ^[0-9]+$ ]] || die "ARIA_ONLINE_PORT must be a number (got '$PORT')."
+  ((PORT >= 1 && PORT <= 65535)) || die "ARIA_ONLINE_PORT is out of range."
+  ((PORT != 8000)) || die "Refusing to bind port 8000 — that is the local app. The online instance uses 8001."
+
+  [[ "$OPEN_REGISTRATION" != "" ]] || OPEN_REGISTRATION=1
+  if registration_open "$OPEN_REGISTRATION"; then
+    [[ -n "${TURNSTILE_SITE_KEY:-}" ]] || die \
+      "Open registration requires TURNSTILE_SITE_KEY (Cloudflare Turnstile). Set it in $ENV_FILE."
+    [[ -n "${TURNSTILE_SECRET_KEY:-}" ]] || die \
+      "Open registration requires TURNSTILE_SECRET_KEY (Cloudflare Turnstile). Set it in $ENV_FILE."
+    [[ "$TURNSTILE_SITE_KEY" =~ ^[0-9]x[0-9A-Za-z]+$ ]] || die \
+      "TURNSTILE_SITE_KEY does not look like a Cloudflare key (expected 0x… or a 1x/2x/3x test key)."
+    [[ "$TURNSTILE_SECRET_KEY" =~ ^[0-9]x[0-9A-Za-z]+$ ]] || die \
+      "TURNSTILE_SECRET_KEY does not look like a Cloudflare key (expected 0x… or a 1x/2x/3x test key)."
+    ((${#TURNSTILE_SITE_KEY} >= 18 && ${#TURNSTILE_SECRET_KEY} >= 18)) || die \
+      "Turnstile keys look truncated; copy them again from the Cloudflare dashboard."
+  fi
+
+  [[ -n "${ARIA_ONLINE_ADMIN_USER:-}" ]] || die \
+    "ARIA_ONLINE_ADMIN_USER is required so the first online admin can be bootstrapped."
+  [[ -x "$PYTHON_BIN" ]] || die "Python venv not found at $PYTHON_BIN (set ARIA_PYTHON or create .venv)."
+  [[ -f "$ROOT_DIR/frontend/dist/index.html" ]] || die \
+    "Frontend build missing: frontend/dist/index.html. Run: cd frontend && npm run build"
+
+  if ((USE_TUNNEL)); then
+    command -v ngrok >/dev/null 2>&1 || die \
+      "ngrok is not installed (or not on PATH). Install it, or start with --no-tunnel."
+    [[ -n "${NGROK_DOMAIN:-}" ]] || die \
+      "NGROK_DOMAIN is required for the tunnel (the host only, e.g. aria-yourname.ngrok-free.app)."
+    case "$NGROK_DOMAIN" in
+      *"://"*) die "NGROK_DOMAIN must be a host only, without https://." ;;
+      *.*) ;;
+      *) die "NGROK_DOMAIN does not look like a host: $NGROK_DOMAIN" ;;
+    esac
+    if [[ -z "${NGROK_AUTHTOKEN:-}" ]] && ! ngrok config check >/dev/null 2>&1; then
+      die "NGROK_AUTHTOKEN is empty and ngrok has no configured authtoken. Run 'ngrok config add-authtoken <TOKEN>' or set NGROK_AUTHTOKEN in $ENV_FILE."
+    fi
+  fi
+}
+
+cmd_start() {
+  load_env_file 1
+  normalize_env
+  AUTH_MODE="${ARIA_AUTH_MODE:-local}"
+  OPEN_REGISTRATION="${ARIA_OPEN_REGISTRATION:-1}"
+  PYTHON_BIN="${ARIA_PYTHON:-$ROOT_DIR/.venv/bin/python}"
+
+  require_start_config
+
+  mkdir -p "$PID_DIR" "$LOG_DIR" "$DATA_DIR"
+  chmod 700 "$DATA_DIR" 2>/dev/null || true
+
+  local old_pid
+  old_pid="$(read_pid "$PID_DIR/launcher.pid" || true)"
+  if pid_alive "$old_pid" && pid_matches "$old_pid" "aria-online"; then
+    die "already running (launcher pid $old_pid). Use '$0 status' or '$0 stop'."
+  fi
+  rm -f "$PID_DIR/launcher.pid"
+
+  if command -v lsof >/dev/null 2>&1; then
+    if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+      die "port $PORT is already in use — refusing to start (never touching the local app on :8000)."
+    fi
+  elif curl -sf --max-time 1 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+    die "something is already answering on 127.0.0.1:$PORT — refusing to start."
+  fi
+
+  printf '%s\n' "$$" > "$PID_DIR/launcher.pid"
+  trap cleanup EXIT
+  trap on_signal INT TERM HUP
+
+  printf 'Bootstrapping the online admin (idempotent)...\n'
+  if ! (
+    cd "$ROOT_DIR"
+    ARIA_DATA_DIR="$DATA_DIR" "$PYTHON_BIN" scripts/online_bootstrap.py
+  ); then
+    die "admin bootstrap failed; not starting the online instance."
+  fi
+  # The password is only needed by the bootstrap step; do not hand it to
+  # the long-running backend process (or any of its children).
+  unset ARIA_ONLINE_ADMIN_PASSWORD
+
+  if command -v caffeinate >/dev/null 2>&1; then
+    caffeinate -dimsu >/dev/null 2>&1 &
+    CAFFEINATE_PID=$!
+    printf '%s\n' "$CAFFEINATE_PID" > "$PID_DIR/caffeinate.pid"
+  else
+    warn "caffeinate not found; the Mac may sleep while the tunnel is up."
+  fi
+
+  printf 'Starting backend on 127.0.0.1:%s...\n' "$PORT"
+  (
+    cd "$ROOT_DIR/backend"
+    ARIA_DATA_DIR="$DATA_DIR" \
+    ARIA_SERVE_UI=1 \
+    ARIA_LOCAL_TOOLS=0 \
+    ARIA_COMPUTER_DISABLED=1 \
+    ARIA_COMPUTER_USE_DISABLED=1 \
+      exec "$PYTHON_BIN" -m uvicorn main:app \
+        --host 127.0.0.1 --port "$PORT" \
+        --proxy-headers --forwarded-allow-ips=127.0.0.1
+  ) >>"$LOG_DIR/backend.log" 2>&1 &
+  BACKEND_PID=$!
+  printf '%s\n' "$BACKEND_PID" > "$PID_DIR/backend.pid"
+
+  local i ready=0
+  for ((i = 0; i < 60; i++)); do
+    if ! pid_alive "$BACKEND_PID"; then
+      warn "backend exited during startup. Last log lines:"
+      tail -n 20 "$LOG_DIR/backend.log" >&2 || true
+      die "online backend failed to start."
+    fi
+    if curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+    sleep 1
+  done
+  ((ready)) || die "backend did not become healthy within 60s (see $LOG_DIR/backend.log)."
+
+  if ((USE_TUNNEL)); then
+    printf 'Starting ngrok for %s...\n' "$NGROK_DOMAIN"
+    # NGROK_AUTHTOKEN (when present) was exported by the sourced env file;
+    # ngrok reads it directly, so the token never appears in the process
+    # argument list. A globally configured authtoken works too.
+    ngrok http "$PORT" --url "https://$NGROK_DOMAIN" >>"$LOG_DIR/ngrok.log" 2>&1 &
+    NGROK_PID=$!
+    printf '%s\n' "$NGROK_PID" > "$PID_DIR/ngrok.pid"
+    sleep 2
+    if ! pid_alive "$NGROK_PID"; then
+      warn "ngrok exited during startup. Last log lines:"
+      tail -n 20 "$LOG_DIR/ngrok.log" >&2 || true
+      die "ngrok failed to start (see $LOG_DIR/ngrok.log)."
+    fi
+  fi
+
+  printf '\n'
+  printf '  ARIA online is running\n'
+  printf '  Local:  http://127.0.0.1:%s\n' "$PORT"
+  if ((USE_TUNNEL)); then
+    printf '  Public: https://%s\n' "$NGROK_DOMAIN"
+  else
+    printf '  Tunnel: disabled (--no-tunnel)\n'
+  fi
+  printf '  Data:   %s\n' "$DATA_DIR"
+  printf '  Logs:   %s\n' "$LOG_DIR"
+  printf '  Stop:   %s stop\n\n' "$0"
+
+  # Keep the foreground process alive as the supervisor. Ctrl+C / TERM
+  # runs cleanup and stops every child we started.
+  wait "$BACKEND_PID"
+}
+
+cmd_stop() {
+  load_env_file 0
+  normalize_env
+
+  local launcher_pid
+  launcher_pid="$(read_pid "$PID_DIR/launcher.pid" || true)"
+  if pid_alive "$launcher_pid" && pid_matches "$launcher_pid" "aria-online"; then
+    printf 'Stopping ARIA online (pid %s)...\n' "$launcher_pid"
+    kill -TERM "$launcher_pid" 2>/dev/null || true
+    local i
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      pid_alive "$launcher_pid" || break
+      sleep 0.5
+    done
+    if pid_alive "$launcher_pid"; then
+      kill -KILL "$launcher_pid" 2>/dev/null || true
+    fi
+  fi
+
+  # If the launcher was killed hard (or its pidfile is stale), stop the
+  # children it recorded. Only processes whose command matches are touched.
+  terminate_pidfile "$PID_DIR/ngrok.pid" "ngrok"
+  terminate_pidfile "$PID_DIR/backend.pid" "uvicorn main:app"
+  terminate_pidfile "$PID_DIR/caffeinate.pid" "caffeinate"
+  rm -f "$PID_DIR/launcher.pid" "$PID_DIR/backend.pid" "$PID_DIR/ngrok.pid" "$PID_DIR/caffeinate.pid"
+  printf 'ARIA online stopped.\n'
+}
+
+cmd_status() {
+  load_env_file 0
+  normalize_env
+  local running=0
+
+  local launcher_pid
+  launcher_pid="$(read_pid "$PID_DIR/launcher.pid" || true)"
+  if pid_alive "$launcher_pid" && pid_matches "$launcher_pid" "aria-online"; then
+    printf 'Launcher: running (pid %s)\n' "$launcher_pid"
+    running=1
+  else
+    printf 'Launcher: not running\n'
+  fi
+
+  if curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+    printf 'Health:   ok (http://127.0.0.1:%s/api/health)\n' "$PORT"
+  else
+    printf 'Health:   no response on 127.0.0.1:%s\n' "$PORT"
+  fi
+
+  local name file pid
+  for name in backend ngrok caffeinate; do
+    file="$PID_DIR/$name.pid"
+    pid="$(read_pid "$file" || true)"
+    if pid_alive "$pid"; then
+      printf '%s: running (pid %s)\n' "$name" "$pid"
+    else
+      printf '%s: not running\n' "$name"
+    fi
+  done
+
+  if [[ -n "${NGROK_DOMAIN:-}" ]]; then
+    printf 'Public:   https://%s\n' "$NGROK_DOMAIN"
+  fi
+  printf 'Data:     %s\n' "$DATA_DIR"
+
+  ((running)) || return 1
+  return 0
+}
+
+case "$COMMAND" in
+  start) cmd_start ;;
+  stop) cmd_stop ;;
+  status) cmd_status ;;
+  *) usage >&2; die "unknown command: $COMMAND" ;;
+esac
