@@ -122,6 +122,7 @@ def _me_payload(user: dict) -> dict:
     return {
         "id": user["id"],
         "username": user["username"],
+        "email": user.get("email") or "",
         "display_name": user["display_name"],
         "role": user["role"],
         "plan": user["plan"],
@@ -172,8 +173,29 @@ async def register(request: Request):
         )
     body = await request.json()
     username = str(body.get("username", "")).strip().lower()
+    email = accounts.normalize_email(str(body.get("email", "")))
     password = str(body.get("password", ""))
     display = str(body.get("display_name", "")).strip()[:64] or None
+
+    # Email-first public signup. Existing API/CLI callers that create a local
+    # or admin-provisioned account can still omit email; the online profile
+    # requires it. A blank username is derived from the email local part.
+    if _online_profile() and not email:
+        raise HTTPException(status_code=400, detail="Email is required to sign up.")
+    if email:
+        email_problem = accounts.validate_email(email)
+        if email_problem:
+            raise HTTPException(status_code=400, detail=email_problem)
+    if not username:
+        if not email:
+            raise HTTPException(
+                status_code=400, detail="Username or email is required."
+            )
+        try:
+            username = accounts.suggest_username(email)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+
     remote_ip = request.client.host if request.client else "unknown"
 
     retry_after, signup_claim = _claim_signup_slot(remote_ip)
@@ -212,7 +234,7 @@ async def register(request: Request):
         )
 
     try:
-        user = accounts.create_user(username, password, display)
+        user = accounts.create_user(username, password, display, email=email or None)
     except ValueError as e:
         _release_signup_slot(remote_ip, signup_claim)
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -261,7 +283,7 @@ async def login(request: Request):
     if user is None:
         accounts.record_login_result(key, False)
         audit_log(None, username, "login", outcome="failed", meta={"ip": ip})
-        raise HTTPException(status_code=401, detail="Wrong username or password.")
+        raise HTTPException(status_code=401, detail="Wrong email/username or password.")
     accounts.record_login_result(key, True)
     accounts.set_last_seen(user["id"])
     token = accounts.create_session(user["id"])

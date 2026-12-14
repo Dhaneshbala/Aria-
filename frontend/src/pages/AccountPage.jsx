@@ -94,6 +94,9 @@ export default function AccountPage() {
           </button>
         </form>
         <p className="text-[10px] text-[#6E6A62] mt-2">Signed in as {user?.username} · role: {user?.role}</p>
+        {user?.email && (
+          <p className="text-[10px] text-[#6E6A62] mt-1 break-all">{user.email}</p>
+        )}
       </section>
 
       <section className="bg-[#1A1918] border border-aria-border rounded-xl p-4 mb-4">

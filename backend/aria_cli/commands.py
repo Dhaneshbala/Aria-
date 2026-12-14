@@ -428,17 +428,19 @@ async def cmd_login(
     username = str(getattr(args, "username", "") or "").strip()
     if not username:
         if not sys.stdin.isatty():
-            raise CliError("Pass --username when stdin is not a terminal.")
-        username = input("Username: ").strip()
+            raise CliError(
+                "Pass --username (email or username) when stdin is not a terminal."
+            )
+        username = input("Email or username: ").strip()
     if not username:
-        raise CliError("A username is required.")
+        raise CliError("An email or username is required.")
 
     password = _read_password(args, f"Password for {username}: ")
     try:
         data = await client.login(username, password)
     except ApiError as exc:
         if exc.status_code == 401:
-            raise CliError("Wrong username or password.") from exc
+            raise CliError("Wrong email/username or password.") from exc
         if exc.status_code == 429:
             raise CliError(
                 "Too many attempts; wait a few minutes and try again."

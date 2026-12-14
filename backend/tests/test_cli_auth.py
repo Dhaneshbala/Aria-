@@ -110,7 +110,7 @@ def test_login_wrong_password_is_user_facing(monkeypatch, token_file):
     fake.login_error = ApiError("nope", status_code=401)
     console, _, _ = _console()
 
-    with pytest.raises(CliError, match="Wrong username or password"):
+    with pytest.raises(CliError, match="Wrong email/username or password"):
         _run(cmd_login(args, fake, console))
     assert not token_file.exists()
 

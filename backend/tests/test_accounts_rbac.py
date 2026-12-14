@@ -15,6 +15,7 @@ limitation is documented, not hidden.
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 import respx
@@ -96,6 +97,77 @@ def test_registration_defaults_to_student(monkeypatch):
     assert me["role"] == "student"
     assert me["plan"] == "free"
     assert me["token"].startswith("ses_")
+
+
+def test_email_signup_derives_username_and_email_login(monkeypatch):
+    accounts_mode(monkeypatch)
+    c = client()
+    email = "Student.One+Forms@School.Example"
+
+    r = c.post(
+        "/api/auth/register",
+        json={"email": email, "password": "SturdyPass123"},
+    )
+    assert r.status_code == 200, r.text
+    me = r.json()
+    assert me["email"] == "student.one+forms@school.example"
+    assert me["username"] == "student.one-forms"
+    assert login(c, email.upper())["username"] == me["username"]
+    assert login(c, me["username"])["username"] == me["username"]
+
+
+def test_email_validation_and_duplicate_email(monkeypatch):
+    from services import accounts
+
+    assert accounts.validate_email("student@school.example") is None
+    assert "contain @" in accounts.validate_email("student.school.example")
+    assert accounts.validate_email("") == "Email is required."
+    assert "64" in accounts.validate_email("a" * 65 + "@school.example")
+    too_long = "a" * 64 + "@" + ("b" * 186) + ".com"
+    assert "254" in accounts.validate_email(too_long)
+
+    accounts_mode(monkeypatch)
+    c = client()
+    first = c.post(
+        "/api/auth/register",
+        json={
+            "username": "emailone",
+            "email": "dup@school.example",
+            "password": "SturdyPass123",
+        },
+    )
+    assert first.status_code == 200, first.text
+    second = c.post(
+        "/api/auth/register",
+        json={
+            "username": "emailtwo",
+            "email": "DUP@school.example",
+            "password": "SturdyPass123",
+        },
+    )
+    assert second.status_code == 400
+    assert "email" in second.json()["detail"].lower()
+
+
+def test_schema_migration_adds_email_to_legacy_db(tmp_path, monkeypatch):
+    from models import database
+    from services import accounts
+
+    db_path = tmp_path / "app.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " username TEXT NOT NULL UNIQUE)"
+        )
+    monkeypatch.setattr(database, "DATA_DIR", tmp_path)
+
+    accounts._init_schema()
+
+    with sqlite3.connect(db_path) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        indexes = {row[1] for row in conn.execute("PRAGMA index_list(users)")}
+    assert "email" in columns
+    assert "idx_users_email" in indexes
 
 
 def test_weak_or_duplicate_registration_rejected(monkeypatch):

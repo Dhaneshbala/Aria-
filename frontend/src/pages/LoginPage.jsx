@@ -47,6 +47,7 @@ export default function LoginPage() {
   const setAuth = useStore(s => s.setAuth)
   const [tab, setTab] = useState('login') // login | register
   const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   // New accounts pick their country + teaching language right here
@@ -164,6 +165,7 @@ export default function LoginPage() {
       const me = tab === 'login'
         ? await login(username.trim().toLowerCase(), password)
         : await register(username.trim().toLowerCase(), password, displayName.trim(), {
+            email: email.trim().toLowerCase(),
             country,
             ...(language ? { language } : {}),
           }, needsTurnstile ? turnstileToken : '')
@@ -216,6 +218,22 @@ export default function LoginPage() {
           {tab === 'register' && (
             <>
               <label className="block">
+                <span className="text-[11px] text-aria-muted">{t('Email')}</span>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  autoComplete="email"
+                  maxLength={254}
+                  required
+                  placeholder="you@school.edu"
+                  className="mt-1 w-full bg-aria-bg border border-aria-border rounded-lg px-3 py-2 text-sm text-aria-text placeholder-aria-muted transition-colors focus:border-aria-accent focus:ring-2 focus:ring-aria-accent/25 outline-none"
+                />
+                <span className="text-[10px] text-aria-muted/70 mt-1 block">
+                  {t('Use your full email address; you can sign in with it later.')}
+                </span>
+              </label>
+              <label className="block">
                 <span className="text-[11px] text-aria-muted">{t('Display name')} ({'optional'})</span>
                 <input
                   value={displayName}
@@ -237,14 +255,23 @@ export default function LoginPage() {
             </>
           )}
           <label className="block">
-            <span className="text-[11px] text-aria-muted">{t('Username')}</span>
+            <span className="text-[11px] text-aria-muted">
+              {tab === 'login' ? t('Email or username') : `${t('Username')} (optional)`}
+            </span>
             <input
               value={username}
               onChange={e => setUsername(e.target.value)}
               autoComplete="username"
-              required
+              required={tab !== 'register'}
+              maxLength={tab === 'login' ? 254 : 32}
+              placeholder={tab === 'register' ? t('Leave blank to generate from your email') : ''}
               className="mt-1 w-full bg-aria-bg border border-aria-border rounded-lg px-3 py-2 text-sm text-aria-text placeholder-aria-muted transition-colors focus:border-aria-accent focus:ring-2 focus:ring-aria-accent/25 outline-none"
             />
+            {tab === 'register' && username && (
+              <span className="text-[10px] text-aria-muted/70 mt-1 block">
+                {t('3–32 chars: letters, digits, . _ -')}
+              </span>
+            )}
           </label>
           <label className="block">
             <span className="text-[11px] text-aria-muted">{t('Password')}</span>
@@ -305,7 +332,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={
-              busy || !username || !password ||
+              busy || !password || (tab === 'login' ? !username : !email) ||
               (tab === 'register' &&
                 (configLoading || !!configError || (!!siteKey && !turnstileToken)))
             }

@@ -38,6 +38,19 @@ _ROLES = ("student", "admin", "superadmin")
 _MIN_PASSWORD = 10
 _USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 
+# Email is signup identity, not a username. RFC 5321 caps the whole address
+# at 254 characters (64 local, 253 domain); a domain must contain a dot here
+# so public signup does not accidentally accept intranet-only addresses.
+_EMAIL_MAX = 254
+_EMAIL_LOCAL_MAX = 64
+_EMAIL_DOMAIN_MAX = 253
+_EMAIL_RE = re.compile(
+    r"^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+    r"(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+    r"@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+)
+
 DEFAULT_LOCAL_USER = "local-owner"
 
 
@@ -79,6 +92,7 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
+  email TEXT,
   display_name TEXT,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'student',
@@ -113,6 +127,17 @@ def _iso(dt: datetime) -> str:
 def _init_schema() -> None:
     with closing(_cx()) as conn, conn:
         conn.executescript(_SCHEMA)
+        # Migrate databases created before email-first signup. Null emails
+        # are allowed; the partial unique index permits many legacy rows.
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "email" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email"
+            " ON users(email) WHERE email IS NOT NULL"
+        )
 
 
 # ---------------------------------------------------------------- hashing
@@ -153,12 +178,61 @@ def validate_username(username: str) -> str | None:
     return None
 
 
+def normalize_email(email: str) -> str:
+    """Store/lookup emails case-insensitively (common account convention)."""
+    return str(email or "").strip().lower()
+
+
+def validate_email(email: str) -> str | None:
+    email = normalize_email(email)
+    if not email:
+        return "Email is required."
+    if len(email) > _EMAIL_MAX:
+        return f"Email must be {_EMAIL_MAX} characters or fewer."
+    local, sep, domain = email.rpartition("@")
+    if not sep:
+        return "Email must contain @."
+    if len(local) > _EMAIL_LOCAL_MAX:
+        return f"The part before @ must be {_EMAIL_LOCAL_MAX} characters or fewer."
+    if len(domain) > _EMAIL_DOMAIN_MAX:
+        return "The email domain is too long."
+    if not _EMAIL_RE.match(email):
+        return "Enter a valid email address."
+    return None
+
+
 def validate_password(password: str) -> str | None:
     if len(password) < _MIN_PASSWORD:
         return f"At least {_MIN_PASSWORD} characters."
     if not re.search(r"[A-Za-z]", password) or not re.search(r"[0-9]", password):
         return "Must contain letters and digits."
     return None
+
+
+def username_from_email(email: str) -> str:
+    """A safe short username derived from the email local part."""
+    local = normalize_email(email).rpartition("@")[0]
+    candidate = re.sub(r"[^a-z0-9._-]+", "-", local).strip("._-")
+    candidate = re.sub(r"-{2,}", "-", candidate)
+    if len(candidate) < 3:
+        candidate = f"user-{candidate}" if candidate else "user"
+    candidate = candidate[:32].strip("._-")
+    if not candidate or not candidate[0].isalnum():
+        candidate = ("u" + candidate)[:32]
+    return candidate
+
+
+def suggest_username(email: str) -> str:
+    """Derive a unique username; callers still handle the DB race."""
+    base = username_from_email(email)
+    if get_user_by_username(base) is None:
+        return base
+    for suffix_number in range(2, 100):
+        suffix = f"-{suffix_number}"
+        candidate = (base[: 32 - len(suffix)].rstrip("._-") + suffix).strip("._-")
+        if len(candidate) >= 3 and get_user_by_username(candidate) is None:
+            return candidate
+    raise ValueError("Could not generate a username; please choose one.")
 
 
 # ------------------------------------------------------------------ users
@@ -199,20 +273,27 @@ def create_user(
     password: str,
     display_name: str | None = None,
     role: str = "student",
+    email: str | None = None,
 ) -> dict[str, Any]:
+    email = normalize_email(email) if email else None
     msg = validate_username(username) or validate_password(password)
+    if email:
+        msg = msg or validate_email(email)
     if msg:
         raise ValueError(msg)
     if role not in _ROLES:
         raise ValueError("Unknown role.")
+    if email and get_user_by_email(email):
+        raise ValueError("An account with that email already exists.")
     with _LOCK, closing(_cx()) as conn, conn:
         try:
             conn.execute(
-                "INSERT INTO users (username, display_name, password_hash,"
+                "INSERT INTO users (username, email, display_name, password_hash,"
                 " role, status, plan, created_at, last_seen_at)"
-                " VALUES (?, ?, ?, ?, 'active', 'free', ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, 'active', 'free', ?, ?)",
                 (
                     username,
+                    email,
                     display_name or username,
                     hash_password(password),
                     role,
@@ -221,6 +302,8 @@ def create_user(
                 ),
             )
         except sqlite3.IntegrityError as e:
+            if email and get_user_by_email(email):
+                raise ValueError("An account with that email already exists.") from e
             raise ValueError("That username is already taken.") from e
         row = conn.execute(
             "SELECT * FROM users WHERE username = ?", (username,)
@@ -236,6 +319,17 @@ def get_user_by_username(username: str) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
 
+def get_user_by_email(email: str) -> dict[str, Any] | None:
+    normalized = normalize_email(email)
+    if not normalized:
+        return None
+    with closing(_cx()) as conn:
+        row = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (normalized,)
+        ).fetchone()
+    return dict(row) if row is not None else None
+
+
 def get_user_by_id(user_id: int) -> dict[str, Any] | None:
     with closing(_cx()) as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -243,7 +337,13 @@ def get_user_by_id(user_id: int) -> dict[str, Any] | None:
 
 
 def authenticate(username: str, password: str) -> dict[str, Any] | None:
-    user = get_user_by_username(username)
+    """Sign in with either a username or an email address."""
+    identifier = normalize_email(username)
+    user = (
+        get_user_by_email(identifier)
+        if "@" in identifier
+        else get_user_by_username(identifier)
+    )
     if user is None or user["status"] != "active":
         return None
     if not verify_password(password, user["password_hash"]):
@@ -486,7 +586,7 @@ def list_users(query: str = "", include_local: bool = False) -> list[dict[str, A
     """Minimal PII for admin support views: never passwords/tokens, never
     private content."""
     sql = (
-        "SELECT id, username, display_name, role, status, plan,"
+        "SELECT id, username, email, display_name, role, status, plan,"
         " created_at, last_seen_at FROM users"
     )
     params: list[Any] = []
@@ -495,9 +595,9 @@ def list_users(query: str = "", include_local: bool = False) -> list[dict[str, A
         where.append("username != ?")
         params.append(DEFAULT_LOCAL_USER)
     if query:
-        where.append("(username LIKE ? OR display_name LIKE ?)")
+        where.append("(username LIKE ? OR email LIKE ? OR display_name LIKE ?)")
         like = f"%{query}%"
-        params.extend([like, like])
+        params.extend([like, like, like])
     if where:
         sql += " WHERE " + " AND ".join(where)
     sql += " ORDER BY id"

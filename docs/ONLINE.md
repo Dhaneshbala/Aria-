@@ -24,6 +24,11 @@ ngrok static domain ──► 127.0.0.1:8001 (uvicorn, loopback only)
 - **Accounts mode is mandatory.** Every `/api` call except health, auth
   config, register and login needs a session. Public sign-ups are always
   students.
+- **Email-first student sign-up.** Registration requires a normalized
+  email (max 254 characters, must contain `@`); students can sign in with
+  that email or their generated username. Email ownership verification
+  and password reset are not implemented yet, so treat the email as a
+  login identifier, not a trusted recovery channel.
 - **Local tools are disabled** by the launcher's environment
   (`ARIA_LOCAL_TOOLS=0`, `ARIA_COMPUTER_DISABLED=1`,
   `ARIA_COMPUTER_USE_DISABLED=1`). The desktop computer-use stream

@@ -61,9 +61,18 @@ def local_mode(monkeypatch) -> None:
 
 
 def register(
-    c: TestClient, username: str, *, token: str | None = None, password="SturdyPass123"
+    c: TestClient,
+    username: str,
+    *,
+    token: str | None = None,
+    password="SturdyPass123",
+    email: str | None = None,
 ):
     body = {"username": username, "password": password}
+    if email is None:
+        email = f"{username}@example.com" if username else ""
+    if email:
+        body["email"] = email
     if token is not None:
         body["turnstile_token"] = token
     return c.post("/api/auth/register", json=body)
@@ -151,6 +160,72 @@ def test_online_profile_with_full_turnstile_can_register(monkeypatch):
     r = register(client(), "onlineguardfull", token="verified")
     assert r.status_code == 200, r.text
     assert r.json()["token"].startswith("ses_")
+
+
+def test_online_signup_requires_email(monkeypatch):
+    accounts_mode(monkeypatch, turnstile_keys=True)
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+
+    r = register(client(), "onlinenoemail", email="", token="verified")
+
+    assert r.status_code == 400
+    assert "Email" in r.json()["detail"]
+
+
+def test_online_signup_derives_username_and_logs_in_by_email(monkeypatch):
+    accounts_mode(monkeypatch, turnstile_keys=True)
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+
+    async def fake_verify(token, remote_ip=None):
+        return token == "verified"
+
+    monkeypatch.setattr(turnstile, "verify", fake_verify)
+    c = client()
+    email = "Dhanesh.Balavijayan@School.Example"
+
+    r = register(c, "", token="verified", email=email)
+
+    assert r.status_code == 200, r.text
+    me = r.json()
+    assert me["username"] == "dhanesh.balavijayan"
+    assert me["email"] == "dhanesh.balavijayan@school.example"
+
+    signed_in = c.post(
+        "/api/auth/login",
+        json={
+            "username": "DHANESH.BALAVIJAYAN@SCHOOL.EXAMPLE",
+            "password": "SturdyPass123",
+        },
+    )
+    assert signed_in.status_code == 200, signed_in.text
+
+
+def test_online_signup_rejects_invalid_and_duplicate_email(monkeypatch):
+    accounts_mode(monkeypatch, turnstile_keys=True)
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+
+    async def fake_verify(token, remote_ip=None):
+        return token == "verified"
+
+    monkeypatch.setattr(turnstile, "verify", fake_verify)
+    c = client()
+
+    bad = register(c, "onlinebademail", token="verified", email="not-an-email")
+    assert bad.status_code == 400
+    assert "@" in bad.json()["detail"]
+
+    too_long = "a" * 64 + "@" + ("b" * 186) + ".com"
+    assert len(too_long) > 254
+    long_response = register(c, "onlinelongemail", token="verified", email=too_long)
+    assert long_response.status_code == 400
+
+    first = register(c, "onlineemailfirst", token="verified", email="dup@example.com")
+    assert first.status_code == 200, first.text
+    duplicate = register(
+        c, "onlineemailsecond", token="verified", email="DUP@example.com"
+    )
+    assert duplicate.status_code == 400
+    assert "email" in duplicate.json()["detail"].lower()
 
 
 # ─────────────────────────────── Turnstile service

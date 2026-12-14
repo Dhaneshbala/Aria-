@@ -270,7 +270,7 @@ function UsersTab({ actions, reloadKey }) {
       <div className="flex items-center gap-2 bg-[#1A1918] border border-[#3B3835] rounded-full px-3 py-2 mb-3 w-full sm:w-72">
         <Search size={13} className="text-[#9C968A]" />
         <input
-          placeholder="Search usernames" value={q} onChange={e => setQ(e.target.value)}
+          placeholder="Search usernames or emails" value={q} onChange={e => setQ(e.target.value)}
           className="bg-transparent text-xs text-[#F0EEE9] placeholder-[#8A8578] flex-1 outline-none"
         />
       </div>
@@ -282,6 +282,9 @@ function UsersTab({ actions, reloadKey }) {
                 {u.display_name || u.username}
                 {u.username === me?.username && <span className="text-[#D97757]"> (you)</span>}
               </p>
+              {u.email && (
+                <p className="text-[10px] text-[#8A8578] mt-0.5 truncate">{u.email}</p>
+              )}
               <p className="text-[10px] text-[#8A8578] mt-0.5">
                 {u.username} · {u.role} · {u.plan} ·{' '}
                 <span className={u.status === 'active' ? 'text-green-400' : 'text-red-400'}>{u.status}</span>

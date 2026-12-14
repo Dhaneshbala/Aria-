@@ -40,8 +40,10 @@ relevant tests — not from filenames.
   default), CLI-bootstrapped admins, step-up-protected admin APIs, and
   per-account stores for chats, usage, wallets, todos, mistakes, exam
   plans, maths progress, study profile, notebooks, knowledge base and
-  prompt caches; system/backup/agent tools are admin-only. Honest edges
-  that remain: card payments (Stripe / Play Billing) are not implemented
+  prompt caches; system/backup/agent tools are admin-only. Email-first
+  signup validates and stores an email for login, but email ownership
+  verification and password reset are follow-ups. Honest edges that
+  remain: card payments (Stripe / Play Billing) are not implemented
   — the wallet accepts verified manual `payment` records only;
   `config.json` (model choice, cloud consent) stays a global operator
   setting; and the default `local` mode remains the recommended posture
