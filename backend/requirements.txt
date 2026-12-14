@@ -18,6 +18,14 @@ pillow>=12.3.0
 pytesseract>=0.3.10
 opencv-python-headless
 
+# Desktop shell (Study Buddy.app native window — backend/aria_window.py)
+pywebview>=5.4
+
+# macOS computer use (Accessibility + screen capture — computer_use_service)
+pyobjc-framework-Cocoa>=12.0; sys_platform == "darwin"
+pyobjc-framework-Quartz>=12.0; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=12.0; sys_platform == "darwin"
+
 # Voice (STT/TTS — imported in voice_service.py, youtube fallback)
 faster-whisper>=1.0.0
 # PyAV 19 removed the metadata_errors argument used by faster-whisper 1.2.x's
