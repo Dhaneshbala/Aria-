@@ -5,13 +5,17 @@ import { deleteConversation, searchConversations } from '../services/api'
 import {
   Plus, Search, Pin,
   Trash2, X, PanelLeft, Pencil, LogOut, ChevronsUpDown, Sun, Moon,
-  UserCog, Wallet as WalletIcon, ShieldCheck, LifeBuoy,
+  UserCog, Wallet as WalletIcon, ShieldCheck, LifeBuoy, Bot,
 } from 'lucide-react'
 import { BrandMark } from './Brand'
 import { showToast } from './Toast'
 import { useI18n } from '../i18n'
 import { logout, clearToken } from '../services/auth'
 import { renameConversation } from '../services/api'
+
+const NAV_ITEMS = [
+  { to: '/agents', label: 'Agents', icon: Bot },
+]
 
 export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen: mobileOpenProp, setMobileOpen: setMobileOpenProp }) {
   const { t } = useI18n() // re-render when the UI language changes
@@ -157,6 +161,35 @@ export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen
               <Plus size={16} />
             </button>
           )}
+        </div>
+
+        {/* Feature nav — one quiet row per destination */}
+        <div className="px-2 pb-2">
+          {NAV_ITEMS.map(item => {
+            const Icon = item.icon
+            const active = isActive(item.to)
+            return (
+              <button
+                key={item.to}
+                onClick={() => {
+                  navigate(item.to)
+                  if (window.innerWidth < 768) setMobileOpen(false)
+                }}
+                aria-current={active ? 'page' : undefined}
+                title={collapsed ? item.label : undefined}
+                className={`flex items-center gap-3 rounded-xl text-[13px] transition-colors ${
+                  collapsed ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2'
+                } ${
+                  active
+                    ? 'bg-aria-surface-variant text-aria-text'
+                    : 'text-aria-muted hover:bg-aria-surface-variant/70 hover:text-aria-text'
+                }`}
+              >
+                <Icon size={16} className="shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            )
+          })}
         </div>
 
         {/* Scrollable middle — chats first, studio folded */}

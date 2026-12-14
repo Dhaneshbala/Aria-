@@ -87,6 +87,7 @@ const SyllabusPage = lazy(() => import('./pages/SyllabusPage'))
 const YouTubePage = lazy(() => import('./pages/YouTubePage'))
 const MemoryPage = lazy(() => import('./pages/MemoryPage'))
 const KBPage = lazy(() => import('./pages/KBPage'))
+const AgentsPage = lazy(() => import('./pages/AgentsPage'))
 
 import { Menu, Maximize, Minimize } from 'lucide-react'
 
@@ -113,6 +114,7 @@ const ROUTE_TITLES = {
   '/flashcards': 'Flashcards — ARIA',
   '/memory': 'Memory — ARIA',
   '/kb': 'Knowledge Base — ARIA',
+  '/agents': 'Agents — ARIA',
   '/admin': 'Admin — ARIA',
   '/login': 'Sign in — ARIA',
   '/wallet': 'Wallet — ARIA',
@@ -357,6 +359,7 @@ export default function App() {
                   <Route path="/flashcards" element={<SpacedRepetitionPage />} />
                   <Route path="/memory" element={<MemoryPage />} />
                   <Route path="/kb" element={<KBPage />} />
+                  <Route path="/agents" element={<AgentsPage />} />
                   <Route
                     path="/admin"
                     element={
