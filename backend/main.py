@@ -1,11 +1,14 @@
 """ARIA Backend — FastAPI main entry point."""
 
 import logging
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.staticfiles import StaticFiles
 
 try:
     from slowapi.errors import RateLimitExceeded
@@ -104,29 +107,32 @@ async def _lifespan(app: FastAPI):
             )
     except Exception as e:
         logging.getLogger(__name__).debug("Secrets apply failed: %s", e)
-    try:
-        import asyncio as _aio
+    # ARIA_WARM_EMBED=0 is used by the desktop headless smoke: it still boots
+    # the full API/UI server but never loads a model or calls Ollama inference.
+    if os.environ.get("ARIA_WARM_EMBED", "1") != "0":
+        try:
+            import asyncio as _aio
 
-        from models.database import MODELS as _M
-        from services.ollama_service import OllamaService
+            from models.database import MODELS as _M
+            from services.ollama_service import OllamaService
 
-        async def _warm_embed():
-            try:
-                await _aio.wait_for(
-                    OllamaService().embed(
-                        _M.get("embedding", "qwen3-embedding:0.6b"), "warmup ok"
-                    ),
-                    timeout=65,
-                )
-                logging.getLogger(__name__).info(
-                    "embed warmup ok (%s)", _M.get("embedding")
-                )
-            except Exception as e:
-                logging.getLogger(__name__).debug("embed warmup failed: %s", e)
+            async def _warm_embed():
+                try:
+                    await _aio.wait_for(
+                        OllamaService().embed(
+                            _M.get("embedding", "qwen3-embedding:0.6b"), "warmup ok"
+                        ),
+                        timeout=65,
+                    )
+                    logging.getLogger(__name__).info(
+                        "embed warmup ok (%s)", _M.get("embedding")
+                    )
+                except Exception as e:
+                    logging.getLogger(__name__).debug("embed warmup failed: %s", e)
 
-        _aio.create_task(_warm_embed())
-    except Exception as e:
-        logging.getLogger(__name__).debug("Warmup scheduling failed: %s", e)
+            _aio.create_task(_warm_embed())
+        except Exception as e:
+            logging.getLogger(__name__).debug("Warmup scheduling failed: %s", e)
     yield
     # shutdown
     try:
@@ -331,6 +337,77 @@ async def health():
         "memory_limit_gb": memory_limit_gb,
         "data_dir": str(DATA_DIR),
     }
+
+
+# ── Desktop single-server UI (opt-in) ─────────────────────────────────────────
+# ARIA_SERVE_UI=1 serves the Vite build from the same origin as the API
+# (desktop shell). Default is unchanged: without the flag, unknown paths 404
+# exactly as before and the Vite dev proxy keeps working. A missing build is
+# non-fatal — log and skip SPA serving rather than crashing boot.
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+_SPA_RESERVED_ROOTS = frozenset({"api", "docs", "redoc", "openapi.json"})
+
+
+def install_spa_serving(
+    application: FastAPI, dist_dir: str | Path | None = None
+) -> bool:
+    """Mount /assets and SPA-fallback to index.html. Returns True if enabled.
+
+    Does nothing unless ARIA_SERVE_UI=1, so importing this module in tests or
+    dev never changes the API's default 404 behaviour.
+    """
+    if os.environ.get("ARIA_SERVE_UI") != "1":
+        return False
+    dist = (Path(dist_dir) if dist_dir is not None else FRONTEND_DIST).resolve()
+    index = dist / "index.html"
+    logger = logging.getLogger(__name__)
+    if not index.is_file():
+        logger.warning(
+            "ARIA_SERVE_UI=1 but %s is missing — UI not served. "
+            "Build it with: cd frontend && npm run build",
+            index,
+        )
+        return False
+
+    assets = dist / "assets"
+    if assets.is_dir():
+        application.mount(
+            "/assets",
+            StaticFiles(directory=assets, check_dir=False),
+            name="spa-assets",
+        )
+
+    @application.api_route(
+        "/{full_path:path}",
+        methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        include_in_schema=False,
+    )
+    async def spa_fallback(request: Request, full_path: str):
+        # API/docs keep their JSON 404 (and never leak static files).
+        root = full_path.split("/", 1)[0]
+        if (
+            request.method not in ("GET", "HEAD")
+            or root in _SPA_RESERVED_ROOTS
+            or root == "assets"  # missing build/assets: don't boot the SPA
+        ):
+            raise HTTPException(status_code=404, detail="Not found")
+        try:
+            candidate = (dist / full_path).resolve()
+            candidate.relative_to(dist)
+        except (OSError, ValueError):
+            # Path traversal / invalid path — never fall back to a file
+            # outside frontend/dist.
+            raise HTTPException(status_code=404, detail="Not found") from None
+        if candidate.is_file():
+            return FileResponse(candidate)
+        # Client-side routes (/study/plan, /admin, …) boot the SPA.
+        return FileResponse(index)
+
+    logger.info("Serving desktop UI from %s", dist)
+    return True
+
+
+install_spa_serving(app)
 
 
 if __name__ == "__main__":
