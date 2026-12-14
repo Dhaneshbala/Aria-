@@ -229,20 +229,6 @@ async def friendly_errors(request: Request, call_next):
         )
 
 
-# Online safety: when ARIA_LOCAL_TOOLS=0, reject /api/computer* and
-# /api/agent* before any router can reach a local tool. Added before CORS so
-# Starlette wraps this guard with CORS and its JSON 403 keeps CORS headers.
-_install_online_guard(app)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-)
-
-
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     resp = await call_next(request)
@@ -311,11 +297,26 @@ for router in [
 ]:
     app.include_router(router)
 
-# Section 13 Stage 1: accounts gate — installed before CORS so 401/403
-# responses still carry CORS headers. Local mode keeps today's behaviour.
+# Section 13 Stage 1: accounts gate — local mode keeps today's behaviour.
 from services.gate import install as _install_gate
 
 _install_gate(app)
+
+# Online safety, outermost after CORS: when ARIA_LOCAL_TOOLS=0, reject
+# /api/computer* and /api/agent* before the auth gate or any router can act.
+# Starlette treats the most recently added middleware as outermost, so this
+# order is deliberately CORS → online guard → gate → routes. The guard must
+# answer 403 for everyone (signed in or not); the gate must never turn a
+# blocked local-tool path into a 401 first.
+_install_online_guard(app)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/api/health")

@@ -160,3 +160,24 @@ def test_preflight_is_allowed_through(guarded_app, monkeypatch):
     )
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "https://study.example"
+
+
+def test_main_app_runs_guard_outside_auth_gate(monkeypatch):
+    """A blocked tool path must be a 403, never a gate-produced 401.
+
+    Regression for middleware add-order: the gate is registered before the
+    guard, so the guard has to be added last (CORS → guard → gate).
+    """
+    import main
+
+    names = [middleware.cls.__name__ for middleware in main.app.user_middleware]
+    assert (
+        names.index("CORSMiddleware")
+        < names.index("OnlineGuardMiddleware")
+        < names.index("GateMiddleware")
+    )
+
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+    response = TestClient(main.app).get("/api/computer/status")
+    assert response.status_code == 403
+    assert response.json()["detail"] == LOCAL_TOOLS_DISABLED_DETAIL
