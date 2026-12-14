@@ -9,13 +9,18 @@ import sys
 import traceback
 from collections.abc import Sequence
 
+from aria_cli.auth import load_token
 from aria_cli.client import AriaClient
 from aria_cli.commands import (
     cmd_ask,
     cmd_chat,
     cmd_computer,
     cmd_doctor,
+    cmd_login,
+    cmd_logout,
     cmd_run,
+    cmd_unlock,
+    cmd_whoami,
 )
 from aria_cli.errors import CliError
 from aria_cli.output import Console
@@ -31,6 +36,10 @@ async def _dispatch(
         "doctor": cmd_doctor,
         "computer": cmd_computer,
         "run": cmd_run,
+        "login": cmd_login,
+        "logout": cmd_logout,
+        "whoami": cmd_whoami,
+        "unlock": cmd_unlock,
     }
     handler = handlers.get(args.command)
     if handler is None:
@@ -63,8 +72,7 @@ def main(
         if client is None:
             client = AriaClient(
                 getattr(args, "base_url", None),
-                token=getattr(args, "token", None)
-                or os.environ.get("ARIA_API_TOKEN", ""),
+                token=getattr(args, "token", None) or load_token(),
                 agent_token=getattr(args, "agent_token", None)
                 or os.environ.get("ARIA_AGENT_TOKEN", ""),
                 ollama_url=getattr(args, "ollama_url", None),

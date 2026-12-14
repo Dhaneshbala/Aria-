@@ -8,10 +8,13 @@ I/O explicit is what makes the CLI testable without a live server.
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
+from aria_cli.auth import clear_token, save_token
 from aria_cli.client import AriaClient, ChatStream, is_loopback_url
 from aria_cli.config import (
     ConfigState,
@@ -19,7 +22,7 @@ from aria_cli.config import (
     load_config,
 )
 from aria_cli.config import ollama_url as resolve_ollama_url
-from aria_cli.errors import CliError
+from aria_cli.errors import ApiError, CliError
 from aria_cli.output import Console
 
 
@@ -361,6 +364,164 @@ async def cmd_computer(
 
     console.err("aria: computer requires one of: status, grant, revoke")
     return 2
+
+
+# ── Session / accounts mode ─────────────────────────────────────────────────
+
+
+def _read_password(args: argparse.Namespace, prompt: str) -> str:
+    """Read a password without putting it on the command line or in history."""
+    if getattr(args, "password_stdin", False):
+        line = sys.stdin.readline()
+        if not line:
+            raise CliError("No password was provided on stdin.")
+        value = line.rstrip("\r\n")
+    else:
+        if not sys.stdin.isatty():
+            raise CliError(
+                "No terminal available for the password prompt; use --password-stdin."
+            )
+        value = getpass.getpass(prompt)
+    if not value:
+        raise CliError("The password cannot be empty.")
+    return value
+
+
+def _print_session(data: dict[str, Any], console: Console) -> None:
+    if console.json_mode:
+        console.json_pretty(
+            {key: value for key, value in data.items() if key != "token"}
+        )
+        return
+    username = data.get("username") or data.get("name") or "unknown"
+    role = data.get("role") or "student"
+    mode = data.get("auth_mode") or "accounts"
+    extra = ""
+    if data.get("must_change_password"):
+        extra = " · password change required"
+    console.out(f"{username} ({role}) · {mode}{extra}")
+
+
+async def cmd_login(
+    args: argparse.Namespace, client: AriaClient, console: Console
+) -> int:
+    """Sign in and persist the bearer token for later commands."""
+    imported = str(getattr(args, "token", "") or "").strip()
+    if imported:
+        try:
+            save_token(imported)
+        except (OSError, ValueError) as exc:
+            raise CliError(f"Could not store the token: {exc}") from exc
+        try:
+            data = await client.me()
+        except ApiError as exc:
+            if exc.status_code == 401:
+                clear_token()
+                raise CliError(
+                    "That session token was rejected; nothing was stored."
+                ) from exc
+            raise
+        _print_session(data, console)
+        console.err("Imported an existing session token.")
+        return 0
+
+    username = str(getattr(args, "username", "") or "").strip()
+    if not username:
+        if not sys.stdin.isatty():
+            raise CliError("Pass --username when stdin is not a terminal.")
+        username = input("Username: ").strip()
+    if not username:
+        raise CliError("A username is required.")
+
+    password = _read_password(args, f"Password for {username}: ")
+    try:
+        data = await client.login(username, password)
+    except ApiError as exc:
+        if exc.status_code == 401:
+            raise CliError("Wrong username or password.") from exc
+        if exc.status_code == 429:
+            raise CliError(
+                "Too many attempts; wait a few minutes and try again."
+            ) from exc
+        raise
+
+    token = str(data.get("token") or "").strip()
+    if not token:
+        raise ApiError(
+            "Login succeeded but the backend returned no session token.",
+            kind="protocol",
+        )
+    try:
+        path = save_token(token)
+    except (OSError, ValueError) as exc:
+        raise CliError(f"Could not store the token: {exc}") from exc
+
+    if console.json_mode:
+        console.json_pretty(
+            {key: value for key, value in data.items() if key != "token"}
+        )
+    else:
+        console.out(
+            f"Logged in as {data.get('username', username)} "
+            f"({data.get('role', 'student')}). Token stored in {path}."
+        )
+    return 0
+
+
+async def cmd_logout(
+    args: argparse.Namespace, client: AriaClient, console: Console
+) -> int:
+    """Revoke the server session when possible and delete the stored token."""
+    removed = clear_token()
+    try:
+        await client.logout()
+    except ApiError as exc:
+        if exc.status_code not in (401, 403):
+            raise
+    if console.json_mode:
+        console.json_pretty({"logged_out": True, "token_removed": removed})
+    else:
+        console.out("Logged out." if removed else "No stored token to remove.")
+    return 0
+
+
+async def cmd_whoami(
+    args: argparse.Namespace, client: AriaClient, console: Console
+) -> int:
+    data = await client.me()
+    _print_session(data, console)
+    return 0
+
+
+async def cmd_unlock(
+    args: argparse.Namespace, client: AriaClient, console: Console
+) -> int:
+    """Re-verify the password to unlock admin mutations for 15 minutes."""
+    username = str(getattr(args, "username", "") or "").strip()
+    if not username:
+        me = await client.me()
+        username = str(me.get("username") or "").strip()
+        if not username:
+            raise ApiError(
+                "Could not determine the signed-in username.", kind="protocol"
+            )
+
+    password = _read_password(args, f"Password for {username}: ")
+    try:
+        data = await client.admin_unlock(username, password)
+    except ApiError as exc:
+        if exc.status_code == 401:
+            raise CliError("Wrong password.") from exc
+        if exc.status_code == 429:
+            raise CliError("Too many attempts; wait 10 minutes and try again.") from exc
+        raise
+
+    minutes = data.get("window_minutes") or data.get("minutes") or 15
+    if console.json_mode:
+        console.json_pretty(data)
+    else:
+        console.out(f"Admin actions unlocked for {minutes} minutes.")
+    return 0
 
 
 # ── Agent terminal ──────────────────────────────────────────────────────────

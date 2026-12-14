@@ -52,6 +52,10 @@ python -m aria_cli --help
 ## Quick start
 
 ```bash
+# Accounts mode only: sign in once; the token is stored with mode 0600.
+aria login --username you@example.com
+aria whoami
+
 # One answer; the conversation id is printed to stderr.
 aria ask "Explain photosynthesis in two sentences"
 
@@ -79,7 +83,7 @@ Global options work before or after the subcommand, for example
 | Option | Meaning |
 | --- | --- |
 | `--base-url URL` | Backend origin. Default: `$ARIA_API_URL` or `http://127.0.0.1:8000`. |
-| `--token TOKEN` | Bearer token for the backend. Default: `$ARIA_API_TOKEN`. Optional in local mode. |
+| `--token TOKEN` | Bearer token for the backend. Default: `$ARIA_API_TOKEN`, then `~/.aria_cli_token` from `aria login`. Optional in local mode. |
 | `--agent-token TOKEN` | `X-Agent-Token` for agent calls. Default: `$ARIA_AGENT_TOKEN`. |
 | `--json` | Machine-readable output where supported (see below). |
 | `--no-color` | Disable ANSI colour. `NO_COLOR` is also honoured. |
@@ -88,11 +92,41 @@ Global options work before or after the subcommand, for example
 | Environment variable | Used for |
 | --- | --- |
 | `ARIA_API_URL` | Default backend origin. |
-| `ARIA_API_TOKEN` | Bearer token (the backend's server password, or a session token in accounts mode). |
+| `ARIA_API_TOKEN` | Bearer token (the backend's server password, or a session token in accounts mode). Overrides the stored token. |
+| `ARIA_CLI_TOKEN_FILE` | Alternate token path (default: `~/.aria_cli_token`); useful for tests. |
 | `ARIA_AGENT_TOKEN` | Shared token required by the agent endpoints when the backend has one configured. |
 | `OLLAMA_URL` | Ollama origin used by `aria doctor`. Default: `http://127.0.0.1:11434`. |
 | `ARIA_DATA_DIR` | Data directory containing `config.json`. Default: `~/.aria_data`. |
 | `NO_COLOR` | Disable ANSI colour when set. |
+
+## Signing in (accounts mode)
+
+If the backend runs with `ARIA_AUTH_MODE=accounts` (the default for the
+installed app), most endpoints need a signed-in session. Sign in once:
+
+```bash
+aria login --username you@example.com
+# Password prompt; nothing is written to argv or shell history.
+aria whoami
+```
+
+`aria login` stores the session token in `~/.aria_cli_token` with mode `0600`.
+`--token` can import an existing token instead of prompting. `ARIA_API_TOKEN`
+takes precedence over the file. `aria logout` revokes the session server-side
+when possible and deletes the stored token.
+
+Admin/operator mutations such as `aria run` require a recent step-up. The CLI
+supports it directly:
+
+```bash
+aria unlock
+# Re-enter your password; valid for 15 minutes.
+aria run "ls -la" --cwd ~/Documents
+```
+
+Passwords are read from a terminal prompt or from the first stdin line with
+`--password-stdin`; they are never accepted as command-line arguments. Local
+mode (`ARIA_AUTH_MODE=local`) does not need any of these commands.
 
 ## Commands
 
@@ -183,8 +217,10 @@ aria computer status
 aria computer grant                                  # computer scope, 120 minutes
 aria computer grant --scope computer --minutes 60
 aria computer grant --scope computer_shell --minutes 30
+aria computer grant --scope computer_use --minutes 15
 aria computer revoke --scope computer
 aria computer revoke --scope computer_shell
+aria computer revoke --scope computer_use
 ```
 
 - `status` shows the master switches, allowed roots and live grants with the
@@ -192,6 +228,9 @@ aria computer revoke --scope computer_shell
 - `grant --scope computer` allows screen/browser-style access.
 - `grant --scope computer_shell` also allows shell commands. The backend
   returns `403` unless **Shell Commands** is enabled in Admin → Features.
+- `grant --scope computer_use` allows permission-gated clicks, typing and app
+  focus, subject to the admin's `computer_use_enabled` switch and allowlist.
+  In accounts mode the action endpoints are operator/admin-only.
 - `--minutes` must be between `5` and `240`; the backend also clamps values.
 - Grants expire automatically and only affect the current backend process.
 - `revoke` removes an active grant; revoking an absent grant is not an error.
@@ -280,14 +319,13 @@ aria ask --json "Say hi" | jq -r 'select(.type == "text") | .content'
 **`Cannot reach ARIA at http://127.0.0.1:8000`** — start the backend (or the
 whole app) and confirm the URL with `--base-url` or `ARIA_API_URL`.
 
-**`HTTP 401`** — the backend wants a token. Export `ARIA_API_TOKEN` (the server
-password, or a session token in accounts mode) or pass `--token`.
+**`HTTP 401`** — the backend wants a token. Run `aria login`, export
+`ARIA_API_TOKEN`, or pass `--token` (in local mode the server password works).
 
 **`HTTP 403` from an agent endpoint** — the caller is not loopback, the
 `ARIA_AGENT_TOKEN` does not match, or the backend is in accounts mode without an
 operator role. In accounts mode the agent endpoints also require a recent admin
-unlock (`POST /api/auth/admin/unlock`); the CLI deliberately does not perform
-that password step-up for you.
+unlock; run `aria unlock` and re-enter your password first.
 
 **`HTTP 403` when granting `computer_shell`** — enable **Shell Commands** in
 Admin → Features first.

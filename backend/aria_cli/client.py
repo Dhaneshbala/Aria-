@@ -219,6 +219,28 @@ class AriaClient:
     async def health(self) -> dict[str, Any]:
         return await self._json("GET", "/api/health", timeout=8.0)
 
+    async def login(self, username: str, password: str) -> dict[str, Any]:
+        """Exchange credentials for a bearer token (accounts mode only)."""
+        return await self._json(
+            "POST",
+            "/api/auth/login",
+            json={"username": username, "password": password},
+        )
+
+    async def logout(self) -> dict[str, Any]:
+        return await self._json("POST", "/api/auth/logout")
+
+    async def me(self) -> dict[str, Any]:
+        return await self._json("GET", "/api/auth/me")
+
+    async def admin_unlock(self, username: str, password: str) -> dict[str, Any]:
+        """Step-up confirmation for admin mutations (15-minute window)."""
+        return await self._json(
+            "POST",
+            "/api/auth/admin/unlock",
+            json={"username": username, "password": password},
+        )
+
     async def computer_status(self) -> dict[str, Any]:
         return await self._json("GET", "/api/computer/status")
 

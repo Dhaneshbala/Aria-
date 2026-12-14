@@ -13,7 +13,7 @@ import argparse
 from aria_cli import __version__
 
 MODES = ("normal", "think", "fast", "socratic", "hype")
-SCOPES = ("computer", "computer_shell")
+SCOPES = ("computer", "computer_shell", "computer_use")
 
 
 def _bounded_int(low: int, high: int):
@@ -48,7 +48,10 @@ def _add_global_options(parser: argparse.ArgumentParser, *, defaults: bool) -> N
         "--token",
         metavar="TOKEN",
         default=fallback(None),
-        help="Bearer token for the backend (default: $ARIA_API_TOKEN; optional in local mode)",
+        help=(
+            "Bearer token for the backend (default: $ARIA_API_TOKEN, then "
+            "~/.aria_cli_token from `aria login`; optional in local mode)"
+        ),
     )
     group.add_argument(
         "--agent-token",
@@ -96,6 +99,8 @@ def build_parser() -> argparse.ArgumentParser:
             '  aria ask "Explain photosynthesis in two sentences"\n'
             '  aria ask --mode think --conversation <id> "What did I get wrong?"\n'
             "  aria chat\n"
+            "  aria login --username you@example.com\n"
+            "  aria whoami\n"
             "  aria doctor\n"
             "  aria computer status\n"
             "  aria computer grant --scope computer_shell --minutes 60\n"
@@ -177,6 +182,60 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         default=None,
         help="Ollama origin (default: $OLLAMA_URL or http://127.0.0.1:11434)",
+    )
+
+    login = subparsers.add_parser(
+        "login",
+        help="sign in and store a session token",
+        description=(
+            "Sign in to an accounts-mode backend and store the bearer token in "
+            "~/.aria_cli_token (mode 0600). Local mode does not need this."
+        ),
+    )
+    _globalized(login)
+    login.add_argument(
+        "--username",
+        metavar="USER",
+        default=None,
+        help="username (omit to be prompted)",
+    )
+    login.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="read the password from the first stdin line instead of prompting",
+    )
+
+    logout = subparsers.add_parser(
+        "logout",
+        help="revoke the session server-side and delete the stored token",
+    )
+    _globalized(logout)
+
+    whoami = subparsers.add_parser(
+        "whoami",
+        help="show the signed-in account and role",
+    )
+    _globalized(whoami)
+
+    unlock = subparsers.add_parser(
+        "unlock",
+        help="re-enter your password to unlock admin actions for 15 minutes",
+        description=(
+            "Step-up confirmation for admin/operator mutations such as "
+            "`aria run`. The unlock expires automatically."
+        ),
+    )
+    _globalized(unlock)
+    unlock.add_argument(
+        "--username",
+        metavar="USER",
+        default=None,
+        help="username (default: the signed-in account)",
+    )
+    unlock.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="read the password from the first stdin line instead of prompting",
     )
 
     computer = subparsers.add_parser(
