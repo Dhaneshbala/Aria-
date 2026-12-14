@@ -239,6 +239,9 @@ def test_plan_only_disables_tools_until_approved(make_service, monkeypatch):
     assert approved["plan_only"] is False
     assert "APPROVED PLAN" in approved["prompt"]
 
+    with pytest.raises(ats.InvalidTaskError, match="already been approved"):
+        service.approve(task["id"])
+
     executed = wait_for(
         lambda: _finished(service, approved["id"]), label="approved execution done"
     )
@@ -249,6 +252,14 @@ def test_plan_only_disables_tools_until_approved(make_service, monkeypatch):
     original = service.get_task(task["id"])
     assert original["approved_at"]
     assert original["approved_task_id"] == approved["id"]
+
+
+def test_approved_prompt_stays_within_the_submit_limit():
+    prompt = ats._approved_prompt("original " * 1_000, "step " * 2_000)
+    assert len(prompt) <= ats.MAX_PROMPT
+    assert "ORIGINAL REQUEST" in prompt
+    assert "APPROVED PLAN" in prompt
+    assert prompt.endswith("explicitly approved by the user.")
 
 
 def test_retry_creates_a_new_attempt_with_the_same_prompt(make_service, monkeypatch):

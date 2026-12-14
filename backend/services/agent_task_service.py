@@ -141,16 +141,22 @@ def _default_title(prompt: str) -> str:
 
 
 def _approved_prompt(original: str, plan: str) -> str:
-    """Carry the approved plan into a fresh follow-up task."""
+    """Carry the approved plan into a fresh follow-up task (bounded)."""
     header = (
         "Execute the approved plan below for the original request. Follow the "
         "plan, and stop to explain instead of guessing if a step is unsafe, "
         "unclear or fails.\n\nORIGINAL REQUEST:\n"
-        f"{original}\n\nAPPROVED PLAN:\n"
     )
+    middle = "\n\nAPPROVED PLAN:\n"
     footer = "\n\nThis plan was explicitly approved by the user."
-    room = max(0, MAX_PROMPT - len(header) - len(footer))
-    return header + plan[:room] + footer
+    room = max(0, MAX_PROMPT - len(header) - len(middle) - len(footer))
+    # Preserve at least a useful slice of both halves when either the request
+    # or the model's plan is near the 8k limit. If one side is short the other
+    # gets the remaining budget.
+    plan_budget = min(len(plan), max(1_000, room // 2))
+    original_budget = min(len(original), max(0, room - plan_budget))
+    plan_budget = min(len(plan), max(0, room - original_budget))
+    return header + original[:original_budget] + middle + plan[:plan_budget] + footer
 
 
 def _parse_frame(frame: str) -> dict[str, Any] | None:
@@ -536,6 +542,8 @@ class AgentTaskService:
                 raise InvalidTaskError(
                     "Only a finished plan-only task can be approved."
                 )
+            if task.get("approved_at") or task.get("approved_task_id"):
+                raise InvalidTaskError("This plan has already been approved.")
             plan = str(task.get("result") or "").strip()
             if not plan:
                 raise InvalidTaskError(
