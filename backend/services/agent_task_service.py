@@ -508,14 +508,15 @@ class AgentTaskService:
             plan_only = bool(task.get("plan_only"))
             task_owner = task.get("owner")
 
-        clone = self.submit(
-            prompt,
-            title=title,
-            mode=mode,
-            owner=task_owner,
-            plan_only=plan_only,
-        )
-        with self._lock:
+            # RLock: submit() re-enters safely. Keeping the lock through the
+            # clone makes the retry marker and queued task one state change.
+            clone = self.submit(
+                prompt,
+                title=title,
+                mode=mode,
+                owner=task_owner,
+                plan_only=plan_only,
+            )
             new_task = self._find_locked(clone["id"])
             if new_task is None:
                 raise TaskNotFoundError("Agent task not found after retry")
@@ -554,13 +555,15 @@ class AgentTaskService:
             mode = str(task.get("mode") or "normal")
             task_owner = task.get("owner")
 
-        clone = self.submit(
-            _approved_prompt(original, plan),
-            title=title,
-            mode=mode,
-            owner=task_owner,
-        )
-        with self._lock:
+            # RLock: approve and its clone are one atomic operation, so two
+            # concurrent approvals cannot both pass the already-approved
+            # check and queue duplicate executions.
+            clone = self.submit(
+                _approved_prompt(original, plan),
+                title=title,
+                mode=mode,
+                owner=task_owner,
+            )
             new_task = self._find_locked(clone["id"])
             if new_task is None:
                 raise TaskNotFoundError("Agent task not found after approval")

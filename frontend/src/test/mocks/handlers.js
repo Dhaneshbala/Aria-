@@ -25,4 +25,15 @@ export const handlers = [
   http.get('*/api/admin/models', () => HttpResponse.json({ models: [] })),
   http.get('*/api/v2/usage/summary', () => HttpResponse.json({})),
   http.get('*/api/diagnostics', () => HttpResponse.json({ checks: { memory: null } })),
+  http.get('*/api/computer/use/status', () => HttpResponse.json({
+    ok: true,
+    available: true,
+    enabled: false,
+    disabled_by_env: false,
+    grant_active: false,
+    permissions: { accessibility: false, screen_recording: false },
+    frontmost: { name: 'Finder', bundle_id: 'com.apple.finder' },
+    allowlist: { configured: [], resolved: [], unresolved: [] },
+    rate_limit: { used: 0, limit: 20, window_seconds: 10 },
+  })),
 ]

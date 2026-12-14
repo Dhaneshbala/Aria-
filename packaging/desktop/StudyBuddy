@@ -1,0 +1,8 @@
+#!/bin/bash
+# GUI apps don't inherit the shell PATH (no /usr/local/bin, no Homebrew) —
+# extend it so child processes (ollama/npm fallbacks) resolve.
+export PATH="/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:$PATH"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# arch -arm64: never run translated — the venv's compiled wheels are
+# arm64-only and die under Rosetta (proven via aria-server.log).
+exec arch -arm64 "$ROOT/.venv/bin/python" "$ROOT/backend/aria_window.py"

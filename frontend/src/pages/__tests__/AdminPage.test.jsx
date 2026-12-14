@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '../../test/mocks/server'
 
 // Only spy the two key-card calls; everything else stays real (MSW answers).
 vi.mock('../../services/api', async (importOriginal) => {
@@ -69,5 +71,34 @@ describe('AdminPage — AI Provider Keys card', () => {
     window.confirm = vi.fn(() => false)
     fireEvent.click(screen.getAllByRole('button', { name: /^Save$/ })[1])
     expect(setProviderKey).not.toHaveBeenCalled()
+  })
+
+  it('shows computer-use permissions, allowlist and the panic control', async () => {
+    server.use(
+      http.get('*/api/computer/use/status', () => HttpResponse.json({
+        ok: true,
+        available: true,
+        enabled: true,
+        disabled_by_env: false,
+        grant_active: true,
+        permissions: { accessibility: true, screen_recording: false },
+        frontmost: { name: 'Safari', bundle_id: 'com.apple.Safari' },
+        allowlist: {
+          configured: ['com.apple.Safari'],
+          resolved: ['com.apple.Safari'],
+          unresolved: ['Missing App'],
+        },
+        rate_limit: { used: 2, limit: 20, window_seconds: 10 },
+      })),
+    )
+
+    render(<AdminPage />)
+
+    const apps = await screen.findByLabelText(/Allowed apps/)
+    expect(apps).toHaveValue('com.apple.Safari')
+    expect(screen.getByText('session active')).toBeInTheDocument()
+    expect(screen.getByText('Safari')).toBeInTheDocument()
+    expect(screen.getByText(/Unresolved: Missing App/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Revoke session now/ })).toBeInTheDocument()
   })
 })

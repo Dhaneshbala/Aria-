@@ -114,11 +114,11 @@ curl -X POST http://localhost:8000/api/agent-tasks/<task_id>/cancel
 curl -X POST http://localhost:8000/api/agent-tasks/<task_id>/approve
 ```
 
-Only a finished (`done`) `plan_only` task can be approved. Approval queues a
-new task whose prompt contains the original request and the approved plan;
-the plan task records `approved_at` and `approved_task_id`. The new task is a
-normal task (no second checkpoint) with a fresh conversation id. `400` for a
-non-plan/empty plan, `404` for an unknown id.
+Only a finished (`done`) `plan_only` task can be approved, and approval is
+one-shot. It queues a new task whose prompt contains the original request and
+the approved plan; the plan task records `approved_at` and `approved_task_id`.
+The new task is a normal task (no second checkpoint) with a fresh conversation
+id. `400` for a non-plan/empty/already-approved plan, `404` for an unknown id.
 
 ### Retry / resume a finished task
 

@@ -277,7 +277,7 @@ export default function AdminPage() {
   ])
   const configuredApps = Array.isArray(config.computer_use_allow_apps)
     ? config.computer_use_allow_apps
-    : []
+    : (computerUse?.allowlist?.configured || [])
 
   return (
     <div className="w-full px-6 lg:px-8 py-6 page-enter overflow-y-auto h-full">

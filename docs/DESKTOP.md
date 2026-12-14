@@ -154,6 +154,22 @@ present. The output contains no tokens, passwords or env-file contents.
 Run the normal headless health check separately (above) to actually start and
 stop a sidecar.
 
+## Rebuild the app bundle
+
+The bundle is generated and git-ignored; its launcher, `Info.plist` and icon
+are tracked under `packaging/desktop/`. Recreate it after changing those files
+or if it is missing:
+
+```bash
+scripts/build_desktop_app.sh
+scripts/desktop_sign.sh
+```
+
+The script checks for `frontend/dist/index.html`, builds
+`Study Buddy.app/Contents/{Info.plist,MacOS/StudyBuddy,Resources/StudyBuddy.icns}`
+from the tracked sources, and never writes a Python runtime into the bundle.
+Clean clones therefore do not need a checked-in binary bundle.
+
 ## Signing and notarization
 
 The thin `Study Buddy.app` can be ad-hoc signed locally with no Apple account:
