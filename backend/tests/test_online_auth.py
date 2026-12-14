@@ -119,6 +119,40 @@ def test_local_mode_unchanged_without_keys(monkeypatch):
     assert r.json()["token"].startswith("ses_")
 
 
+def test_online_profile_refuses_signup_without_turnstile(monkeypatch):
+    accounts_mode(monkeypatch)
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+    c = client()
+
+    r = register(c, "onlineguardnokeys")
+
+    assert r.status_code == 503
+    assert "not configured" in r.json()["detail"]
+
+
+def test_online_profile_refuses_site_key_without_secret(monkeypatch):
+    accounts_mode(monkeypatch)
+    monkeypatch.setenv("TURNSTILE_SITE_KEY", SITE_KEY)
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+
+    r = register(client(), "onlineguardsiteonly")
+
+    assert r.status_code == 503
+
+
+def test_online_profile_with_full_turnstile_can_register(monkeypatch):
+    accounts_mode(monkeypatch, turnstile_keys=True)
+    monkeypatch.setenv("ARIA_LOCAL_TOOLS", "0")
+
+    async def fake_verify(token, remote_ip=None):
+        return token == "verified"
+
+    monkeypatch.setattr(turnstile, "verify", fake_verify)
+    r = register(client(), "onlineguardfull", token="verified")
+    assert r.status_code == 200, r.text
+    assert r.json()["token"].startswith("ses_")
+
+
 # ─────────────────────────────── Turnstile service
 
 

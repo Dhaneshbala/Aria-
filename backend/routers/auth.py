@@ -37,6 +37,16 @@ _signup_lock = threading.Lock()
 _signup_claims: dict[str, deque[float]] = {}
 
 
+def _online_profile() -> bool:
+    """True when the process is marked as the public/online instance."""
+    return os.environ.get("ARIA_LOCAL_TOOLS", "").strip().lower() in {
+        "0",
+        "false",
+        "off",
+        "no",
+    }
+
+
 def _signup_hourly_limit() -> int:
     raw = os.environ.get("ARIA_SIGNUP_HOURLY_LIMIT", "").strip()
     if not raw:
@@ -142,6 +152,23 @@ async def register(request: Request):
         raise HTTPException(
             status_code=403,
             detail="Registration is closed. Ask an administrator for an account.",
+        )
+    if (
+        accounts.accounts_enabled()
+        and accounts.open_registration()
+        and _online_profile()
+        and not turnstile.configured()
+    ):
+        # Defence in depth for a manually started backend: the launcher
+        # already refuses open registration without both keys, but an
+        # online process must never accept unverified public signups.
+        logger.error(
+            "Online open registration is missing Turnstile configuration; "
+            "refusing signup."
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Registration protection is not configured on this instance.",
         )
     body = await request.json()
     username = str(body.get("username", "")).strip().lower()

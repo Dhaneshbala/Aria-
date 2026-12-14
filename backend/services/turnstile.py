@@ -44,6 +44,11 @@ def enabled() -> bool:
     return bool(secret_key())
 
 
+def configured() -> bool:
+    """Both halves are present: the widget key and the server secret."""
+    return bool(site_key() and secret_key())
+
+
 def widget_site_key() -> str:
     """The public site key the login page may render.
 
