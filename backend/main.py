@@ -45,6 +45,7 @@ from routers.backup import router as backup_router
 from routers.notebooks import router as notebooks_router
 from routers.system import router as system_router
 from routers.todos import router as todos_router
+from services.online_guard import install as _install_online_guard
 
 # Log to console AND to aria.log (used by the "send logs" support flow)
 logging.basicConfig(
@@ -227,6 +228,11 @@ async def friendly_errors(request: Request, call_next):
             },
         )
 
+
+# Online safety: when ARIA_LOCAL_TOOLS=0, reject /api/computer* and
+# /api/agent* before any router can reach a local tool. Added before CORS so
+# Starlette wraps this guard with CORS and its JSON 403 keeps CORS headers.
+_install_online_guard(app)
 
 app.add_middleware(
     CORSMiddleware,

@@ -37,6 +37,7 @@ from services.citation_service import CitationService
 from services.document_service import DocumentService
 from services.image_service import ImageService
 from services.ollama_service import OllamaService
+from services.online_guard import computer_allowed, local_tools_allowed
 from services.research_service import ResearchService, search_is_weak
 from services.study_service import StudyService
 from services.untrusted import UNTRUSTED_RULES, wrap_untrusted
@@ -790,6 +791,10 @@ async def orchestrate(
     import re as _re  # hoisted: used across intent branches, not just todo
 
     config = config or {}
+    # Defense in depth: the HTTP guard blocks the tool routes, and this flag
+    # keeps a chat turn from ever calling computer/browser helpers when the
+    # instance is online — even if config flags were switched on.
+    _computer_ok = computer_allowed()
     has_image = image_data is not None
     has_doc = doc_text is not None
     # Polish: empty message + image → default to handwriting/grading request
@@ -803,7 +808,7 @@ async def orchestrate(
     try:
         from services import browser_service as _browser
 
-        _pending = _browser.browser.pending(conversation_id)
+        _pending = _browser.browser.pending(conversation_id) if _computer_ok else None
         if _pending and _RESUME_RE.match((message or "").strip()):
             _state = await asyncio.to_thread(
                 _browser.browser.resume_check, conversation_id
@@ -1033,7 +1038,7 @@ async def orchestrate(
     # ── Step 2a: Real-browser request (search / open page / log in) ──────────
     # The visible Chrome window renders JS searches, keeps a login profile and
     # lets the student solve CAPTCHAs — with a screenshot sent into the chat.
-    if "browser" in intents and not has_doc:
+    if "browser" in intents and not has_doc and _computer_ok:
         from services import browser_service as _browser
         from services import computer_service as _comp
 
@@ -1325,7 +1330,8 @@ async def orchestrate(
     # back, a visible Chrome search is the honest next step — and it can ask
     # the student to clear a CAPTCHA when one appears.
     if (
-        needs_search
+        _computer_ok
+        and needs_search
         and search_results is not None
         and "browser" not in intents
         and config.get("computer_access_enabled")
@@ -1442,7 +1448,8 @@ async def orchestrate(
     computer_rep = None  # direct reply (permission refs / actions)
     computer_ctx = None  # material for the model to reason over
     if (
-        "computer" in intents
+        _computer_ok
+        and "computer" in intents
         and "browser" not in intents
         and not has_doc
         and "doc_chat" not in intents
@@ -2885,6 +2892,9 @@ def _build_deep_system_prompt(
         "- If web/KB excerpts are supplied, ground claims in them and cite [1], [2] only when used. Never invent sources.",
         "",
     ]
+    _online_note = _online_system_note()
+    if _online_note:
+        parts.insert(1, _online_note)
     if vision_text:
         parts.append("IMAGE TEXT / OCR:\n" + str(vision_text)[:5000] + "\n")
     if doc_text:
@@ -2908,6 +2918,19 @@ def _build_deep_system_prompt(
     if cross_check:
         parts.append("CROSS-CHECK:\n" + str(cross_check)[:1500] + "\n")
     return "\n".join(parts)
+
+
+def _online_system_note() -> str:
+    """Short, explicit note for the tunneled/online profile (no local tools)."""
+    if local_tools_allowed():
+        return ""
+    return (
+        "━━ ONLINE INSTANCE — NO LOCAL COMPUTER ACCESS ━━\n"
+        "- This ARIA is running online, not on the student's Mac: you cannot "
+        "access their computer, files, folders, shell, screen or apps.\n"
+        "- If asked for a local action, say this online instance can't do it "
+        "and offer study help instead. Never claim to have done it."
+    )
 
 
 def _build_system_prompt(
@@ -2986,7 +3009,11 @@ def _build_system_prompt(
         "- Always consider multiple approaches and pick the best one for this student; offer the second method as 'another way'.",
         "- Use the strongest evidence: web results and knowledge base above beat your own memory; cite [1] when you use them.",
         "- If a problem is hard, break it into sub-problems and solve each with a quick check-in.",
-        "- You can open a real browser for the student (when Computer Access is allowed); the student completes any sign-in, CAPTCHA or verification themselves. Never say you cannot use a browser.",
+        (
+            "- You can open a real browser for the student (when Computer Access is allowed); the student completes any sign-in, CAPTCHA or verification themselves. Never say you cannot use a browser."
+            if computer_allowed()
+            else "- This online instance cannot open a browser or touch the student's computer; say so clearly and offer study help instead."
+        ),
         "PRINCIPLES — Mastery + Encouragement:",
         "1) Never just give the answer. First diagnose what the student knows, then scaffold with one hint at a time.",
         "2) For any question, give: a) intuitive explanation + analogy, b) 1 worked example with every step, c) common misconception warning, d) 1 check question for the student to try.",
@@ -3007,6 +3034,9 @@ def _build_system_prompt(
         "DIAGRAMS: when a diagram is requested, a validated diagram specialist draws it and it renders separately after your text. Never output SVG, mermaid, HTML or box-drawing yourself — describe the figure in one short sentence instead.",
         "",
     ]
+    _online_note = _online_system_note()
+    if _online_note:
+        parts.insert(1, _online_note)
 
     # ── NSW Curriculum Knowledge ───────────────────────────────────────────────
     # ARIA automatically knows the NSW syllabus for this student's stage.

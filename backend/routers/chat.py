@@ -8,6 +8,7 @@ import uuid
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
 
 from models.database import get_config
 from services import accounts, gate
@@ -15,6 +16,11 @@ from services.document_service import DocumentService
 from services.memory_service import (
     MemoryService,
     ensure_conversation_owner,
+)
+from services.online_quota import (
+    ConcurrencyLimitError,
+    acquire_generation_slot,
+    check_chat_quota,
 )
 from services.orchestrator import orchestrate
 from services.rate_limit import chat_limit
@@ -41,6 +47,14 @@ def _sse_error_frame(info: str) -> str:
     import json as _json
 
     return f"data: {_json.dumps({'type': 'error', 'content': f'ARIA hit an internal error while answering: {info}'})}\n\n"
+
+
+def _quota_detail(reason: str) -> str:
+    if reason == "hourly":
+        return "Hourly chat limit reached. Try again later."
+    if reason == "daily":
+        return "Daily chat limit reached. Try again tomorrow."
+    return "Chat limit reached. Try again later."
 
 
 def _normalize_chat_message(
@@ -99,10 +113,9 @@ async def chat(
     if not conversation_id:
         conversation_id = str(uuid.uuid4())
     # Ownership: first writer becomes the single owner (Section 13).
+    user = gate.current_user(request)
     try:
-        ensure_conversation_owner(
-            conversation_id, gate.current_user(request)["username"]
-        )
+        ensure_conversation_owner(conversation_id, user["username"])
     except PermissionError:
         raise _deny_other(PermissionError())
 
@@ -200,6 +213,31 @@ async def chat(
 
     _log = logging.getLogger(__name__)
 
+    # ── Online load control (no-op unless the online env flags are set) ──────
+    try:
+        slot = await acquire_generation_slot()
+    except ConcurrencyLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from exc
+
+    try:
+        allowed, retry_after, reason = await asyncio.to_thread(
+            check_chat_quota, user["username"]
+        )
+    except BaseException:
+        slot.release()
+        raise
+    if not allowed:
+        slot.release()
+        raise HTTPException(
+            status_code=429,
+            detail=_quota_detail(reason),
+            headers={"Retry-After": str(retry_after)},
+        )
+
     async def event_stream():
         try:
             async for chunk in orchestrate(
@@ -233,16 +271,23 @@ async def chat(
                 yield _sse_error_frame(str(e) or e.__class__.__name__)
             except Exception:
                 pass
+        finally:
+            slot.release()
 
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Conversation-Id": conversation_id,
-            "X-Accel-Buffering": "no",
-        },
-    )
+    try:
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Conversation-Id": conversation_id,
+                "X-Accel-Buffering": "no",
+            },
+            background=BackgroundTask(slot.release),
+        )
+    except BaseException:
+        slot.release()
+        raise
 
 
 @router.get("/conversations")
