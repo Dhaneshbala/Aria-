@@ -196,12 +196,21 @@ require_start_config() {
       "Open registration requires TURNSTILE_SITE_KEY (Cloudflare Turnstile). Set it in $ENV_FILE."
     [[ -n "${TURNSTILE_SECRET_KEY:-}" ]] || die \
       "Open registration requires TURNSTILE_SECRET_KEY (Cloudflare Turnstile). Set it in $ENV_FILE."
-    [[ "$TURNSTILE_SITE_KEY" =~ ^[0-9]x[0-9A-Za-z]+$ ]] || die \
-      "TURNSTILE_SITE_KEY does not look like a Cloudflare key (expected 0x… or a 1x/2x/3x test key)."
-    [[ "$TURNSTILE_SECRET_KEY" =~ ^[0-9]x[0-9A-Za-z]+$ ]] || die \
-      "TURNSTILE_SECRET_KEY does not look like a Cloudflare key (expected 0x… or a 1x/2x/3x test key)."
-    ((${#TURNSTILE_SITE_KEY} >= 18 && ${#TURNSTILE_SECRET_KEY} >= 18)) || die \
-      "Turnstile keys look truncated; copy them again from the Cloudflare dashboard."
+    # Cloudflare secret keys may legitimately contain "-" and "_"; a strict
+    # alphanumeric regex rejects valid keys. Only sanity-check length/shape;
+    # Cloudflare's siteverify remains the authority on whether a key is real.
+    [[ "$TURNSTILE_SITE_KEY" =~ ^[0-9A-Za-z_-]{20,100}$ ]] || die \
+      "TURNSTILE_SITE_KEY does not look like a Cloudflare key (expected 20-100 letters/digits/-/_)."
+    [[ "$TURNSTILE_SECRET_KEY" =~ ^[0-9A-Za-z_-]{20,100}$ ]] || die \
+      "TURNSTILE_SECRET_KEY does not look like a Cloudflare key (expected 20-100 letters/digits/-/_)."
+    case "$TURNSTILE_SITE_KEY" in
+      1x*|2x*|3x*)
+        die "Cloudflare test site keys are for testing only; refusing to open public registration with one." ;;
+    esac
+    case "$TURNSTILE_SECRET_KEY" in
+      1x*|2x*|3x*)
+        die "Cloudflare test secret keys are for testing only; refusing to open public registration with one." ;;
+    esac
   fi
 
   [[ -n "${ARIA_ONLINE_ADMIN_USER:-}" ]] || die \
