@@ -200,8 +200,10 @@ Tasks are stored as JSON at:
 - `~/.aria_data/agent_tasks.json` when `ARIA_DATA_DIR` is unset.
 
 Writes use the app's atomic temporary-file + rename pattern under an
-`RLock`. The file keeps all active tasks plus the **last 50 finished** tasks
-(older finished tasks are pruned on completion/load).
+`RLock`. The file is loaded when `routers.agent_tasks` is imported (app
+startup once the router is registered), so orphaned tasks are marked before
+the first request. It keeps all active tasks plus the **last 50 finished**
+tasks (older finished tasks are pruned on completion/load).
 
 ## UI wiring
 
@@ -253,6 +255,9 @@ model stack start on the first submission.
   its own.
 - **One at a time** by design on 16 GB. A larger machine could raise the
   worker count, but the UI and cancellation model assume serial execution.
+- **Shared local model.** A normal chat running while an agent is active
+  still competes for the same 4B/9B model and unified memory — the queue only
+  serialises agents, it does not block live chat.
 - **No image/document input** — `prompt` is text only. Attachments would need
   a storage step before queueing.
 - **No live token streaming to the browser.** The page polls the task log
