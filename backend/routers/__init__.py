@@ -1,6 +1,7 @@
 from routers.admin import router as admin_router
 from routers.adminapi import router as adminapi_router
 from routers.agent import router as agent_router
+from routers.agent_tasks import router as agent_tasks_router
 from routers.auth import router as auth_router
 from routers.chat import router as chat_router
 from routers.computer import router as computer_router
