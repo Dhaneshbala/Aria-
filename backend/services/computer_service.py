@@ -81,10 +81,15 @@ _BIN_MSG = (
 # In-memory session grants {scope: {"granted_by": str, "expires": epoch}}
 _GRANTS: dict[str, dict] = {}
 
+# ``computer_use`` is the pointer/keyboard layer (services/computer_use_service).
+# It shares the same expiring-grant mechanism but has its own operator switch
+# and app allowlist, so granting it never widens file/shell access.
+_GRANT_SCOPES = ("computer", "computer_shell", "computer_use")
+
 
 # ── Grants ────────────────────────────────────────────────────────────────
 def grant(scope: str, minutes: int = _DEFAULT_MINUTES, by: str = "") -> dict:
-    if scope not in ("computer", "computer_shell"):
+    if scope not in _GRANT_SCOPES:
         raise ValueError(f"unknown scope: {scope}")
     minutes = max(5, min(_GRANT_MAX_MINUTES, int(minutes)))
     _GRANTS[scope] = {"granted_by": by, "expires": time.time() + minutes * 60}

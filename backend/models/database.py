@@ -125,6 +125,11 @@ DEFAULT_CONFIG = {
     "computer_access_enabled": False,
     "computer_allow_shell": False,
     "computer_allow_roots": ["~/Desktop", "~/Documents", "~/Downloads"],
+    # Pointer/keyboard control (services/computer_use_service.py) is a second,
+    # stricter feature: its own operator switch, its own session grant
+    # (scope ``computer_use``) and an app allowlist. [] means deny everything.
+    "computer_use_enabled": False,
+    "computer_use_allow_apps": [],
     # ── Privacy ────────────────────────────────────────────────────────────
     # Opt-in anonymous usage counters (chat counts, crash types). Never
     # leaves the machine — view/clear in Admin → Privacy.
@@ -351,6 +356,8 @@ ALLOWED_CONFIG_KEYS = {
     "computer_access_enabled",
     "computer_allow_shell",
     "computer_allow_roots",
+    "computer_use_enabled",
+    "computer_use_allow_apps",
     "telemetry_enabled",
     "image_gen_backend",
     "pollinations_model",

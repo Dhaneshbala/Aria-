@@ -20,6 +20,13 @@ const SCOPE_COPY = {
         + 'to you in the chat.',
     grant: 'Allow commands this session',
   },
+  computer_use: {
+    title: 'ARIA wants to click and type on this Mac',
+    body: 'Only apps on the computer-use allowlist, with screen-bounds checks, '
+        + 'a text cap, a rate limit and a panic switch. Typed text is never '
+        + 'written to the audit log — only its length and a short preview.',
+    grant: 'Allow for this session',
+  },
 }
 
 /**
@@ -33,7 +40,9 @@ export default function PermissionCard({ sendMessage }) {
   const navigate = useNavigate()
   if (!permissionNeeded) return null
 
-  const scope = permissionNeeded.scope === 'computer_shell' ? 'computer_shell' : 'computer'
+  const scope = ['computer_shell', 'computer_use'].includes(permissionNeeded.scope)
+    ? permissionNeeded.scope
+    : 'computer'
   const copy = SCOPE_COPY[scope]
   const need = permissionNeeded.need || 'grant'
 

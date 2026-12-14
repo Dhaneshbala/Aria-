@@ -371,6 +371,22 @@ export const revokeComputerAccess = (scope = 'computer') =>
     body: JSON.stringify({ scope }),
   }).then(r => r.json())
 
+// Pointer/keyboard computer use (scope 'computer_use'). Actions are objects
+// discriminated by `type`: click, move, drag, scroll, type, key, focus,
+// screenshot, list_apps, frontmost or status.
+export const getComputerUseStatus = () =>
+  apiFetch(`${BASE}/computer/use/status`).then(r => r.json())
+
+export const computerUseAction = (action) =>
+  apiFetch(`${BASE}/computer/use/action`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action),
+  }).then(r => r.json())
+
+export const panicComputerUse = () =>
+  apiFetch(`${BASE}/computer/use/panic`, { method: 'POST' }).then(r => r.json())
+
 export const saveConfig = (data) =>
   apiFetch(`${BASE}/admin/config`, {
     method: 'POST',
