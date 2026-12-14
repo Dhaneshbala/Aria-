@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 from collections import deque
@@ -233,7 +234,31 @@ def _require_available() -> None:
         )
 
 
+def _env_disabled() -> bool:
+    """Hard stop for the online / local-tools-off profile.
+
+    Tunneled requests can appear to come from 127.0.0.1, so config flags and
+    client-IP checks are not enough on a public instance. This environment
+    gate is independent of config: even a mistaken admin toggle cannot make
+    clicks/typing work while the process is marked online-only.
+    """
+    for name in ("ARIA_COMPUTER_USE_DISABLED", "ARIA_COMPUTER_DISABLED"):
+        if os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on"):
+            return True
+    return os.environ.get("ARIA_LOCAL_TOOLS", "").strip().lower() in (
+        "0",
+        "false",
+        "off",
+        "no",
+    )
+
+
 def _require_gates(cfg: dict) -> None:
+    if _env_disabled():
+        raise PermissionError(
+            "Computer use is disabled on this instance (online/local-tools-off "
+            "profile). This cannot be overridden from config."
+        )
     if not cfg.get("computer_use_enabled"):
         raise PermissionError(
             "Computer use is switched off (computer_use_enabled). "
@@ -472,6 +497,7 @@ def status(config: dict | None = None) -> dict:
         "available": available(),
         "scope": SCOPE,
         "enabled": bool(cfg.get("computer_use_enabled")),
+        "disabled_by_env": _env_disabled(),
         "grant_active": computer_service.has_grant(SCOPE),
         "grants": computer_service.grants_snapshot(),
         "permissions": _permissions(),

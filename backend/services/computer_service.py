@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import os
 import re
 import shlex
 import subprocess
@@ -40,6 +41,36 @@ _LIST_MAX = 150
 _TABS_MAX = 24
 _SHELL_TIMEOUT = 25
 _APPLE_TIMEOUT = 5
+
+
+def _env_disabled() -> bool:
+    """Hard stop for the online / local-tools-off profile.
+
+    Tunneled requests can look like loopback, so this environment gate is a
+    deliberate second layer independent of config and client IP.
+    """
+    if os.environ.get("ARIA_COMPUTER_DISABLED", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    ):
+        return True
+    return os.environ.get("ARIA_LOCAL_TOOLS", "").strip().lower() in (
+        "0",
+        "false",
+        "off",
+        "no",
+    )
+
+
+def _require_local_tools() -> None:
+    if _env_disabled():
+        raise PermissionError(
+            "Local tools are disabled on this instance (online profile). "
+            "This cannot be overridden from config."
+        )
+
 
 _TEXT_EXTS = {
     ".txt",
@@ -173,6 +204,7 @@ def screenshot(config: dict) -> dict:
     runs ARIA (Terminal/iTerm) — a denial degrades to honest instructions
     rather than a silent failure. No sudo anywhere.
     """
+    _require_local_tools()
     import base64
 
     try:
@@ -208,6 +240,7 @@ def system_status(config: dict, wants: set | None = None) -> dict:
     """Battery / disk / macOS version — read-only informational bits.
     ``wants`` scopes the read ({'battery'} / {'disk'} / {'version'});
     none = all three. Returns ctx so the model narrates naturally."""
+    _require_local_tools()
     import re as _re
 
     bits: list[str] = []
@@ -245,6 +278,7 @@ def system_status(config: dict, wants: set | None = None) -> dict:
 
 
 def list_dir(path: str, config: dict) -> dict:
+    _require_local_tools()
     p = _jail(path, config)
     entries = []
     try:
@@ -270,6 +304,7 @@ def list_dir(path: str, config: dict) -> dict:
 
 
 def read_file(path: str, config: dict) -> dict:
+    _require_local_tools()
     p = _jail(path, config)
     if not p.exists():
         raise FileNotFoundError(f"'{p.name}' doesn't exist")
@@ -292,6 +327,7 @@ def read_file(path: str, config: dict) -> dict:
 
 
 def open_path(target: str, config: dict) -> dict:
+    _require_local_tools()
     t = str(target).strip()
     if re.match(r"^https?://", t):
         subprocess.Popen(["open", t])
@@ -350,6 +386,7 @@ _BROWSER_SEARCH_RES = (
 
 def browser_search(query: str) -> dict:
     """Open a Google search for *query* in the Mac's default browser."""
+    _require_local_tools()
     q = str(query).strip().strip(".,?!\"'“”")
     if not q:
         raise ValueError("no search query given")
@@ -363,6 +400,7 @@ _FRONTMOST = 'tell application "System Events" to get name of first process whos
 
 
 def list_apps() -> dict:
+    _require_local_tools()
     try:
         procs = [
             p for p in _run(["osascript", "-e", _STATEMENT], timeout=6).split(", ") if p
@@ -394,6 +432,7 @@ def _tab_script(app: str) -> str:
 
 
 def list_browser_tabs() -> dict:
+    _require_local_tools()
     lines: list[str] = []
     for app in ("Safari", "Google Chrome", "Brave Browser", "Microsoft Edge", "Arc"):
         try:
@@ -428,6 +467,7 @@ _DANGEROUS = re.compile(
 
 
 def run_shell(command: str, config: dict) -> dict:
+    _require_local_tools()
     from models.database import get_config
 
     cfg = config if isinstance(config, dict) and config else get_config()
@@ -480,6 +520,7 @@ _ROOT_KEYS = {
 
 def handle(message: str, config: dict) -> dict:
     """Dispatch a computer-intent message to the matching safe op."""
+    _require_local_tools()
     m = message.strip()
     ml = m.lower()
     roots = allowed_roots(config)
