@@ -114,11 +114,13 @@ cat ~/.aria_qa/reports/latest.md
 ```
 
 Every 30 minutes this runs focused tests, lint, the frontend checks, and live
-online health checks; every fourth cycle it runs the full backend suite and a
-production build. If a code check fails it prepares a tested fix in an isolated
-`qa/auto-*` worktree and reports the branch. It never merges, pushes, or
-deploys. See [`docs/QA_AGENT.md`](docs/QA_AGENT.md) for the policy and
-uninstall command.
+online health checks. It also starts an isolated ARIA student profile and uses
+the real UI in headless Chrome: chat, quiz, flashcards, and spaced repetition.
+Every fourth cycle it runs the full backend suite and a production build. If a
+code check fails it prepares a tested fix in an isolated `qa/auto-*` worktree
+and reports the branch. It never merges, pushes, deploys, or touches your real
+student data. See [`docs/QA_AGENT.md`](docs/QA_AGENT.md) for the learner report,
+screenshots, reset command, and policy.
 
 ---
 

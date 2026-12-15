@@ -2,9 +2,10 @@
 """Run one ARIA quality-assurance cycle.
 
 This is a regression/training loop over the real repository: health checks,
-backend tests, frontend tests, lint, and periodic full-suite/build checks. When
-a code check fails it can ask OpenCode to fix the failure in an isolated git
-worktree, but it never merges, pushes, or deploys that branch.
+backend tests, frontend tests, lint, a real student session through the built
+UI, and periodic full-suite/build checks. When a code check fails it can ask
+OpenCode to fix the failure in an isolated git worktree, but it never merges,
+pushes, or deploys that branch.
 
 Runs are serialized with a lock so a slow full-suite run cannot overlap the
 next 30-minute launchd invocation.
@@ -64,6 +65,8 @@ FOCUSED_TESTS = [
     "tests/test_online_chat_limits.py",
     "tests/test_online_quota.py",
     "tests/test_qa_agent.py",
+    "tests/test_qa_learner.py",
+    "tests/test_quiz_stream.py",
     "tests/test_signup_throttle.py",
     "tests/test_serve_ui.py",
     "tests/test_aria_window.py",
@@ -207,7 +210,7 @@ def _http_health(name: str, url: str, expected_data_dir: str | None) -> Check:
     return Check(name, ok, detail, duration, False, "infra")
 
 
-def _checks(run_no: int) -> list[Check]:
+def _checks(run_no: int, *, learner: bool = True) -> list[Check]:
     online_env = _read_online_env()
     port = online_env.get("ARIA_ONLINE_PORT", "8002")
     data_dir = online_env.get(
@@ -238,7 +241,9 @@ def _checks(run_no: int) -> list[Check]:
                 "ruff",
                 "check",
                 "scripts/qa_agent.py",
+                "scripts/qa_learner.py",
                 "backend/tests/test_qa_agent.py",
+                "backend/tests/test_qa_learner.py",
             ],
             timeout=60,
         ),
@@ -286,6 +291,15 @@ def _checks(run_no: int) -> list[Check]:
                 "public tunnel health",
                 f"https://{domain}/api/health",
                 data_dir,
+            )
+        )
+    if learner:
+        checks.append(
+            run_check(
+                "learner app simulation",
+                [str(PYTHON), "scripts/qa_learner.py"],
+                timeout=1_800,
+                category="product",
             )
         )
     if deep:
@@ -362,6 +376,21 @@ def _report_text(
     for check in checks:
         outcome = "PASS" if check.ok else "**FAIL**"
         lines.append(f"| {check.name} | {outcome} | {check.duration:.1f}s |")
+    for check in checks:
+        if check.name == "learner app simulation":
+            lines.extend(
+                [
+                    "",
+                    "## Learner session",
+                    "",
+                    "The isolated student app session reported:",
+                    "",
+                    "```text",
+                    check.detail[-6_000:] or "(no output)",
+                    "```",
+                ]
+            )
+            break
     if dirty:
         lines.extend(
             [
@@ -586,6 +615,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="force the deep checks (full backend suite, build, desktop report)",
     )
+    parser.add_argument(
+        "--no-learner",
+        action="store_true",
+        help="skip the isolated student app simulation",
+    )
     args = parser.parse_args(argv)
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -620,7 +654,7 @@ def main(argv: list[str] | None = None) -> int:
             run_no += FULL_EVERY - (run_no % FULL_EVERY)
         started = _now()
         logger.info("starting QA run %s", run_no)
-        checks = _checks(run_no)
+        checks = _checks(run_no, learner=not args.no_learner)
         dirty = _dirty_primary()
         fixer = None
         if not args.no_fix and not dirty:

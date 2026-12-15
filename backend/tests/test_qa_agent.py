@@ -53,6 +53,30 @@ def test_report_is_green_when_all_checks_pass() -> None:
     assert "never merged, pushed, or deployed" in report
 
 
+def test_report_includes_learner_session_even_when_green() -> None:
+    started = datetime(2026, 1, 1, tzinfo=UTC)
+    checks = [
+        qa.Check(
+            "learner app simulation",
+            True,
+            'Learner result: PASS\nMetrics: {"quiz_answered": 3}',
+            12.0,
+            category="product",
+        )
+    ]
+    status, report = qa._report_text(
+        run_no=9,
+        started=started,
+        finished=started,
+        checks=checks,
+        dirty=False,
+        fixer=None,
+    )
+    assert status == "GREEN"
+    assert "## Learner session" in report
+    assert "quiz_answered" in report
+
+
 def test_report_includes_failure_and_fixer_branch() -> None:
     started = datetime(2026, 1, 1, tzinfo=UTC)
     checks = [
