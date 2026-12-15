@@ -63,3 +63,22 @@ def test_conversation_title_is_capped_at_sixty_characters():
 
     assert response.status_code == 200
     assert len(response.json()["title"]) == 60
+
+
+def test_conversation_search_finds_matching_turn():
+    cid = "title-test-search"
+    conversations = memory_service._load_json(memory_service.CONVERSATIONS_FILE, {})
+    conversations[cid] = [
+        {
+            "user": "Explain the unique-search-term process",
+            "ai": "The unique-search-term process converts light into energy.",
+            "timestamp": "2026-12-15T00:00:00+00:00",
+        }
+    ]
+    memory_service._save_json(memory_service.CONVERSATIONS_FILE, conversations)
+
+    response = client.get("/api/chat/search?q=unique-search-term")
+
+    assert response.status_code == 200
+    results = response.json()
+    assert any(item["id"] == cid for item in results)

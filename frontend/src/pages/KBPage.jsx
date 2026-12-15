@@ -67,8 +67,9 @@ export default function KBPage() {
     setSearch(q)
     if (!q.trim()) { setSearchResults(null); return }
     try {
-      const results = await searchKB(q)
-      setSearchResults(results?.results || results || [])
+      const data = await searchKB(q)
+      setSearchResults(data?.results || data || [])
+      if (data?.degraded) showToast(data.warning || 'Semantic search is unavailable — showing keyword matches.', 'info', 3500)
     } catch { setSearchResults([]) }
   }
 

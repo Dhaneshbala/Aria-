@@ -33,6 +33,7 @@ export default function QuizPage() {
   const timerRef = useRef(null)
   // Live verification progress from the quiz stream (verified X of Y)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
+  const [countInfo, setCountInfo] = useState({ requested: 0, returned: 0 })
 
   // Adopt a background run: returning to this page while it works (or after
   // it finished into the store while we were away) — never lose the task.
@@ -85,6 +86,7 @@ export default function QuizPage() {
     setError('')
     setQuestions([])
     setProgress({ done: 0, total: c })
+    setCountInfo({ requested: 0, returned: 0 })
     setCurrent(0)
     setSelected(null)
     setScore(0)
@@ -121,6 +123,10 @@ export default function QuizPage() {
       const qs = data.questions || []
       setQuestions(qs)
       setProgress({ done: qs.length, total: qs.length || c })
+      setCountInfo({
+        requested: Number(data.requested) || qs.length,
+        returned: Number(data.returned ?? qs.length),
+      })
       if (qs.length === 0) setError('No questions generated — try a different topic.')
     } catch (e) {
       if (!mountedRef.current) return
@@ -288,6 +294,12 @@ export default function QuizPage() {
       {/* Quiz */}
       {q && !done && (
         <div className="space-y-4">
+          {countInfo.requested > countInfo.returned && countInfo.returned > 0 && (
+            <div role="status" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-center justify-between gap-3">
+              <span>Generated {countInfo.returned} of {countInfo.requested} questions.</span>
+              <button onClick={start} className="underline shrink-0">Try full count</button>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="text-xs text-[#8F8A80]">Question {current + 1} of {questions.length}</span>
             <span className="text-xs text-[#8F8A80]">Score: {score}/{current + (selected !== null ? 1 : 0)}</span>
@@ -352,6 +364,11 @@ export default function QuizPage() {
       {done && (
         <div className="text-center py-8">
           <Trophy size={48} className="text-yellow-400 mx-auto mb-4" />
+          {countInfo.requested > countInfo.returned && countInfo.returned > 0 && (
+            <p role="status" className="text-xs text-amber-300 mb-3">
+              Generated {countInfo.returned} of {countInfo.requested} questions.
+            </p>
+          )}
           <h2 className="text-2xl font-bold text-[#F0EEE9] mb-1">{score}/{questions.length}</h2>
           <p className="text-[#8F8A80] mb-6">
             {score === questions.length ? 'Perfect score! Amazing! 🎉' :

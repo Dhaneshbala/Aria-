@@ -44,6 +44,8 @@ class QuizResponse(BaseModel):
 
     questions: list[QuizQuestion]
     mode: str | None = None
+    requested: int | None = None
+    returned: int | None = None
 
 
 class FlashcardsResponse(BaseModel):
@@ -69,7 +71,11 @@ async def generate_quiz(req: StudyRequest):
     questions = await study_svc.generate_quiz(
         req.topic, req.level, req.count, model, verify=verify
     )
-    return {"questions": questions}
+    return {
+        "questions": questions,
+        "requested": req.count,
+        "returned": len(questions),
+    }
 
 
 @router.post("/quiz/stream")
@@ -104,7 +110,14 @@ async def stream_quiz(req: StudyRequest, request: Request):
                     )
                 elif kind == "error":
                     yield _sse({"type": "error", "content": str(payload[0])[:300]})
-            yield _sse({"type": "done", "questions": questions})
+            yield _sse(
+                {
+                    "type": "done",
+                    "questions": questions,
+                    "requested": req.count,
+                    "returned": len(questions),
+                }
+            )
         except asyncio.CancelledError:
             raise
         except Exception as e:

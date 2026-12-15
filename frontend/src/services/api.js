@@ -176,7 +176,11 @@ export async function streamQuiz({ topic, level = 'medium', count = 5, signal, o
       else if (data.type === 'question') { questions.push(data.question); onQuestion?.(data.question, questions.length) }
       else if (data.type === 'progress') onProgress?.(data.done, data.total)
       else if (data.type === 'error') throw new Error(data.content || 'Quiz stream failed')
-      else if (data.type === 'done') return { questions: data.questions?.length ? data.questions : questions }
+      else if (data.type === 'done') return {
+        questions: data.questions?.length ? data.questions : questions,
+        requested: data.requested,
+        returned: data.returned,
+      }
     }
   }
   return { questions }

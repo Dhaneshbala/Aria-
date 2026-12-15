@@ -175,3 +175,40 @@ async def test_shared_prompt_builder_matches_generate_quiz_format():
     assert '"questions"' in p
     assert '"correct":"A"' in p
     assert "Return ONLY a JSON object" in p
+
+
+def test_quiz_stream_done_reports_requested_and_returned(monkeypatch):
+    """The UI can tell the student when the model returned a short quiz."""
+    from fastapi.testclient import TestClient
+
+    import main
+    import routers.study as study_router
+
+    async def fake_stream(topic, level, count, model):
+        yield ("total", 1)
+        yield (
+            "question",
+            {
+                "question": "What is 2 + 2?",
+                "options": ["3", "4", "5", "6"],
+                "correct": "B",
+                "explanation": "2 + 2 = 4.",
+            },
+        )
+        yield ("progress", 1, 1)
+
+    monkeypatch.setattr(study_router.study_svc, "generate_quiz_stream", fake_stream)
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/study/quiz/stream",
+            json={"topic": "arithmetic", "level": "easy", "count": 3},
+        )
+    assert response.status_code == 200
+    done = [
+        json.loads(line[6:])
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ][-1]
+    assert done["type"] == "done"
+    assert done["requested"] == 3
+    assert done["returned"] == 1

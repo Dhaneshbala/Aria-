@@ -121,3 +121,23 @@ def test_quota_wrapper_uses_data_dir(tmp_path, monkeypatch):
     assert oq.check_chat_quota("alice", now=1000)[0] is True
     assert oq.check_chat_quota("alice", now=1001)[0] is False
     assert (tmp_path / "chat_quota.json").exists()
+
+
+def test_load_snapshot_tracks_active_peak_and_rejections(monkeypatch):
+    monkeypatch.setenv("ARIA_ONLINE_MAX_CONCURRENT", "1")
+    monkeypatch.setenv("ARIA_ONLINE_QUEUE_WAIT", "0")
+
+    async def scenario():
+        first = await oq.acquire_generation_slot()
+        active = oq.load_snapshot()
+        assert active["active_generations"] >= 1
+        assert active["peak_generations"] >= 1
+        assert active["max_concurrent"] == 1
+        with pytest.raises(oq.ConcurrencyLimitError):
+            await oq.acquire_generation_slot()
+        rejected = oq.load_snapshot()
+        assert rejected["rejected_total"] >= 1
+        first.release()
+        assert oq.load_snapshot()["active_generations"] == 0
+
+    asyncio.run(scenario())

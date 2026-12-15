@@ -28,6 +28,38 @@ def _notes_timeout() -> float:
     return min(max(value, 10.0), 240.0)
 
 
+def _flashcards_timeout() -> float:
+    """Bound flashcard generation so a stalled model cannot hang the page."""
+    try:
+        value = float(os.environ.get("ARIA_FLASHCARDS_TIMEOUT", "90"))
+    except (TypeError, ValueError):
+        value = 90.0
+    return min(max(value, 10.0), 240.0)
+
+
+def _summary_timeout() -> float:
+    """Bound document summaries; fall back to source sentences on timeout."""
+    try:
+        value = float(os.environ.get("ARIA_SUMMARY_TIMEOUT", "75"))
+    except (TypeError, ValueError):
+        value = 75.0
+    return min(max(value, 10.0), 240.0)
+
+
+def _summary_fallback(text: str) -> str:
+    """Clearly-labelled extractive summary when the model is unavailable."""
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not clean:
+        return "**AI summary is temporarily unavailable.** Add some text and try again."
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean) if s.strip()][:4]
+    bullets = "\n".join(f"- {s[:260]}" for s in sentences)
+    return (
+        "> **AI summary is temporarily unavailable.** "
+        "These are key sentences copied from your source, not an AI rewrite.\n\n"
+        f"{bullets}"
+    )
+
+
 def _notes_fallback(topic: str, style: str) -> str:
     """Useful, clearly-labelled scaffold when the local model is unavailable."""
     topic = re.sub(r"\s+", " ", str(topic or "this topic")).strip()[:180]
@@ -1659,14 +1691,24 @@ class StudyService:
             "curriculum codes in the cards; teach the content itself. "
             + _grade_lock_line()
         )
-        response = await ollama.complete(
-            model,
-            prompt,
-            think=False,
-            json_schema=FLASHCARD_SCHEMA,
-            context_window=2048,
-            temperature=0.2,
-        )
+        try:
+            response = await asyncio.wait_for(
+                ollama.complete(
+                    model,
+                    prompt,
+                    think=False,
+                    json_schema=FLASHCARD_SCHEMA,
+                    context_window=2048,
+                    temperature=0.2,
+                    timeout=_flashcards_timeout() + 5,
+                ),
+                timeout=_flashcards_timeout(),
+            )
+        except (TimeoutError, httpx.HTTPError, OSError) as exc:
+            logger.warning(
+                "Flashcard generation unavailable (%s); returning partial", exc
+            )
+            return []
         cards = self._parse_flashcards(response)
 
         # Small models sometimes return fewer cards than asked. Ask once for
@@ -1684,13 +1726,17 @@ class StudyService:
                 "syllabus names or curriculum codes. " + _grade_lock_line()
             )
             try:
-                more = await ollama.complete(
-                    model,
-                    top_up_prompt,
-                    think=False,
-                    json_schema=FLASHCARD_SCHEMA,
-                    context_window=2048,
-                    temperature=0.2,
+                more = await asyncio.wait_for(
+                    ollama.complete(
+                        model,
+                        top_up_prompt,
+                        think=False,
+                        json_schema=FLASHCARD_SCHEMA,
+                        context_window=2048,
+                        temperature=0.2,
+                        timeout=max(20.0, _flashcards_timeout() * 0.6) + 5,
+                    ),
+                    timeout=max(20.0, _flashcards_timeout() * 0.6),
                 )
                 seen = {c["front"].strip().lower() for c in cards}
                 for card in self._parse_flashcards(more):
@@ -1708,7 +1754,25 @@ class StudyService:
             f"{_grade_lock_line()}\n"
             f"Include: key points, important vocabulary, main ideas.\n\n{text[:4000]}"
         )
-        return await ollama.complete(model, prompt, think=False, context_window=2048)
+        try:
+            summary = await asyncio.wait_for(
+                ollama.complete(
+                    model,
+                    prompt,
+                    think=False,
+                    context_window=2048,
+                    timeout=_summary_timeout() + 5,
+                ),
+                timeout=_summary_timeout(),
+            )
+        except (TimeoutError, httpx.HTTPError, OSError) as exc:
+            logger.warning(
+                "Summary generation unavailable (%s); using extractive fallback", exc
+            )
+            return _summary_fallback(text)
+        if not str(summary or "").strip():
+            return _summary_fallback(text)
+        return summary
 
     def _parse_quiz(self, text: str) -> list[dict]:
         questions = []

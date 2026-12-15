@@ -664,3 +664,50 @@ def test_account_delete_revokes_access(monkeypatch):
     )
     assert r.status_code == 200
     assert c.get("/api/auth/me", headers=h).status_code == 401
+
+
+def test_admin_step_up_expires_and_can_be_renewed(monkeypatch):
+    """A step-up window must not last forever—or leak across a dropped action."""
+    accounts_mode(monkeypatch)
+    from services import accounts
+
+    c = client()
+    target = make_user("stepup-target")
+    make_user("stepup-admin", role="admin")
+    me = login(c, "stepup-admin")
+    h = bearer(me["token"])
+    accounts.admin_unlock(me["token"], minutes=0)
+    body = {"status": "suspended", "reason": "expiry test"}
+
+    expired = c.patch(f"/api/v2/admin/users/{target['id']}", json=body, headers=h)
+    assert expired.status_code == 403
+
+    r = c.post(
+        "/api/auth/admin/unlock",
+        json={"username": "stepup-admin", "password": "SturdyPass123"},
+        headers=h,
+    )
+    assert r.status_code == 200
+    renewed = c.patch(f"/api/v2/admin/users/{target['id']}", json=body, headers=h)
+    assert renewed.status_code == 200
+    assert renewed.json()["status"] == "suspended"
+
+
+def test_revoke_sessions_invalidates_the_existing_token(monkeypatch):
+    accounts_mode(monkeypatch)
+    from services import accounts
+
+    c = client()
+    me = register(c, "revoked-student")
+    h = bearer(me["token"])
+    user = accounts.get_user_by_username("revoked-student")
+    accounts.revoke_sessions(user["id"])
+
+    assert c.get("/api/auth/me", headers=h).status_code == 401
+    assert (
+        c.post(
+            "/api/auth/login",
+            json={"username": "revoked-student", "password": "SturdyPass123"},
+        ).status_code
+        == 200
+    )

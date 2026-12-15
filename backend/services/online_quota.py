@@ -42,6 +42,10 @@ _semaphore_lock = threading.RLock()
 # (id(loop), limit) -> (weakref to loop, semaphore). The weakref lets a
 # finished pytest event loop be collected and its semaphore dropped.
 _semaphores: dict[tuple[int, int], tuple[weakref.ref, asyncio.Semaphore]] = {}
+_stats_lock = threading.RLock()
+_active_generations = 0
+_peak_generations = 0
+_rejected_total = 0
 
 
 # ── Environment parsing ──────────────────────────────────────────────────────
@@ -84,6 +88,37 @@ def queue_wait_seconds() -> float:
             _DEFAULT_QUEUE_WAIT,
         )
         return _DEFAULT_QUEUE_WAIT
+
+
+def _acquired_slot() -> None:
+    global _active_generations, _peak_generations
+    with _stats_lock:
+        _active_generations += 1
+        _peak_generations = max(_peak_generations, _active_generations)
+
+
+def _released_slot() -> None:
+    global _active_generations
+    with _stats_lock:
+        _active_generations = max(0, _active_generations - 1)
+
+
+def _rejected_slot() -> None:
+    global _rejected_total
+    with _stats_lock:
+        _rejected_total += 1
+
+
+def load_snapshot() -> dict[str, int | float]:
+    """Small, non-secret dashboard snapshot for /api/health and admin UI."""
+    with _stats_lock:
+        return {
+            "active_generations": _active_generations,
+            "peak_generations": _peak_generations,
+            "rejected_total": _rejected_total,
+            "max_concurrent": max_concurrent(),
+            "queue_wait_seconds": queue_wait_seconds(),
+        }
 
 
 def data_dir() -> Path:
@@ -246,6 +281,7 @@ class GenerationSlot:
             return
         self._released = True
         self._semaphore.release()
+        _released_slot()
 
 
 def _semaphore_for(limit: int) -> asyncio.Semaphore:
@@ -278,14 +314,17 @@ async def acquire_generation_slot() -> GenerationSlot:
     try:
         if wait <= 0:
             if semaphore.locked():
+                _rejected_slot()
                 raise ConcurrencyLimitError(limit)
             await semaphore.acquire()
         else:
             await asyncio.wait_for(semaphore.acquire(), timeout=wait)
     except TimeoutError:
+        _rejected_slot()
         raise ConcurrencyLimitError(
             limit, retry_after=max(1, math.ceil(wait))
         ) from None
+    _acquired_slot()
     return GenerationSlot(semaphore)
 
 

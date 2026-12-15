@@ -338,12 +338,19 @@ async def health():
         memory_limit_gb = limit_gib()
     except Exception:
         memory_limit_gb = 8.0
+    try:
+        from services.online_quota import load_snapshot
+
+        load = load_snapshot()
+    except Exception:
+        load = {}
     return {
         "status": "ok",
         "version": "2.1.0",
         "ollama": ollama_ok,
         "disk_free_gb": free_gb,
         "memory_limit_gb": memory_limit_gb,
+        "load": load,
         "data_dir": str(DATA_DIR),
     }
 

@@ -155,8 +155,15 @@ async def search_kb(
     """Semantic search across the knowledge base."""
     col_list = [c.strip() for c in collections.split(",")] if collections else None
     results = await kb_svc().search(q, collections=col_list, n_results=n)
+    degraded = any(bool(r.get("degraded")) for r in results)
     results = _cap_results(results)
-    return {"query": q, "results": results, "count": len(results)}
+    payload = {"query": q, "results": results, "count": len(results)}
+    if degraded:
+        payload["degraded"] = True
+        payload["warning"] = (
+            "Semantic search is temporarily unavailable; showing keyword matches."
+        )
+    return payload
 
 
 @router.get("/documents")

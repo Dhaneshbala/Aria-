@@ -6,6 +6,7 @@ Supports: PDF, DOCX, PPTX, XLSX, TXT, MD, HTML, CSV, JSON, images (OCR).
 Collections: education_au, general, coding, research, math, science, history, geography, literature, productivity, user_docs.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -244,6 +245,15 @@ def _detect_collection(filepath: str, text: str) -> str:
         return "literature"
 
     return "general"
+
+
+def _kb_embed_timeout() -> float:
+    """Bound query embedding so a cold/stalled model cannot freeze search."""
+    try:
+        value = float(os.environ.get("ARIA_KB_EMBED_TIMEOUT", "25"))
+    except (TypeError, ValueError):
+        value = 25.0
+    return min(max(value, 5.0), 90.0)
 
 
 class KnowledgeBaseService:
@@ -526,16 +536,26 @@ class KnowledgeBaseService:
         """
         from services.ollama_service import OllamaService
 
-        ollama = OllamaService()
-        query_emb = await ollama.embed(embedding_model, query)
-        if not query_emb:
-            return []
-
         if file_hashes:
             # Notebook-attached: search ALL collections but only the given docs.
             collections = list(COLLECTIONS.keys())
         elif not collections:
             collections = list(COLLECTIONS.keys())
+
+        ollama = OllamaService()
+        try:
+            query_emb = await asyncio.wait_for(
+                ollama.embed(embedding_model, query),
+                timeout=_kb_embed_timeout(),
+            )
+        except (TimeoutError, OSError) as exc:
+            logger.warning(
+                "KB query embedding unavailable (%s); using keyword fallback", exc
+            )
+            return self._keyword_search(query, collections, n_results, file_hashes)
+        if not query_emb:
+            logger.warning("KB query embedding returned empty; using keyword fallback")
+            return self._keyword_search(query, collections, n_results, file_hashes)
 
         all_results = []
         for col_name in collections:
@@ -600,6 +620,70 @@ class KnowledgeBaseService:
         except Exception:
             pass
         return all_results[:n_results]
+
+    def _keyword_search(
+        self,
+        query: str,
+        collections: list[str],
+        n_results: int,
+        file_hashes: list[str] | None,
+    ) -> list[dict]:
+        """Literal contains-search fallback when embeddings are unavailable.
+
+        It is deliberately labelled degraded so the UI never presents keyword
+        matches as semantic RAG results.
+        """
+        query = str(query or "").strip()
+        if not query:
+            return []
+        rows: list[dict] = []
+        for col_name in collections:
+            try:
+                col = self.get_collection(col_name)
+                if col.count() == 0:
+                    continue
+                kwargs = {
+                    "where_document": {"$contains": query},
+                    "include": ["documents", "metadatas"],
+                    "limit": max(1, int(n_results)),
+                }
+                if file_hashes:
+                    kwargs["where"] = {"file_hash": {"$in": list(file_hashes)}}
+                raw = col.get(**kwargs)
+                docs = (raw or {}).get("documents") or []
+                metas = (raw or {}).get("metadatas") or []
+                # Chroma's query-shaped get returns [[...]]; older/local
+                # shapes return flat lists. Normalise both.
+                if docs and isinstance(docs[0], list):
+                    docs = docs[0]
+                if metas and isinstance(metas[0], list):
+                    metas = metas[0]
+                for idx, doc in enumerate(docs):
+                    meta = metas[idx] if idx < len(metas) else {}
+                    rows.append(
+                        {
+                            "text": doc,
+                            "metadata": meta or {},
+                            "distance": None,
+                            "score": 0.0,
+                            "collection": col_name,
+                            "degraded": True,
+                        }
+                    )
+            except Exception as e:
+                logger.debug(
+                    "Keyword fallback failed on collection %s: %s", col_name, e
+                )
+        # De-duplicate and preserve a deterministic order.
+        seen: set[str] = set()
+        deduped: list[dict] = []
+        for row in rows:
+            text = str(row.get("text") or "").strip()
+            if not text or text in seen:
+                continue
+            seen.add(text)
+            deduped.append(row)
+        return deduped[: max(1, int(n_results))]
 
     def list_documents(self, collection: str | None = None) -> list[dict]:
         """List all ingested documents, optionally filtered by collection."""

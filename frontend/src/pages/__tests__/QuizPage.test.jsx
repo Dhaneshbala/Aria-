@@ -56,6 +56,19 @@ describe('QuizPage — generated quiz workflow', () => {
     expect(await screen.findByText(/No questions generated/)).toBeInTheDocument()
   })
 
+  it('warns when the model returns fewer questions than requested', async () => {
+    startTask.mockResolvedValue({ questions: [question], requested: 3, returned: 1 })
+    render(<QuizPage />)
+
+    fireEvent.change(screen.getByLabelText('Topic'), {
+      target: { value: 'Arithmetic' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Quiz' }))
+
+    expect(await screen.findByText('Generated 1 of 3 questions.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try full count' })).toBeInTheDocument()
+  })
+
   it('renders a generated question and records a correct answer', async () => {
     startTask.mockResolvedValue({ questions: [question] })
     render(<QuizPage />)
