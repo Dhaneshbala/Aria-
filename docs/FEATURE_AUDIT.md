@@ -13,9 +13,10 @@ each feature area (N=3 unless a limitation is externally blocked).
 | Knowledge-base upload/search/ask E2E (5s forced timeout) | 1 passed |
 | Frontend unit tests | 33 passed |
 | Frontend lint | 0 errors (warnings cleaned up in this pass) |
-| Full backend suite | running; previous run stopped at `test_study_notes` after a 300s model timeout |
+| Full backend suite | **842 passed**, 2 warnings in 20:59 |
 | Conversation title commands | 3 passed |
 | QA run 5 (30-minute supervisor) | 11/11 GREEN; learner signed in on its second run; 716s |
+| Conversation title tests (new) | 3 passed separately |
 
 ### Bugs found and fixed
 
@@ -87,5 +88,8 @@ npm test -- --reporter=dot
 npm run lint
 ```
 
-The full-suite result and the learner's second-run result should be appended
-here after they finish.
+The full backend suite is **842 passed, 2 warnings in 20:59**. It ran from
+the commit before the new `test_conversation_titles.py` file was added; those
+three tests passed separately afterwards. QA run 5 already confirms the
+learner's second-run login. QA run 6 should confirm the console-error filter
+and the rebuilt frontend.
