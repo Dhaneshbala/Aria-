@@ -23,8 +23,10 @@ relevant tests — not from filenames.
 
 ## Partial / needs bigger scope (documented, not done)
 
-* **Conversation rename** — Sidebar supports pin/search/delete only; rename
-  UI + endpoint do not exist yet.
+* **Conversation rename** — implemented in the sidebar and API; title
+  read/write, empty-title, missing-id, and 60-character cap tests were added
+  2026-12-15 (`backend/tests/test_conversation_titles.py`). Pin/search are
+  still separate UI paths with lighter test coverage.
 * **Offline story** — the PWA shell works offline, and KaTeX maths/fonts now
   ship in the bundle, but AI answers (and most pages) need the Mac + backend
   reachable. Flashcard *reviews* queue offline; nothing else does.
