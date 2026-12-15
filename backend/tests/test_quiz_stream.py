@@ -3,10 +3,12 @@
 Uses fakes for generation + verification — no model needed.
 """
 
+import asyncio
 import json
 
 import pytest
 
+from services import study_service
 from services.study_service import StudyService
 
 RAW = """Q1: 2+2?
@@ -116,6 +118,55 @@ async def test_stream_empty_generation_yields_error(svc, monkeypatch):
     monkeypatch.setattr("services.study_service.ollama.complete", blank)
     events = [ev async for ev in svc.generate_quiz_stream("x", "easy", 2, model="m")]
     assert events and events[0][0] == "error"
+
+
+async def test_slow_hard_model_gets_a_realistic_generation_timeout(monkeypatch):
+    """A cold 9B quiz can take >80s on a 16 GB Mac.
+
+    The old 50s wait cancelled the first request after its structured-output
+    retry, which made a healthy local model look broken. Exercise the actual
+    wait_for value without loading a model.
+    """
+
+    async def fake_complete(model, prompt, **kw):
+        return json.dumps(
+            {
+                "questions": [
+                    {
+                        "question": "Which gas do plants absorb during photosynthesis?",
+                        "options": [
+                            "Oxygen",
+                            "Carbon dioxide",
+                            "Nitrogen",
+                            "Hydrogen",
+                        ],
+                        "correct": "B",
+                        "explanation": "Plants take in carbon dioxide and release oxygen.",
+                    }
+                ]
+            }
+        )
+
+    async def no_model_load(model):
+        return None
+
+    observed: list[float] = []
+    real_wait_for = asyncio.wait_for
+
+    async def capture_wait_for(awaitable, timeout):
+        observed.append(float(timeout))
+        return await real_wait_for(awaitable, timeout)
+
+    monkeypatch.setattr(study_service.ollama, "complete", fake_complete)
+    monkeypatch.setattr(study_service, "_ensure_generation_model", no_model_load)
+    monkeypatch.setattr(study_service, "_default_model", lambda: "qwen3.5:4b")
+    monkeypatch.setattr(study_service.asyncio, "wait_for", capture_wait_for)
+
+    questions = await StudyService()._generate_clean_quiz(
+        "Photosynthesis", "medium", 1, "qwen3.5:9b"
+    )
+    assert len(questions) == 1
+    assert observed and observed[0] >= 120
 
 
 async def test_shared_prompt_builder_matches_generate_quiz_format():

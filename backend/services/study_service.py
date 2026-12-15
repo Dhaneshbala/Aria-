@@ -1028,7 +1028,11 @@ class StudyService:
         questions: list[dict] = []
         is_fallback = model == _default_model()
         attempts = 2
-        attempt_timeout = 40 if is_fallback else 50
+        # 9B generation on a 13–16 GB Mac is routinely ~85–110s for a short
+        # quiz once the model is loaded. The former 50s ceiling cancelled the
+        # request after its first structured-output retry; the student then
+        # saw "No questions generated" even though the model was healthy.
+        attempt_timeout = 90 if is_fallback else 120
 
         for attempt in range(attempts):
             need = num_questions - len(questions)
