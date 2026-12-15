@@ -45,6 +45,7 @@ const result = {
   errors: [],
   http_errors: [],
   console_errors: [],
+  expected_console_errors: [],
   screenshots: [],
 }
 
@@ -367,9 +368,16 @@ async function main() {
     result.errors.push(cleanError(error))
   })
   page.on('console', (message) => {
-    if (message.type() === 'error') {
-      result.console_errors.push(message.text().slice(0, 500))
+    if (message.type() !== 'error') return
+    const text = message.text().slice(0, 500)
+    // The student shell probes /auth/me before login and /admin/config after
+    // login. Those 401/403 responses are expected and should not look like
+    // application failures in the QA report.
+    if (/Failed to load resource.*status of (401|403)\b/i.test(text)) {
+      result.expected_console_errors.push(text)
+      return
     }
+    result.console_errors.push(text)
   })
   page.on('response', (response) => {
     if (response.url().includes('/api/') && response.status() >= 500) {
