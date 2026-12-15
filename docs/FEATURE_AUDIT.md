@@ -16,6 +16,7 @@ each feature area (N=3 unless a limitation is externally blocked).
 | Full backend suite | **842 passed**, 2 warnings in 20:59 |
 | Conversation title commands | 3 passed |
 | QA run 5 (30-minute supervisor) | 11/11 GREEN; learner signed in on its second run; 716s |
+| QA run 6 (new build + console filter) | 11/11 GREEN; learner signed in; 594.5s; quiz 3/3; no unexpected console errors |
 | Conversation title tests (new) | 3 passed separately |
 
 ### Bugs found and fixed
@@ -44,7 +45,9 @@ student instead of creating a new account. It answered a generated quiz
 (`1/1`), reviewed five flashcards, and reached ten spaced-repetition cards.
 The old browser script reported the expected pre-login `401` and non-admin
 `403` responses as console errors; the updated script now records those in
-`expected_console_errors`. Run 6 should confirm the cleaner report.
+`expected_console_errors`. Run 6 confirmed the cleaner report: it was
+`11/11 GREEN`, the learner logged in on its second run, answered a `3/3` quiz,
+and reported no unexpected console errors.
 
 ## Improvement matrix
 
