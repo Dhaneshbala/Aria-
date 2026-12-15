@@ -8,13 +8,14 @@ each feature area (N=3 unless a limitation is externally blocked).
 
 | Check | Result |
 |---|---|
-| Study notes fallback tests | 5 passed |
+| Notes + KB fallback unit tests | 5 passed |
 | Notes E2E (`test_study_notes`, 5s forced timeout) | 1 passed |
 | Knowledge-base upload/search/ask E2E (5s forced timeout) | 1 passed |
 | Frontend unit tests | 33 passed |
 | Frontend lint | 0 errors (warnings cleaned up in this pass) |
 | Full backend suite | running; previous run stopped at `test_study_notes` after a 300s model timeout |
 | Conversation title commands | 3 passed |
+| QA run 5 (30-minute supervisor) | 11/11 GREEN; learner signed in on its second run; 716s |
 
 ### Bugs found and fixed
 
@@ -34,6 +35,16 @@ each feature area (N=3 unless a limitation is externally blocked).
    `requested/returned` counts and offer a top-up instead of silently returning
    a short quiz.
 
+### QA evidence from run 5
+
+Run 5 finished `11/11 GREEN`. The isolated learner's metrics show
+`login_method: "signed-in"`, proving the second run reused the dedicated
+student instead of creating a new account. It answered a generated quiz
+(`1/1`), reviewed five flashcards, and reached ten spaced-repetition cards.
+The old browser script reported the expected pre-login `401` and non-admin
+`403` responses as console errors; the updated script now records those in
+`expected_console_errors`. Run 6 should confirm the cleaner report.
+
 ## Improvement matrix
 
 | Feature area | Existing safety net | Next tests | N=3 improvements |
@@ -49,7 +60,7 @@ each feature area (N=3 unless a limitation is externally blocked).
 | **Agents and computer use** | `test_agent_tasks.py`, `test_computer_use_*.py`, `test_aria_window.py`, `test_local_tools_env_guard.py` | Approval audit trail; timeout/cancel; real macOS permission E2E | 1. Test that every dangerous action has an approval and audit record. 2. Add deterministic timeout/cancel tests. 3. Finish the real Accessibility/Screen Recording E2E once the user grants permissions. |
 | **CLI and desktop** | `test_cli.py`, `test_cli_auth.py`, `test_aria_window.py` | CLI timeout/error output; desktop health/update path; signed distribution | 1. Add CLI tests for timeouts and actionable error messages. 2. Add a desktop health/update smoke test. 3. Notarization remains blocked on an Apple Developer certificate. |
 | **Admin, online, operations** | `test_online_guard.py`, `test_online_backup.py`, `test_online_chat_limits.py`, `test_online_quota.py`, online doctor | Per-user daily budget; backup restore drill; Turnstile failure modes | 1. Enforce and test per-user daily generation/cost caps. 2. Run a restore drill against a disposable data directory. 3. Add SMTP-backed email verification and reset. |
-| **Frontend, PWA, accessibility** | 31 Vitest tests, Playwright smoke/mobile, learner browser flow | QuizPage/FlashcardsPage/KBPage/Notes error states; axe checks; offline queue | 1. Add page-level tests for the study pages and fallback banners. 2. Keep axe checks in CI and preserve the lint cleanup. 3. Extend the offline queue beyond flashcard reviews, with a clear offline badge. |
+| **Frontend, PWA, accessibility** | 33 Vitest tests, Playwright smoke/mobile, learner browser flow | QuizPage/FlashcardsPage/KBPage/Notes error states; axe checks; offline queue | 1. Add page-level tests for the study pages and fallback banners. 2. Keep axe checks in CI and preserve the lint cleanup. 3. Extend the offline queue beyond flashcard reviews, with a clear offline badge. |
 | **QA and reliability** | `test_qa_agent.py`, `test_qa_learner.py`, QA LaunchAgent, learner artifacts | Second-run learner login; feature matrix; live-test timeout policy | 1. Add a feature-matrix runner that can be run independently of the 30-minute cycle. 2. Verify the learner's second run uses login, not signup. 3. Mark live-model tests separately and give each a hard timeout so one stall cannot hold the full suite for 20 minutes. |
 
 ## Priority order

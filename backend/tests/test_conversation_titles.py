@@ -13,18 +13,15 @@ client = TestClient(app)
 
 
 def _seed(conversation_id: str):
-    memory_service._save_json(
-        memory_service.CONVERSATIONS_FILE,
+    conversations = memory_service._load_json(memory_service.CONVERSATIONS_FILE, {})
+    conversations[conversation_id] = [
         {
-            conversation_id: [
-                {
-                    "user": "Explain photosynthesis",
-                    "ai": "Plants use sunlight, water and carbon dioxide.",
-                    "timestamp": "2026-12-15T00:00:00+00:00",
-                }
-            ]
-        },
-    )
+            "user": "Explain photosynthesis",
+            "ai": "Plants use sunlight, water and carbon dioxide.",
+            "timestamp": "2026-12-15T00:00:00+00:00",
+        }
+    ]
+    memory_service._save_json(memory_service.CONVERSATIONS_FILE, conversations)
 
 
 def test_conversation_title_can_be_renamed_and_read():

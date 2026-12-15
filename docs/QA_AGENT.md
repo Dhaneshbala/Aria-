@@ -55,6 +55,12 @@ JSON results, and the backend log for each session are under
 `~/.aria_qa/learner_history.jsonl` so you can see latency and quiz/card trends
 over time.
 
+The browser records unexpected console errors as failures. Expected auth
+probes (the pre-login `/auth/me` 401 and the non-admin `/admin/config` 403)
+are recorded separately in `expected_console_errors` so they do not hide real
+errors. The backend log, result JSON, and screenshots are the evidence if a
+student workflow fails.
+
 This is **not model fine-tuning**. It is a real-user regression pass plus a
 behaviour journal. Run it manually with:
 
