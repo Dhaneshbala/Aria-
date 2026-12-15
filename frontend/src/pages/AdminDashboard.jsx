@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Users, ScrollText, Plug, ShieldCheck, Activity,
   MessagesSquare, RefreshCw, Search, DollarSign, Lock, CheckCircle2,
@@ -31,13 +31,6 @@ const post = (path, body) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-const patch = (path, body) =>
-  adminJson(path, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-
 const money = (usd) =>
   usd == null ? '—' : `$${Number(usd).toFixed(usd !== 0 && Math.abs(usd) < 0.01 ? 6 : 2)}`
 
@@ -94,7 +87,13 @@ function useAdminActions(reload) {
 
 function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
   const [password, setPassword] = useState('')
-  useEffect(() => { if (open) setPassword('') }, [open])
+  const passwordRef = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    setPassword('')
+    const timer = setTimeout(() => passwordRef.current?.focus(), 0)
+    return () => clearTimeout(timer)
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center px-4">
@@ -109,7 +108,8 @@ function StepUpModal({ open, label, error, busy, onConfirm, onClose }) {
         </p>
         <form onSubmit={async e => { e.preventDefault(); if (await onConfirm(password)) setPassword('') }}>
           <input
-            type="password" autoFocus value={password}
+            ref={passwordRef}
+            type="password" value={password}
             onChange={e => setPassword(e.target.value)}
             className="w-full bg-[#1F1E1D] border border-[#3B3835] rounded-lg px-3 py-2 text-sm text-[#F0EEE9] focus:border-[#8A8578] outline-none mb-2"
           />

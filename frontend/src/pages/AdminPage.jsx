@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   clearAllMemory, getComputerUseStatus, getConfig, getDiagnostics, getHealth,
   getModels, getProviderKeys, getUsageSummary, panicComputerUse, saveConfig,
@@ -83,8 +83,15 @@ export default function AdminPage() {
   // auto-retry that one change. Mirrors AdminDashboard's flow.
   const [stepUp, setStepUp] = useState(null) // { label, run, onFail }
   const [stepUpPw, setStepUpPw] = useState('')
+  const stepUpPwRef = useRef(null)
   const [stepUpError, setStepUpError] = useState('')
   const [stepUpBusy, setStepUpBusy] = useState(false)
+
+  useEffect(() => {
+    if (!stepUp) return
+    const timer = setTimeout(() => stepUpPwRef.current?.focus(), 0)
+    return () => clearTimeout(timer)
+  }, [stepUp])
   const isLocked = (e) => String(e?.message || '').includes('admin_locked')
 
   const attempt = async (label, run, onFail) => {
@@ -884,8 +891,8 @@ export default function AdminPage() {
               unlock admin actions for 15 minutes.
             </p>
             <input
+              ref={stepUpPwRef}
               type="password"
-              autoFocus
               autoComplete="current-password"
               value={stepUpPw}
               onChange={e => setStepUpPw(e.target.value)}

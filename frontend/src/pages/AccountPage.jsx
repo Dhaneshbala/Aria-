@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { UserCog, KeyRound, Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react'
-import { changePassword, deleteMe, logout, renameMe, setToken, clearToken } from '../services/auth'
+import { changePassword, deleteMe, logout, renameMe, setToken } from '../services/auth'
 import { useStore } from '../store'
 
 /**

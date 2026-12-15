@@ -183,7 +183,7 @@ const ChatInput = forwardRef(function ChatInput({ onSend, disabled, text: contro
       setSlashQuery(t)
       setSlashIdx(0)
     }
-  }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [text])
 
   const handleImageFile = (file) => {
     if (!file || !file.type.startsWith('image/')) return

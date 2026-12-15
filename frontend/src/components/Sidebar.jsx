@@ -9,7 +9,6 @@ import {
 } from 'lucide-react'
 import { BrandMark } from './Brand'
 import { showToast } from './Toast'
-import { useI18n } from '../i18n'
 import { logout, clearToken } from '../services/auth'
 import { renameConversation } from '../services/api'
 
@@ -18,10 +17,9 @@ const NAV_ITEMS = [
 ]
 
 export default function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen: mobileOpenProp, setMobileOpen: setMobileOpenProp }) {
-  const { t } = useI18n() // re-render when the UI language changes
   const navigate = useNavigate()
   const location = useLocation()
-  const { conversations, pinnedChats, newConversation, togglePin, setConversations, isStreaming, authUser, clearAuth, updateConversationTitle } = useStore()
+  const { conversations, pinnedChats, newConversation, togglePin, setConversations, authUser, clearAuth, updateConversationTitle } = useStore()
   const [internalCollapsed, setInternalCollapsed] = useState(false)
   const [internalMobileOpen, setInternalMobileOpen] = useState(false)
   const collapsed = collapsedProp !== undefined ? collapsedProp : internalCollapsed
@@ -337,6 +335,10 @@ function ProfileRow({ icon, label, onClick }) {
 function ConvItem({ c, navigate, togglePin, handleDelete, handleRename, pinned }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(c.title)
+  const renameInputRef = useRef(null)
+  useEffect(() => {
+    if (editing) renameInputRef.current?.focus()
+  }, [editing])
   const commit = () => {
     setEditing(false)
     const name = draft.trim()
@@ -355,7 +357,7 @@ function ConvItem({ c, navigate, togglePin, handleDelete, handleRename, pinned }
       <div className="flex-1 min-w-0">
         {editing ? (
           <input
-            autoFocus
+            ref={renameInputRef}
             aria-label="Chat title"
             value={draft}
             maxLength={60}

@@ -3,7 +3,7 @@ import { createExamPlan, listExamPlans, deleteExamPlan, updateTodo, parseAssessm
 import { startTask, useBgTask } from '../services/tasks'
 import { useStore } from '../store'
 import { showToast } from '../components/Toast'
-import { ClipboardList, Zap } from 'lucide-react'
+import { ClipboardList } from 'lucide-react'
 
 function daysLeftLabel(plan) {
   const n = plan.days_left ?? 0

@@ -72,7 +72,6 @@ function useRoutePreload() {
 
 const ChatPage = lazy(() => import('./pages/ChatPage'))
 const VoiceTutorPage = lazy(() => import('./pages/VoiceTutorPage'))
-const DashboardPage = lazy(() => import('./pages/DashboardPage'))
 const CreatePage = lazy(() => import('./pages/CreatePage'))
 const CheatSheetPage = lazy(() => import('./pages/CheatSheetPage'))
 const MathsAcceleratorPage = lazy(() => import('./pages/MathsAcceleratorPage'))

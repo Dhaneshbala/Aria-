@@ -180,8 +180,11 @@ export default function SyllabusPage() {
             const showAdvance = s.is_own_stage && s.effective_stage === overview.stage
             return (
               <div key={s.kla}
-                className="text-left p-4 rounded-2xl bg-[#2A2827] border border-[#302E2C] hover:border-[#4A4642] transition-colors cursor-pointer"
-                onClick={() => openSubject(s.kla)}>
+                role="button"
+                tabIndex={0}
+                className="text-left p-4 rounded-2xl bg-[#2A2827] border border-[#302E2C] hover:border-[#4A4642] transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-aria-accent/50"
+                onClick={() => openSubject(s.kla)}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSubject(s.kla) } }}>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-sm font-medium text-[#F0EEE9]">{s.name}</p>
                   <p className="text-xs text-[#E89B7E]">{s.pct}%</p>
@@ -192,14 +195,14 @@ export default function SyllabusPage() {
                 <p className="text-[11px] text-[#8F8A80]">
                   {s.confident}/{s.total || 0} confident{s.learning ? ` · ${s.learning} learning` : ''}
                 </p>
-                <div className="flex items-center gap-2 mt-2" onClick={e => e.stopPropagation()}>
+                <div className="flex items-center gap-2 mt-2">
                   {isExtension && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D97757]/15 border border-[#D97757]/30 text-[#E89B7E]">
                       Extension → {s.effective_label}
                     </span>
                   )}
                   {showAdvance && canAdvance && (
-                    <button onClick={() => advance(s.kla)} disabled={busy}
+                    <button onClick={e => { e.stopPropagation(); advance(s.kla) }} disabled={busy}
                       className="text-[10px] px-2 py-0.5 rounded-full bg-green-500/15 border border-green-500/40 text-green-300 hover:bg-green-500/25 disabled:opacity-50 flex items-center gap-1">
                       <TrendingUp size={9} /> ADVANCE{s.total ? '' : ' (no outcomes here)'}
                     </button>
@@ -211,7 +214,7 @@ export default function SyllabusPage() {
                     </span>
                   )}
                   {isExtension && (
-                    <button onClick={() => retreat(s.kla)} disabled={busy}
+                    <button onClick={e => { e.stopPropagation(); retreat(s.kla) }} disabled={busy}
                       className="text-[10px] text-[#8A8578] hover:text-[#9C968A] disabled:opacity-50">
                       ✕ back
                     </button>
