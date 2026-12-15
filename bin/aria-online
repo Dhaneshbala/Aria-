@@ -436,8 +436,14 @@ cmd_status() {
     printf 'Launcher: not running\n'
   fi
 
-  if curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+  local backend_pid
+  backend_pid="$(read_pid "$PID_DIR/backend.pid" || true)"
+  if pid_alive "$backend_pid" \
+    && pid_matches "$backend_pid" "uvicorn main:app" \
+    && curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
     printf 'Health:   ok (http://127.0.0.1:%s/api/health)\n' "$PORT"
+  elif curl -sf --max-time 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+    printf 'Health:   port %s is answering, but not this online backend\n' "$PORT"
   else
     printf 'Health:   no response on 127.0.0.1:%s\n' "$PORT"
   fi
