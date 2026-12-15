@@ -106,6 +106,20 @@ quota-protected and intentionally blocks local files, computer-use, agents and
 operator routes. See [`docs/ONLINE.md`](docs/ONLINE.md) and run
 `bin/aria-online doctor` for live checks.
 
+### Background QA agent
+
+```bash
+./scripts/install_qa_agent.sh
+cat ~/.aria_qa/reports/latest.md
+```
+
+Every 30 minutes this runs focused tests, lint, the frontend checks, and live
+online health checks; every fourth cycle it runs the full backend suite and a
+production build. If a code check fails it prepares a tested fix in an isolated
+`qa/auto-*` worktree and reports the branch. It never merges, pushes, or
+deploys. See [`docs/QA_AGENT.md`](docs/QA_AGENT.md) for the policy and
+uninstall command.
+
 ---
 
 ## Use ARIA From Your Phone (Android / iPhone)
