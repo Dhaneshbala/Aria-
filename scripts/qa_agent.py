@@ -305,7 +305,12 @@ def _checks(run_no: int) -> list[Check]:
                 ),
                 run_check(
                     "desktop bundle report",
-                    [str(PYTHON), "backend/aria_window.py"],
+                    [
+                        "/usr/bin/env",
+                        "ARIA_WINDOW_REPORT=1",
+                        str(PYTHON),
+                        "backend/aria_window.py",
+                    ],
                     timeout=180,
                 ),
             ]
