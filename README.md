@@ -54,6 +54,58 @@ Press **Ctrl+C** in the Terminal window.
 
 If port 5173 is already in use, the frontend will start on 5174 (check Terminal output).
 
+## Ways to use ARIA
+
+### Desktop app (recommended for local use)
+
+Double-click **Study Buddy.app** in the repository root, or:
+
+```bash
+open "Study Buddy.app"
+```
+
+It starts a private local server on `127.0.0.1:8000` and opens the native
+window. Agents and computer-use are available in this mode (after granting
+macOS Accessibility and Screen Recording permissions).
+
+### Local browser
+
+```bash
+./start.sh
+```
+
+UI: http://localhost:5173 · API: http://localhost:8000. Use this for frontend
+development; the desktop shell serves the built UI from port 8000 instead.
+
+### CLI
+
+```bash
+./bin/aria --help
+./bin/aria doctor
+./bin/aria ask "Explain photosynthesis"
+```
+
+Optional one-time install:
+
+```bash
+mkdir -p ~/.local/bin
+ln -s "$PWD/bin/aria" ~/.local/bin/aria
+```
+
+The CLI talks to the local backend on port 8000 by default. See
+[`docs/CLI.md`](docs/CLI.md) for login, chat, computer grants, agents and shell
+completion.
+
+### Online (school/away from home)
+
+Web: https://quotation-wizard-probe.ngrok-free.dev
+
+The online admin username is `dhanesh`; the password is stored only in
+`~/.aria_admin_online_credentials` (mode `600`). Online is Turnstile- and
+quota-protected and intentionally blocks local files, computer-use, agents and
+operator routes. See [`docs/ONLINE.md`](docs/ONLINE.md) and run
+`bin/aria-online doctor` for live checks.
+
 ---
 
 ## Use ARIA From Your Phone (Android / iPhone)

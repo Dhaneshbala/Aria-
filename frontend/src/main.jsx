@@ -9,8 +9,10 @@ import './theme/cream.css'
 // WOFF2 fonts referenced by the CSS are emitted + precached by the build.
 import 'katex/dist/katex.min.css'
 import { initWebVitals } from './services/perf'
+import { installChunkReload } from './services/chunkReload'
 
 initWebVitals()
+if (import.meta.env.PROD) installChunkReload()
 
 // Cream mode before first paint — read the saved theme so there's no
 // dark flash when the app opens in light mode (Claude does the same).

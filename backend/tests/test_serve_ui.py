@@ -29,6 +29,9 @@ def fake_dist(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     (assets / "app.js").write_text("console.log('aria');", encoding="utf-8")
+    (dist / "sw.js").write_text(
+        "self.addEventListener('fetch', () => {});", encoding="utf-8"
+    )
     (dist / "favicon.ico").write_bytes(b"ARIA-ICON")
     (dist / "inside.txt").write_text("DIST-NOT-SECRET", encoding="utf-8")
     (tmp_path / "outside.txt").write_text("TOP-SECRET", encoding="utf-8")
@@ -109,6 +112,21 @@ def test_asset_file_is_served_from_mount(client: TestClient):
     assert r.status_code == 200
     assert r.text == "console.log('aria');"
     assert "javascript" in r.headers["content-type"]
+    assert "immutable" in r.headers["cache-control"]
+    assert "max-age=31536000" in r.headers["cache-control"]
+
+
+def test_app_shell_is_revalidated_not_cached(client: TestClient):
+    for path in ("/", "/index.html", "/study/plan"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert r.headers["cache-control"] == "no-cache, must-revalidate"
+
+
+def test_service_worker_is_revalidated_not_cached(client: TestClient):
+    r = client.get("/sw.js")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-cache, must-revalidate"
 
 
 def test_head_root_returns_headers_only(client: TestClient):

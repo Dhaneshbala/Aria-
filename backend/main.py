@@ -386,6 +386,30 @@ def install_spa_serving(
             name="spa-assets",
         )
 
+    @application.middleware("http")
+    async def _spa_cache_headers(request: Request, call_next):
+        """Keep the app shell fresh while allowing immutable hashed assets.
+
+        Without these headers a browser/PWA can reuse an old index.html after
+        a rebuild, then request a chunk name that the new build no longer has
+        (the "Failed to fetch dynamically imported module" failure).
+        """
+        response = await call_next(request)
+        if response.status_code < 400:
+            path = request.url.path
+            if path.startswith("/assets/"):
+                response.headers["Cache-Control"] = (
+                    "public, max-age=31536000, immutable"
+                )
+            elif path in {
+                "/",
+                "/index.html",
+                "/sw.js",
+                "/manifest.webmanifest",
+            } or response.headers.get("content-type", "").startswith("text/html"):
+                response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
     @application.api_route(
         "/{full_path:path}",
         methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
