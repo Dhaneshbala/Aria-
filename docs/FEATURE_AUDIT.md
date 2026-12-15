@@ -11,9 +11,10 @@ each feature area (N=3 unless a limitation is externally blocked).
 | Study notes fallback tests | 5 passed |
 | Notes E2E (`test_study_notes`, 5s forced timeout) | 1 passed |
 | Knowledge-base upload/search/ask E2E (5s forced timeout) | 1 passed |
-| Frontend unit tests | 31 passed |
+| Frontend unit tests | 33 passed |
 | Frontend lint | 0 errors (warnings cleaned up in this pass) |
 | Full backend suite | running; previous run stopped at `test_study_notes` after a 300s model timeout |
+| Conversation title commands | 3 passed |
 
 ### Bugs found and fixed
 
