@@ -2,7 +2,9 @@
 Knowledge Base router — upload, search, manage documents for RAG.
 """
 
+import logging
 import os
+import re
 import tempfile
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
@@ -14,6 +16,7 @@ from services.ollama_service import OllamaService
 from services.untrusted import UNTRUSTED_RULES, wrap_untrusted
 
 router = APIRouter(prefix="/api/kb", tags=["knowledge-base"])
+logger = logging.getLogger(__name__)
 
 
 def kb_svc():
@@ -29,6 +32,45 @@ ollama = OllamaService()
 MAX_KB_SIZE = 50 * 1024 * 1024  # 50 MB
 MAX_SNIPPET_CHARS = 2000  # cap per-result text so one huge chunk can't bloat responses
 MAX_RESULTS = 50  # hard cap on returned docs
+
+
+def _kb_ask_timeout() -> float:
+    """Bound RAG answer generation so a stalled model frees the request."""
+    try:
+        value = float(os.environ.get("ARIA_KB_ASK_TIMEOUT", "90"))
+    except (TypeError, ValueError):
+        value = 90.0
+    return min(max(value, 10.0), 240.0)
+
+
+def _extractive_kb_answer(question: str, results: list[dict]) -> str:
+    """Return source-grounded text when the local model is unavailable.
+
+    RAG must still be useful when generation fails: the retrieved chunks are
+    already the evidence the student needs. Keep the answer short, cite the
+    source, and make the degraded state explicit instead of emitting a 500 or
+    a generic "AI unavailable" warning.
+    """
+    excerpts: list[str] = []
+    for result in results[:2]:
+        text = re.sub(r"\s+", " ", str(result.get("text") or "")).strip()
+        if not text:
+            continue
+        source = (
+            result.get("metadata", {}).get("source")
+            or result.get("collection")
+            or "your document"
+        )
+        excerpts.append(f"{text[:700]} [Source: {source}]")
+    if not excerpts:
+        return (
+            "AI summarisation is unavailable right now, and I could not find "
+            "a readable excerpt. Please try again in a minute."
+        )
+    return (
+        "AI summarisation is unavailable right now. Here is the most relevant "
+        "evidence from your document: " + " ".join(excerpts)
+    )
 
 
 def _cap_results(results: list[dict]) -> list[dict]:
@@ -197,13 +239,25 @@ async def ask_kb(
     )
 
     async def generate():
+        emitted = False
         try:
             async for token in ollama.stream(
-                model, system, question, context_window=8192
+                model,
+                system,
+                question,
+                context_window=8192,
+                timeout=_kb_ask_timeout(),
             ):
-                yield f"data: {token}\n\n"
-        except Exception as e:
-            yield f"data: ⚠️ AI unavailable: {e}\n\n"
+                if str(token).strip():
+                    emitted = True
+                    yield f"data: {token}\n\n"
+        except Exception as exc:
+            logger.warning("KB answer generation failed: %s", exc)
+        if not emitted:
+            fallback = _extractive_kb_answer(question, results)
+            yield f"data: {fallback}\n\n"
+            yield "data: [DONE]\n\n"
+            return
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")

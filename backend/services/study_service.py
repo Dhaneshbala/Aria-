@@ -7,9 +7,48 @@ import os
 import re
 from difflib import SequenceMatcher
 
+import httpx
+
 from services.ollama_service import OllamaService
 
 logger = logging.getLogger(__name__)
+
+
+def _notes_timeout() -> float:
+    """Maximum wait for local note generation before returning a scaffold.
+
+    Long notes are optional; a cold 4B model should answer in well under a
+    minute on the target Mac. Keeping this bounded prevents a stalled Ollama
+    request from turning a study tool into a five-minute 500 error.
+    """
+    try:
+        value = float(os.environ.get("ARIA_NOTES_TIMEOUT", "90"))
+    except (TypeError, ValueError):
+        value = 90.0
+    return min(max(value, 10.0), 240.0)
+
+
+def _notes_fallback(topic: str, style: str) -> str:
+    """Useful, clearly-labelled scaffold when the local model is unavailable."""
+    topic = re.sub(r"\s+", " ", str(topic or "this topic")).strip()[:180]
+    style = re.sub(r"[^a-z]", "", str(style or "structured").lower()) or "structured"
+    return (
+        f"# {topic}\n\n"
+        "> **AI notes are temporarily unavailable.** This is a study scaffold, "
+        "not generated notes. Try again in a minute for the full explanation.\n\n"
+        "## Key ideas to research\n"
+        f"- Define **{topic}** in your own words.\n"
+        f"- Why does **{topic}** matter? List two causes, effects, or examples.\n"
+        "- Write down three key terms and a one-line definition for each.\n"
+        "- Draw a simple diagram or timeline that connects the main ideas.\n\n"
+        "## Check your understanding\n"
+        f"1. What is the most important idea in **{topic}**?\n"
+        "2. What is one common mistake or misconception?\n"
+        "3. How would you explain this topic to a classmate in 30 seconds?\n\n"
+        f"## Study format: {style}\n"
+        "- Add your class notes here, then turn each bullet into a flashcard.\n"
+        "- Ask ARIA a specific follow-up question when the model is available.\n"
+    )
 
 
 def _strip_json_fences(text: str) -> str:
@@ -1848,7 +1887,21 @@ class StudyService:
             f"Include: key concepts, important definitions, examples, common mistakes.\n"
             f"{_grade_lock_line()}"
         )
-        return await ollama.complete(model, prompt, think=False, context_window=2048)
+        try:
+            notes = await ollama.complete(
+                model,
+                prompt,
+                think=False,
+                context_window=2048,
+                timeout=_notes_timeout(),
+            )
+        except (TimeoutError, httpx.HTTPError, OSError) as exc:
+            logger.warning("Notes generation unavailable (%s); using scaffold", exc)
+            return _notes_fallback(topic, style)
+        if not str(notes or "").strip():
+            logger.warning("Notes generation returned blank output; using scaffold")
+            return _notes_fallback(topic, style)
+        return notes
 
     async def generate_essay_feedback(
         self, essay: str, topic: str = "", model: str = "qwen3.5:4b"
